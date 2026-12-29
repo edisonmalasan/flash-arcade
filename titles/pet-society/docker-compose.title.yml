@@ -1,0 +1,28 @@
+services:
+  title-pet-society:
+    build:
+      context: ../..
+      dockerfile: titles/pet-society/Dockerfile
+    restart: unless-stopped
+    environment:
+      FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
+      FA_ASSET_CDN_BASE_URL: ${FA_ASSET_CDN_BASE_URL:?Set the asset CDN URL}
+      PUBLIC_URL: https://pet-society.play.${FA_DOMAIN:-flasharcade.local}
+    expose: ["5055"]
+    volumes:
+      - fa_pet_society_data:/app/saves
+      - ${FA_PET_SOCIETY_STATIC_DIR:?Set the absolute external static directory}:/app/mascotsociety/static:ro
+    networks: [flash-arcade-internal]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5055/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  fa_pet_society_data:
+    name: fa_pet_society_data
+
+networks:
+  flash-arcade-internal:
+    external: true

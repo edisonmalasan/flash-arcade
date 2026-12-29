@@ -1,0 +1,113 @@
+diff --git a/__init__.py b/__init__.py
+--- a/__init__.py
++++ b/__init__.py
+@@ -2,12 +2,6 @@
+ from .database import Database
+-import os
+-from pathlib import Path
++from werkzeug.local import LocalProxy
++from adapter.game import current_profile
+
+-profile_handler = Profile()
++profile_handler = LocalProxy(current_profile)
+ database_handler = Database()
+-database_handler.load()
+-save_path = os.path.dirname(__file__)
+-
+-for _file in os.listdir(save_path):
+-    if _file.startswith("profile") and _file.endswith((".pet", ".nofil")):
+-        profile_handler.load_from_file(os.path.join(save_path, Path(f"./{_file}")))
+diff --git a/profile.py b/profile.py
+--- a/profile.py
++++ b/profile.py
+@@ -1,3 +1,2 @@
+-from pathlib import Path
+-from typing import Any, Dict, List, Optional, Union
++from typing import Any, Dict, List, Optional
+
+@@ -16,3 +15,2 @@
+         self.friends: List[UserInfo] = []
+-        self.loaded_file: Optional[Path] = None
+
+@@ -21,12 +19,3 @@
+
+-    def load_from_file(self, file_path: Union[str, Path, bytes, bytearray]) -> None:
+-
+-        if isinstance(file_path, (bytes, bytearray)):
+-            data = bytes(file_path)
+-            self.loaded_file = None
+-        else:
+-            path = Path(file_path)
+-            data = path.read_bytes()
+-            self.loaded_file = path
+-
++    def load_bytes(self, data: bytes) -> None:
+         response = RpcResponse(InputDataStream(data))
+@@ -230,4 +219,4 @@
+
+-    def save_file(self) -> None:
+-        if self.user is None or self.loaded_file is None:
++    def serialize(self) -> bytes:
++        if self.user is None:
+             raise ValueError("Profile data is not loaded; cannot save.")
+@@ -242,2 +231,2 @@
+
+-        self.loaded_file.write_bytes(user_data.getvalue())
++        return user_data.getvalue()
+diff --git a/handling/call_types/call_type_save_player_profile.py b/handling/call_types/call_type_save_player_profile.py
+--- a/handling/call_types/call_type_save_player_profile.py
++++ b/handling/call_types/call_type_save_player_profile.py
+@@ -75,4 +75,2 @@
+
+-    profile_handler.save_file()
+-
+     response.writeUintvar31(Events.SAVE_STATUS_OK)
+diff --git a/handling/handler.py b/handling/handler.py
+--- a/handling/handler.py
++++ b/handling/handler.py
+@@ -36,2 +36,4 @@
+
++    if request_count > 128:
++        raise ValueError("Oversized RPC batch")
+     response = OutputDataStream()
+@@ -42,10 +44,7 @@
+         payload = stream.readByteArray()
+-        try:
+-            body = handle_message(sub_type, InputDataStream(payload), context) or b""
+-            response.writeUint8(sub_type)
+-            response.writeByteArray(body)
+-        except Exception as exc:
+-            print(f"[batch] sub-request {index} (type {sub_type}) failed: {exc}")
+-            response.writeUint8(0)
+-            response.writeByteArray(b"")
++        if sub_type == CallTypes.CALL_TYPE_BATCH_OPERATION:
++            raise ValueError("Nested RPC batch")
++        body = handle_message(sub_type, InputDataStream(payload), context) or b""
++        response.writeUint8(sub_type)
++        response.writeByteArray(body)
+
+diff --git a/handling/call_types/call_type_purchase_mystery_box.py b/handling/call_types/call_type_purchase_mystery_box.py
+--- a/handling/call_types/call_type_purchase_mystery_box.py
++++ b/handling/call_types/call_type_purchase_mystery_box.py
+@@ -31,2 +31,4 @@
++    if purchase_data["amount"] > 100:
++        raise ValueError("Oversized purchase")
+     discounted_amount = purchase_data["amount"] * int(purchased_item["cost"])
+     is_cash_box = "properties" in purchased_item and "cashShop" in purchased_item["properties"]
+diff --git a/utils/datastream/input_data_stream.py b/utils/datastream/input_data_stream.py
+--- a/utils/datastream/input_data_stream.py
++++ b/utils/datastream/input_data_stream.py
+@@ -29,3 +29,3 @@
+         result = 0
+-        while True:
++        for _ in range(5):
+             byte = self.readUint8()
+@@ -33,4 +33,7 @@
+             if (byte & 0x80) == 0:
+-                return result & 0xFFFFFFFF
++                if result > 0xFFFFFFFF:
++                    raise ValueError("Invalid uintvar32")
++                return result
++        raise ValueError("Unterminated uintvar32")
+
+     def readUintvar31(self) -> int:

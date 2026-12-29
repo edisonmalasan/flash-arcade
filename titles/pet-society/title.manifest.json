@@ -1,0 +1,31 @@
+{
+  "slug": "pet-society",
+  "name": "Pet Society",
+  "tier": 2,
+  "wave": "v1",
+  "upstream": {
+    "repo": "https://github.com/DexterX12/mascotsociety",
+    "pinnedCommit": "1c6de79",
+    "license": "GPL-3.0"
+  },
+  "runtime": {
+    "clientRuntimes": ["Flash Player 32"],
+    "deliveryChannels": ["Desktop"],
+    "desktopRunner": "ppapi-kiosk"
+  },
+  "social": {
+    "projectionMode": "solo_cloud_save",
+    "multiCharacterSlots": false
+  },
+  "service": {
+    "composeService": "title-pet-society",
+    "internalHost": "title-pet-society",
+    "internalPort": 5055,
+    "healthPath": "/health",
+    "entryPath": "/index.html",
+    "persistenceEngine": "locked-binary-file"
+  },
+  "testing": {
+    "command": "python -m unittest discover -s titles/pet-society/tests -p \"test_*.py\" -v"
+  }
+}

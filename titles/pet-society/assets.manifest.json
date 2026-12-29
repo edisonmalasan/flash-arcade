@@ -1,0 +1,70 @@
+{
+  "titleSlug": "pet-society",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "loader",
+      "targetPath": "static/loader.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/pet-society/loader.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf",
+      "notes": "Stage on the read-only static mount for serving at the Title origin."
+    },
+    {
+      "id": "manifest",
+      "targetPath": "static/res/iEZxrLoUmL",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/pet-society/res/iEZxrLoUmL",
+      "sha256": "PENDING_PROVISION",
+      "kind": "other",
+      "notes": "Rewrite the res paths and res_config byte length before publishing."
+    },
+    {
+      "id": "resource-config",
+      "targetPath": "static/res/sdUOjb0FwR",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/pet-society/res/sdUOjb0FwR",
+      "sha256": "PENDING_PROVISION",
+      "kind": "other",
+      "notes": "Rewrite the assets and new paths for the deployment CDN."
+    },
+    {
+      "id": "resources",
+      "targetPath": "static/res/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/pet-society/res/",
+      "sha256": "PENDING_PROVISION",
+      "kind": "data-pack",
+      "notes": "Publish the external resource tree, including YxNDNbAqyL.swf."
+    },
+    {
+      "id": "assets",
+      "targetPath": "static/assets/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/pet-society/assets/",
+      "sha256": "PENDING_PROVISION",
+      "kind": "data-pack",
+      "notes": "Publish the external asset tree with case-sensitive keys."
+    },
+    {
+      "id": "items",
+      "targetPath": "static/assets/YMtWIOks1W",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/pet-society/assets/YMtWIOks1W",
+      "sha256": "c5a81397eb3a06c63ba75add42cc1ef358dd87b5627aa377cf98d4bfb8954be9",
+      "kind": "other",
+      "notes": "zlib XML item catalog"
+    },
+    {
+      "id": "collaborative",
+      "targetPath": "static/assets/A5Ktfpl8gu",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/pet-society/assets/A5Ktfpl8gu",
+      "sha256": "22c3d8907e4714d29c17cd1af926b0f19f96995ad63267d943a0bc080705a23e",
+      "kind": "other",
+      "notes": "zlib XML collaborative items"
+    },
+    {
+      "id": "completion-rewards",
+      "targetPath": "static/assets/nioCoUxmRd",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/pet-society/assets/nioCoUxmRd",
+      "sha256": "b085d49a31b2a2d89efb269aaa76906fb6cc699f5121c8c0252937bde74bbf39",
+      "kind": "other",
+      "notes": "Plain XML completion rewards"
+    }
+  ]
+}
