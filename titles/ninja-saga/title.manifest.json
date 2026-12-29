@@ -1,0 +1,35 @@
+{
+  "slug": "ninja-saga",
+  "name": "Ninja Saga",
+  "tier": 2,
+  "wave": "v1",
+  "upstream": {
+    "repo": "https://github.com/pseudownload/Ninja-Saga-Private-Server",
+    "pinnedCommit": "ecf9012",
+    "license": "MIT"
+  },
+  "runtime": {
+    "clientRuntimes": [
+      "Adobe AIR 51.1"
+    ],
+    "deliveryChannels": [
+      "Desktop"
+    ],
+    "desktopRunner": "adobe-air"
+  },
+  "social": {
+    "projectionMode": "friend_filtered",
+    "multiCharacterSlots": true
+  },
+  "service": {
+    "composeService": "title-ninja-saga",
+    "internalHost": "title-ninja-saga",
+    "internalPort": 5059,
+    "healthPath": "/health",
+    "entryPath": "/launch",
+    "persistenceEngine": "mysql"
+  },
+  "testing": {
+    "command": "node --test titles/ninja-saga/tests/*.test.mjs"
+  }
+}
