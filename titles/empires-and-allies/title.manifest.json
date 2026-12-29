@@ -1,0 +1,31 @@
+{
+  "slug": "empires-and-allies",
+  "name": "Empires & Allies",
+  "tier": 1,
+  "wave": "v0.1",
+  "upstream": {
+    "repo": "https://github.com/AcidCaos/raisetheempires",
+    "pinnedCommit": "2065a43",
+    "license": "GPL-3.0"
+  },
+  "runtime": {
+    "clientRuntimes": ["Ruffle WASM", "Flash Player 32"],
+    "deliveryChannels": ["Web", "Desktop"],
+    "desktopRunner": "ppapi-kiosk"
+  },
+  "social": {
+    "projectionMode": "friend_filtered",
+    "multiCharacterSlots": false
+  },
+  "service": {
+    "composeService": "title-empires-and-allies",
+    "internalHost": "title-empires-and-allies",
+    "internalPort": 5050,
+    "healthPath": "/health",
+    "entryPath": "/ruffle.html",
+    "persistenceEngine": "sqlite-wal"
+  },
+  "testing": {
+    "command": "python -m unittest discover -s titles/empires-and-allies/tests -p \"test_*.py\" -v"
+  }
+}
