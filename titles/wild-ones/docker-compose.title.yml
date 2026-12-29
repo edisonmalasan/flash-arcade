@@ -1,0 +1,73 @@
+services:
+  title-wild-ones:
+    build:
+      context: ../..
+      dockerfile: titles/wild-ones/Dockerfile
+      target: web
+    restart: unless-stopped
+    networks: [flash-arcade-internal, wild-ones-private]
+    expose: ["5058"]
+    environment:
+      FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
+      FA_ASSET_CDN_BASE_URL: ${FA_ASSET_CDN_BASE_URL:?Set the CDN URL}
+      TITLE_ORIGIN: https://wild-ones.play.${FA_DOMAIN:?Set the domain}
+      MONGO_URI: mongodb://title-wild-ones-mongo:27017
+      DB_NAME: wild_ones
+      GAME_HOST: title-wild-ones-game
+      GAME_PORT: "8000"
+    depends_on:
+      title-wild-ones-game:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5058/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  title-wild-ones-game:
+    build:
+      context: ../..
+      dockerfile: titles/wild-ones/Dockerfile
+      target: game
+    restart: unless-stopped
+    networks: [wild-ones-private]
+    expose: ["8000"]
+    environment:
+      MONGO_URI: mongodb://title-wild-ones-mongo:27017
+      DB_NAME: wild_ones
+      GAME_PORT: "8000"
+      ASSETS_DIR: /data/assets/json
+      IMAGES_DIR: /data/images
+    volumes:
+      - ${FA_WILD_ONES_ASSETS:?Stage Wild Ones catalogs and maps}:/data:ro
+    depends_on:
+      title-wild-ones-mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:net').connect(8000,'127.0.0.1',()=>process.exit(0))"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  title-wild-ones-mongo:
+    image: mongo:8.2
+    restart: unless-stopped
+    networks: [wild-ones-private]
+    expose: ["27017"]
+    volumes:
+      - fa_wild_ones_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+volumes:
+  fa_wild_ones_mongo_data:
+    name: fa_wild_ones_mongo_data
+
+networks:
+  flash-arcade-internal:
+    external: true
+  wild-ones-private:
+    internal: true

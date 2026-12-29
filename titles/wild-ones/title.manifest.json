@@ -1,0 +1,27 @@
+{
+  "slug": "wild-ones",
+  "name": "Wild Ones",
+  "tier": 2,
+  "wave": "v1",
+  "upstream": {
+    "repo": "https://github.com/tayyipayazkarakuran/wild-ones-turkiye-private-server",
+    "additionalRepos": ["https://github.com/drwcx/Wild-Ones"],
+    "pinnedCommit": "94c6a6b",
+    "license": "Unlicensed (2011 reference only has an MIT header in app.js)"
+  },
+  "runtime": {
+    "clientRuntimes": ["Ruffle WASM"],
+    "deliveryChannels": ["Web"],
+    "desktopRunner": "none"
+  },
+  "social": { "projectionMode": "friend_filtered", "multiCharacterSlots": false },
+  "service": {
+    "composeService": "title-wild-ones",
+    "internalHost": "title-wild-ones",
+    "internalPort": 5058,
+    "healthPath": "/health",
+    "entryPath": "/play",
+    "persistenceEngine": "mongodb"
+  },
+  "testing": { "command": "node --test titles/wild-ones/tests/*.test.mjs" }
+}
