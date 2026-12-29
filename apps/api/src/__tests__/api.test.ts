@@ -1,5 +1,9 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   TitleManifestSchema,
+  parseLauncherDeepLink,
+  type CatalogTitleSummary,
   type TitleManifest,
 } from "@flash-arcade/shared";
 import { verifyGatewayHeaders } from "@flash-arcade/shared/node";
@@ -389,6 +393,111 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     res = await app.inject({ method: "GET", url: "/api/titles/empires-and-allies" });
     expect(res.json().title.effectiveAvailability).toBe("Online");
     expect(res.json().title.healthStatus).toBe("ok");
+
+    await app.close();
+  });
+
+  it("discovers all 10 integrated Flash Titles from titles/, keeps 3 Tier 3 Titles deferred, and dispatches save resets", async () => {
+    const repoTitlesDir = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "..",
+      "..",
+      "..",
+      "..",
+      "titles",
+    );
+    const emailDelivery = new InMemoryEmailDelivery();
+    const dispatchedResets: Array<{ titleSlug: string; internalPort: number; playerId: string }> = [];
+    const { app } = buildApp({
+      config: loadConfig({ FA_TITLES_DIR: repoTitlesDir }),
+      emailDelivery,
+      resetDispatcher: async (params) => {
+        dispatchedResets.push({
+          titleSlug: params.titleSlug,
+          internalPort: params.internalPort,
+          playerId: params.playerId,
+        });
+      },
+    });
+
+    const listRes = await app.inject({ method: "GET", url: "/api/titles" });
+    expect(listRes.statusCode).toBe(200);
+    const titles = listRes.json().titles as CatalogTitleSummary[];
+    expect(titles).toHaveLength(13);
+
+    const integrated = titles.filter((t) => t.integrated);
+    expect(integrated).toHaveLength(10);
+    expect(integrated.every((t) => t.tier <= 2 && t.effectiveAvailability === "Online")).toBe(true);
+
+    const deferred = titles.filter((t) => t.wave === "deferred");
+    expect(deferred.map((t) => t.slug).sort()).toEqual([
+      "car-town",
+      "neon-nights-club",
+      "tetris-battle",
+    ]);
+    expect(deferred.every((t) => !t.integrated && t.effectiveAvailability === "Offline")).toBe(true);
+
+    // Register & login a Player to verify launching every integrated Title + blocking deferred Titles
+    await app.inject({
+      method: "POST",
+      url: "/api/auth/signup",
+      payload: {
+        username: "catalog_tester",
+        email: "catalog@gmail.com",
+        password: "Password123!",
+        turnstileToken: "ok",
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/api/auth/verify-email",
+      payload: { token: emailDelivery.sent[0]!.token },
+    });
+    const loginRes = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { identifier: "catalog_tester", password: "Password123!" },
+    });
+    const cookie = extractCookie(loginRes.headers["set-cookie"], "fa_session");
+
+    for (const t of integrated) {
+      const channel = t.deliveryChannels.includes("Web") ? "Web" : "Desktop";
+      const launch = await app.inject({
+        method: "POST",
+        url: `/api/titles/${t.slug}/launch`,
+        headers: { cookie: `fa_session=${cookie}` },
+        payload: { channel },
+      });
+      expect(launch.statusCode).toBe(200);
+      if (channel === "Desktop") {
+        const parsed = parseLauncherDeepLink(launch.json().launchUrl);
+        expect(parsed.titleSlug).toBe(t.slug);
+        expect(parsed.runner).toBe(t.desktopRunner);
+      } else {
+        expect(launch.json().launchUrl).toContain(`://${t.slug}.play.`);
+      }
+    }
+
+    // Deferred Tier 3 Title cannot be launched
+    const blockedTier3 = await app.inject({
+      method: "POST",
+      url: "/api/titles/tetris-battle/launch",
+      headers: { cookie: `fa_session=${cookie}` },
+      payload: { channel: "Web" },
+    });
+    expect(blockedTier3.statusCode).toBe(503);
+
+    // Save reset invokes downstream resetDispatcher
+    const resetRes = await app.inject({
+      method: "POST",
+      url: "/api/titles/social-empires/save/reset",
+      headers: { cookie: `fa_session=${cookie}` },
+      payload: { confirmed: true },
+    });
+    expect(resetRes.statusCode).toBe(200);
+    expect(dispatchedResets).toHaveLength(1);
+    expect(dispatchedResets[0]!.titleSlug).toBe("social-empires");
+    expect(dispatchedResets[0]!.internalPort).toBe(5051);
 
     await app.close();
   });
