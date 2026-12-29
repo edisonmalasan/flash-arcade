@@ -1,0 +1,141 @@
+{
+  "titleSlug": "ninja-saga",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "custom-client",
+      "targetPath": "NSCUSTOM.exe",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/NSCUSTOM.exe",
+      "kind": "runtime",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "patched-client",
+      "targetPath": "NinjaSage.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/NinjaSage.swf",
+      "kind": "swf",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "air-51-1",
+      "targetPath": "Adobe AIR/Versions/1.0/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/Adobe%20AIR/Versions/1.0/",
+      "kind": "runtime",
+      "sha256": "PENDING_PROVISION",
+      "notes": "Adobe AIR 51.1 runtime including Adobe AIR.dll and all companion files."
+    },
+    {
+      "id": "air-descriptor",
+      "targetPath": "META-INF/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/META-INF/",
+      "kind": "other",
+      "sha256": "PENDING_PROVISION",
+      "notes": "AIR/application.xml, signing metadata and package hashes."
+    },
+    {
+      "id": "icons",
+      "targetPath": "AppIconsForPublish/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/AppIconsForPublish/",
+      "kind": "other",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "mimetype",
+      "targetPath": "mimetype",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/mimetype",
+      "kind": "other",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "enemy",
+      "targetPath": "enemy/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/enemy/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "skills",
+      "targetPath": "skills/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/skills/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "items",
+      "targetPath": "items/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/items/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "mission",
+      "targetPath": "mission/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/mission/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "pets",
+      "targetPath": "pets/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/pets/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "sounds",
+      "targetPath": "sounds/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/sounds/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "swfpanels",
+      "targetPath": "swfpanels/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/swfpanels/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "consumables",
+      "targetPath": "consumables/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/consumables/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "essentials",
+      "targetPath": "essentials/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/essentials/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "materials",
+      "targetPath": "materials/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/materials/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "npcs",
+      "targetPath": "npcs/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/npcs/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "game_data",
+      "targetPath": "game_data/56/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/game_data/56/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    },
+    {
+      "id": "static",
+      "targetPath": "static/lib/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/ninja-saga/static/lib/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION"
+    }
+  ]
+}
