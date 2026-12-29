@@ -1,0 +1,51 @@
+{
+  "titleSlug": "empires-and-allies",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "ruffle-9-slice",
+      "targetPath": "templates/js/ruffle/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/empires-and-allies/2065a43/templates/js/ruffle/",
+      "kind": "ruffle-wasm",
+      "sha256": "PENDING_PROVISION",
+      "required": true,
+      "notes": "Custom scale9Grid build from the pin, including ruffle.js, WASM and license files."
+    },
+    {
+      "id": "zgame-ruffle",
+      "targetPath": "assets/ZGame.109338_ruffle.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/empires-and-allies/2065a43/assets/ZGame.109338_ruffle.swf",
+      "kind": "swf",
+      "sha256": "PENDING_PROVISION",
+      "required": true,
+      "notes": "Patched Web client."
+    },
+    {
+      "id": "zgame-ppapi",
+      "targetPath": "assets/ZGame.109338_tracer2.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/empires-and-allies/2065a43/assets/ZGame.109338_tracer2.swf",
+      "kind": "swf",
+      "sha256": "PENDING_PROVISION",
+      "required": true,
+      "notes": "Desktop client served as ZGame.109338.swf."
+    },
+    {
+      "id": "settings",
+      "targetPath": "assets/29oct2012/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/empires-and-allies/2065a43/assets/29oct2012/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION",
+      "required": true,
+      "notes": "en_US.xml, gameSettings_with_fixes.xml and questSettings_with_fixes.xml."
+    },
+    {
+      "id": "game-assets",
+      "targetPath": "assets/sol_assets_octdict/assets/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/empires-and-allies/2065a43/assets/sol_assets_octdict/assets/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION",
+      "required": true,
+      "notes": "Preserve the nested game asset paths for /assets and /nullassets."
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+services:
+  title-empires-and-allies:
+    build:
+      context: ..
+      dockerfile: titles/empires-and-allies/Dockerfile
+    restart: unless-stopped
+    expose: ["5050"]
+    environment:
+      FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Gateway secret required}
+    volumes:
+      - fa_empires_and_allies_data:/data
+      - ${FA_EA_ASSET_DIR:?Provision the Title assets}/assets:/game/assets:ro
+      - ${FA_EA_ASSET_DIR:?Provision the Title assets}/templates/js/ruffle:/game/templates/js/ruffle:ro
+    networks: [ea-gateway]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5050/health', timeout=5)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+
+volumes:
+  fa_empires_and_allies_data:
+
+networks:
+  ea-gateway:
+    external: true
+    name: flash-arcade-internal
