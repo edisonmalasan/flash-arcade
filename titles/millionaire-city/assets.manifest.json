@@ -1,0 +1,22 @@
+{
+  "titleSlug": "millionaire-city",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "private-client-0.501",
+      "targetPath": "client/Dollars.private.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/millionaire-city/client/Dollars.private.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf",
+      "notes": "Externally prepared private 0.501 copy. Stage read-only for same-origin PPAPI loading."
+    },
+    {
+      "id": "recovered-cache-0.501",
+      "targetPath": "mcity/0.501/Datas/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/millionaire-city/mcity/0.501/Datas/",
+      "sha256": "PENDING_PROVISION",
+      "kind": "data-pack",
+      "notes": "Recovered Datas tree including rules, items, tutorial splash and TutorialHQPositions.xml. Mirror on the read-only asset mount."
+    }
+  ]
+}

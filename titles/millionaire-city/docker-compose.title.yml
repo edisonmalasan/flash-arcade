@@ -1,0 +1,30 @@
+services:
+  title-millionaire-city:
+    build:
+      # Compose resolves build paths from the first file, infra/docker-compose.yml.
+      context: ..
+      dockerfile: titles/millionaire-city/Dockerfile
+    restart: unless-stopped
+    environment:
+      FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
+      FA_DOMAIN: ${FA_DOMAIN:-flasharcade.local}
+      FA_ASSET_CDN_BASE_URL: ${FA_ASSET_CDN_BASE_URL:?Set the asset CDN URL}
+    expose: ["5057"]
+    networks: [flash-arcade-internal]
+    volumes:
+      - fa_millionaire_city_data:/data
+      - ${FA_MILLIONAIRE_CITY_ASSETS:?Set the absolute external asset directory}:/assets:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5057/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  fa_millionaire_city_data:
+    name: fa_millionaire_city_data
+
+networks:
+  flash-arcade-internal: !override
+    name: flash-arcade-internal
+    external: true
