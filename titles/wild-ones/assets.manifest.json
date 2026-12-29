@@ -1,0 +1,61 @@
+{
+  "titleSlug": "wild-ones",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "client",
+      "targetPath": "gamewo-v26.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/wild-ones/gamewo-v26.swf",
+      "kind": "swf",
+      "sha256": "c3c479bc0c64086bec4a060379455ab530fda646e46fa4815261110d86f25731",
+      "sizeBytes": 1724900,
+      "required": true,
+      "notes": "Patched v26. Digest and size from shared/build-info.json at 94c6a6b."
+    },
+    {
+      "id": "legacy",
+      "targetPath": "legacy/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/wild-ones/legacy/",
+      "kind": "swf",
+      "sha256": "PENDING_PROVISION",
+      "required": false,
+      "notes": "Archive only. gamewo.swf, gamewo-patched.swf and gamewo-v21.swf through gamewo-v25.swf."
+    },
+    {
+      "id": "catalogs",
+      "targetPath": "assets/json/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/wild-ones/assets/json/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION",
+      "required": true,
+      "notes": "JSON .dat files for Config, Accessories, Crate, Gifts, Levels, Maps, Other, PetFoods, Pets and WeaponsGrid."
+    },
+    {
+      "id": "maps",
+      "targetPath": "images/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/wild-ones/images/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION",
+      "required": true,
+      "notes": "Map art, terrain masks, previews, legacy SWFs and image subtrees. Preserve names and case."
+    },
+    {
+      "id": "resources",
+      "targetPath": "assets/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/wild-ones/assets/",
+      "kind": "data-pack",
+      "sha256": "PENDING_PROVISION",
+      "required": true,
+      "notes": "Remaining v26 support files including the legacy accessories, avatars, mapicons, uiassets and weaponicons SWF families."
+    },
+    {
+      "id": "ruffle",
+      "targetPath": "ruffle/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/wild-ones/ruffle/",
+      "kind": "ruffle-wasm",
+      "sha256": "PENDING_PROVISION",
+      "required": true,
+      "notes": "Self-hosted 0.4.1 loader, core chunks, 1ef41ff58c9763bed027.wasm, 63468f5322aed2e768a8.wasm and license notices."
+    }
+  ]
+}
