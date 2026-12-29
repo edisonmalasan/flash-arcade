@@ -1,0 +1,31 @@
+{
+  "slug": "millionaire-city",
+  "name": "Millionaire City",
+  "tier": 2,
+  "wave": "v1",
+  "upstream": {
+    "repo": "https://github.com/wman810/millionaire-city-rebuilt",
+    "pinnedCommit": "b0ed9a3",
+    "license": "MIT (excluding recovered game assets and Flash binaries)"
+  },
+  "runtime": {
+    "clientRuntimes": ["Flash Player 32"],
+    "deliveryChannels": ["Desktop"],
+    "desktopRunner": "ppapi-kiosk"
+  },
+  "social": {
+    "projectionMode": "solo_cloud_save",
+    "multiCharacterSlots": false
+  },
+  "service": {
+    "composeService": "title-millionaire-city",
+    "internalHost": "title-millionaire-city",
+    "internalPort": 5057,
+    "healthPath": "/health",
+    "entryPath": "/launcher",
+    "persistenceEngine": "sqlite-wal"
+  },
+  "testing": {
+    "command": "node --test titles/millionaire-city/tests/*.test.mjs"
+  }
+}

@@ -1,0 +1,149 @@
+import { createServer } from "node:http";
+import { verifyGatewayHeaders } from "../../../packages/shared/dist/headers-node.js";
+import manifest from "../title.manifest.json" with { type: "json" };
+import { assets } from "./assets.mjs";
+import { execute, parseGameRequest, RequestError } from "./game.mjs";
+import { Saves } from "./storage.mjs";
+
+const { slug, upstream: { repo, pinnedCommit } } = manifest;
+const gif = Buffer.from("R0lGODlhAQABAIABAP///wAAACwAAAAAAQABAAACAkQBADs=", "base64");
+
+async function readBody(req, allowForm = false) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 5 * 1024 * 1024) throw new RequestError(413);
+    chunks.push(chunk);
+  }
+  const text = Buffer.concat(chunks).toString();
+  const type = req.headers["content-type"]?.split(";")[0].trim().toLowerCase();
+  if (allowForm && type === "application/x-www-form-urlencoded") return Object.fromEntries(new URLSearchParams(text));
+  if (type !== "application/json") throw new RequestError(415);
+  const body = JSON.parse(text);
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new RequestError(400);
+  return body;
+}
+
+function send(res, type, body, status = 200) {
+  res.writeHead(status, { "Content-Type": type }).end(body);
+}
+
+function json(res, value, status) {
+  send(res, "application/json", JSON.stringify(value), status);
+}
+
+function facebook(res, path, { playerId, playerName }, origin) {
+  const match = /^\/_fb_shim\/(graph|api)\.facebook\.com(\/.*)$/.exec(path);
+  if (!match) throw new RequestError(404);
+  const [, host, route] = match;
+  const picture = origin + "/_fb_shim/graph.facebook.com/me/picture";
+  if (route === "/crossdomain.xml") {
+    return send(res, "application/xml",
+      `<cross-domain-policy><allow-access-from domain="${new URL(origin).hostname}" secure="true"/></cross-domain-policy>`);
+  }
+  if (host === "graph") {
+    if (route === "/me/friends") return json(res, []);
+    if (route === "/me" || route === "/" + playerId) {
+      return json(res, { id: playerId, name: playerName, first_name: playerName, last_name: "", locale: "en_US" });
+    }
+    if (/^\/[^/]+\/picture$/.test(route)) return send(res, "image/gif", gif);
+  } else {
+    if (route === "/method/friends.getAppUsers") return json(res, []);
+    if (route === "/method/pages.isFan") return json(res, true);
+    if (route === "/method/users.getInfo") {
+      return json(res, [{ uid: playerId, first_name: playerName, last_name: "", locale: "en_US", pic_square: picture }]);
+    }
+  }
+  throw new RequestError(404);
+}
+
+function launcher(res, game, files, origin, { playerId, playerName }, cityName) {
+  const cdn = files.cdnOrigin;
+  res.setHeader("Content-Security-Policy", [
+    "default-src 'self'", "script-src 'self' 'unsafe-inline'", "object-src 'self'",
+    "style-src 'self' 'unsafe-inline' " + cdn, "img-src 'self' data: " + cdn,
+    "connect-src 'self' https://graph.facebook.com https://api.facebook.com",
+    "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
+  ].join("; "));
+  send(res, "text/html; charset=utf-8", game.renderLauncherHtml({
+    appUrl: origin, serverBaseUrl: origin, assetsBaseUrl: files.assetsBaseUrl,
+    userId: playerId, oauthToken: playerId, gameToken: playerId,
+    facebookAppId: "315455798286", lang: "en_US", debugMode: false, climateMode: false, oldItemDesigns: false,
+    localUserName: playerName, localCityName: cityName, localProfilePictureUrl: "/_fb_shim/graph.facebook.com/me/picture",
+  }));
+}
+
+const userData = "/mcity/0.501/Datas/userData/";
+export function createAdapter({ game, secret, domain, dbPath, assetRoot, cdn }) {
+  if (!secret?.trim() || !domain || !/^[a-z0-9.-]+(?::\d+)?$/i.test(domain)) {
+    throw new Error("Set FA_GATEWAY_HMAC_SECRET and FA_DOMAIN");
+  }
+  const origin = new URL(`https://${slug}.play.${domain}`).origin;
+  const saves = new Saves(dbPath);
+  const files = assets(game, assetRoot, cdn);
+
+  async function handle(req, res) {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    const path = req.url.split("?", 1)[0];
+    const get = req.method === "GET";
+    const post = req.method === "POST";
+    if (get && path === "/health") {
+      const checks = { storage: saves.writable() ? "ok" : "error", assets: files.ready() ? "ok" : "error" };
+      const ok = Object.values(checks).every(value => value === "ok");
+      return json(res, {
+        status: ok ? "ok" : "degraded", titleSlug: slug, emulator: { repo, pinnedCommit },
+        checks, timestamp: new Date().toISOString(),
+      }, ok ? 200 : 503);
+    }
+    const auth = verifyGatewayHeaders(req.headers, { expectedTitleSlug: slug, secret });
+    if (!auth.ok) throw new RequestError(auth.code === "TITLE_SLUG_MISMATCH" ? 403 : 401);
+    const player = auth.identity;
+    const withSave = fn => saves.withPlayer(player, game, fn);
+
+    if ((get || post) && path.startsWith("/_fb_shim/")) return facebook(res, path, player, origin);
+    if (get && path === "/launcher") {
+      if (!files.ready()) throw new RequestError(503);
+      return launcher(res, game, files, origin, player, withSave((_, profile) => profile.cityname));
+    }
+    if (post && path === "/Game") {
+      const request = parseGameRequest(await readBody(req, true), player.playerId, game);
+      const xml = withSave(repo => execute(game, repo, player.playerId, request, files.rules));
+      return send(res, "application/xml", xml);
+    }
+    if (post && path === "/_fa/reset") {
+      if (req.headers.origin && req.headers.origin !== origin) throw new RequestError(403);
+      const body = await readBody(req);
+      if (body.confirm !== "RESET" || Object.keys(body).length !== 1) throw new RequestError(400);
+      saves.reset(player.playerId);
+      return res.writeHead(204).end();
+    }
+    if ((get || post) && path === "/event/track") return send(res, "text/plain", "ok");
+    if (get) {
+      if (path === userData + "fan.xml") return send(res, "application/xml", '<fan value="2" bookmark="0" />');
+      if (path === userData + "giftsList.xml") return send(res, "application/xml", "<giftsList />");
+      if (path === userData + "checkMail.html" || /^\/registration\/isconfirmed\/?$/.test(path)) {
+        return send(res, "text/plain", withSave((_, profile) => profile.checkmail === "0" ? "0" : "1"));
+      }
+      if (path === userData + "checkSendMail.xml" || /^\/registration\/register\/?$/.test(path)) {
+        withSave((_, profile) => { if (profile.checkmail !== "2") profile.checkmail = "1"; });
+        return send(res, "application/xml", "<response><status>0</status></response>");
+      }
+      return files.serve(path, res);
+    }
+    throw new RequestError(404);
+  }
+
+  const server = createServer((req, res) => {
+    handle(req, res).catch(error => {
+      if (res.headersSent) return res.destroy();
+      const status = error instanceof RequestError ? error.status : error instanceof SyntaxError ? 400 : 500;
+      if (status === 500) console.error("[millionaire-city]", error.code ?? error.name);
+      res.writeHead(status).end();
+    });
+  });
+  server.on("close", () => saves.close());
+  return server;
+}

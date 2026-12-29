@@ -1,0 +1,84 @@
+import { DatabaseSync } from "node:sqlite";
+
+// One synchronous connection in one process. No awaits between BEGIN and COMMIT.
+// This serializes a Player's entire batch (including reset) under the WAL writer lock.
+export class Saves {
+  #db;
+  constructor(filename) {
+    this.filename = filename;
+  }
+
+  open() {
+    if (this.#db) return this.#db;
+    const db = new DatabaseSync(this.filename);
+    try {
+      db.exec("PRAGMA busy_timeout=5000");
+      if (db.prepare("PRAGMA journal_mode=WAL").get().journal_mode !== "wal") {
+        throw new Error("SQLite WAL required");
+      }
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS saves (
+          player_id TEXT PRIMARY KEY NOT NULL,
+          sync INTEGER NOT NULL,
+          documents TEXT NOT NULL CHECK(json_valid(documents))
+        ) STRICT;
+        CREATE TABLE IF NOT EXISTS probe (id INTEGER PRIMARY KEY, checked INTEGER NOT NULL) STRICT;
+      `);
+      this.#db = db;
+      return db;
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+  }
+
+  writable() {
+    try {
+      const db = this.open();
+      db.prepare("INSERT OR REPLACE INTO probe VALUES (1, ?)").run(Date.now());
+      return db.prepare("PRAGMA journal_mode").get().journal_mode === "wal";
+    } catch {
+      return false;
+    }
+  }
+
+  reset(playerId) {
+    this.open().prepare("DELETE FROM saves WHERE player_id = ?").run(playerId);
+  }
+
+  withPlayer({ playerId, playerName }, game, action) {
+    const db = this.open();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const row = db.prepare("SELECT sync, documents FROM saves WHERE player_id = ?").get(playerId);
+      const documents = row ? JSON.parse(row.documents) : game.createFreshSaveBundle(playerId);
+      const profile = game.getUniverseProfile(documents.universe);
+      profile.extId = playerId;
+      profile.userName = playerName;
+
+      // Upstream sees only this bundle. Its numeric profile slot cannot select a SQL row.
+      const session = { sync: row?.sync ?? game.DEFAULT_SYNC };
+      const repo = {
+        getSession: () => session,
+        incrementSessionSync: () => ++session.sync,
+        getDocument: (_slot, tag) => documents[tag],
+        setDocument: (_slot, tag, doc) => { documents[tag] = doc; },
+      };
+      const result = action(repo, profile);
+      const json = JSON.stringify(documents);
+      if (!row || row.documents !== json || row.sync !== session.sync) {
+        db.prepare(`INSERT INTO saves VALUES (?, ?, ?) ON CONFLICT(player_id)
+          DO UPDATE SET sync=excluded.sync, documents=excluded.documents`).run(playerId, session.sync, json);
+      }
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  close() {
+    this.#db?.close();
+  }
+}
