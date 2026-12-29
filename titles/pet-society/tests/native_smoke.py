@@ -1,0 +1,79 @@
+"""Run at image build time against the pinned, patched Emulator and Flask."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase, main
+
+from flash_arcade_adapter import sign_gateway_headers
+from mascotsociety import Profile, database_handler
+from mascotsociety.handling.handler import handle_message
+from mascotsociety.utils.datastream.input_data_stream import InputDataStream
+from mascotsociety.utils.pets.rpc_response import RpcResponse
+from mascotsociety.utils.share import NetworkUid
+
+from adapter.game import Game, playfish_uid
+from adapter.storage import BinaryStore
+from adapter.web import Adapter, make_app
+
+
+class NativeSmoke(TestCase):
+    def test_native_rpc(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        seed = (Path("mascotsociety") / "profile.pet").read_bytes()
+        game = Game(BinaryStore(root), seed, Profile, NetworkUid, InputDataStream, handle_message)
+        app = make_app(Adapter(game, "secret", "https://title.example", "https://cdn.example", b"stub"))
+        client = app.test_client()
+        player = "01234567-0000-4000-8000-000000000000"
+        headers = sign_gateway_headers(
+            player_id=player, player_name="Test", player_role="Player", title_slug="pet-society",
+            session_id="gateway", friend_ids=[], secret="secret",
+        )
+        self.assertEqual(client.post("/api").status_code, 401)
+        self.assertEqual(client.get("/health").status_code, 200)
+
+        def call(message, body=b"", status=200):
+            response = client.post("/api?facebook_user_id=42", headers=headers,
+                                   content_type="application/octet-stream",
+                                   data=bytes([0, message]) + b"\x04fake" + body)
+            self.assertEqual(response.status_code, status)
+            if status == 200:
+                self.assertEqual(response.data[:2], bytes([0, message]))
+                return RpcResponse(InputDataStream(response.data[2:]))
+
+        session = call(1, b"\x00\x02id").readString()
+        self.assertIn("pf_session_id=" + session, client.get("/index.html", headers=headers).text)
+        self.assertNotEqual(session, "fake")
+        load = call(20, b"target")
+        load.readUintvar31()
+        self.assertEqual(load.readUserInfo().id.playfishUid, playfish_uid(player))
+        cafe = call(19)
+        self.assertEqual({npc.id for npc in cafe.readArray(cafe.readUserInfo)}, game.npc_ids)
+        self.assertEqual(len(game.npc_ids), 2)
+
+        # SAVE with empty stats, nullable properties, four flags, and one audit
+        # reporting a visit to UID 42. The visit cannot redirect the write.
+        audit = b"\x01\x01\x00\x01\x02\x0242\x2a"
+        call(23, b"\x03Pip" + bytes(44) + b"\x01" + bytes(4) + audit)
+        load = call(20)
+        load.readUintvar31()
+        pet = load.readUserInfo()
+        self.assertEqual((pet.id.playfishUid, pet.petName), (playfish_uid(player), "Pip"))
+
+        # A real currency mutation with a synthetic catalog entry needs no CDN.
+        database_handler.items.append({"token": "test", "cost": "2", "sellValue": "3"})
+        before = call(234).readUintvar32()
+        call(32, b"\x04test")
+        self.assertEqual(call(234).readUintvar32(), before - 2)
+        path = root / player / "profile.pet"
+        saved = path.read_bytes()
+        # Valid exchange followed by a truncated SAVE must roll back the batch.
+        call(255, b"\x00\x02\x20\x05\x04test\x17\x00", status=400)
+        self.assertEqual(path.read_bytes(), saved)
+        self.assertEqual(client.post("/_fa/reset", headers={**headers, "X-Confirm-Reset": "pet-society"}).status_code, 200)
+        self.assertEqual(call(234).readUintvar32(), before)
+
+
+if __name__ == "__main__":
+    main(verbosity=2)
