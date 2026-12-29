@@ -1,0 +1,67 @@
+--- a/command.py
++++ b/command.py
+@@ -2,3 +2,2 @@
+
+-from sessions import session, save_session
+ from get_game_config import get_game_config, get_level_from_xp, get_name_from_item_id, get_attribute_from_mission_id, get_xp_from_level, get_attribute_from_item_id, get_item_from_subcat_functional
+@@ -18,8 +17,3 @@
+
+-def command(USERID, data):
+-    timestamp = data["ts"]
+-    first_number = data["first_number"]
+-    accessToken = data["accessToken"]
+-    tries = data["tries"]
+-    publishActions = data["publishActions"]
++def command(save, data):
+     commands = data["commands"]
+@@ -27,11 +21,15 @@
+     for i, comm in enumerate(commands):
+         cmd = comm["cmd"]
+         args = comm["args"]
+-        do_command(USERID, cmd, args)
++        do_command(save, cmd, args)
+-    save_session(USERID) # Save session
+-
+-def do_command(USERID, cmd, args):
+-    save = session(USERID)
+-    print (" [+] COMMAND: ", cmd, "(", args, ") -> ", sep='', end='')
+-
++
++def add_gift(save, item_id):
++    # Bound client-controlled list expansion before allocating.
++    if type(item_id) is not int or not 0 <= item_id < 65536:
++        raise ValueError("Invalid gift id")
++    gifts = save["privateState"]["gifts"]
++    gifts.extend([0] * max(0, item_id + 1 - len(gifts)))
++    gifts[item_id] += 1
++
++def do_command(save, cmd, args):
+     if cmd == Constant.CMD_GAME_STATUS:
+@@ -255,7 +253,3 @@
+                 break
+-        length = len(save["privateState"]["gifts"])
+-        if length <= item_id:
+-            for i in range(item_id - length + 1):
+-                save["privateState"]["gifts"].append(0)
+-        save["privateState"]["gifts"][item_id] += 1
++        add_gift(save, item_id)
+
+@@ -425,7 +419,3 @@
+         if hero != 0:
+-            length = len(save["privateState"]["gifts"])
+-            if length <= hero:
+-                for i in range(hero - length + 1):
+-                    save["privateState"]["gifts"].append(0)
+-            save["privateState"]["gifts"][hero] += 1
++            add_gift(save, hero)
+             print("Added Hero ID=" + str(hero))
+@@ -487,8 +477,4 @@
+             item_id = int(item)
+-            length = len(save["privateState"]["gifts"])
+-            if length <= item_id:
+-                for i in range(item_id - length + 1):
+-                    save["privateState"]["gifts"].append(0)
+-            save["privateState"]["gifts"][item_id] += 1
++            add_gift(save, item_id)
+
+         save["playerInfo"]["cash"] = max(save["playerInfo"]["cash"] - cash_used, 0)#maybe make function for editing resources

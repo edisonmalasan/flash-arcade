@@ -1,0 +1,22 @@
+"""Single-process WSGI entry point for the pinned Social Empires Emulator."""
+
+import os
+from pathlib import Path
+
+from .game import Villages
+from .web import Application
+
+
+def create_app():
+    # Only the container needs the patched Emulator and its dependencies.
+    from command import command
+    from get_game_config import get_game_config
+    from version import version_code
+
+    return Application(
+        Villages(Path("villages"), Path("saves"), version_code),
+        command, get_game_config(),
+        secret=os.environ["FA_GATEWAY_HMAC_SECRET"],
+        origin=os.environ["FA_TITLE_ORIGIN"],
+        cdn=os.environ["FA_ASSET_CDN_BASE_URL"],
+    )

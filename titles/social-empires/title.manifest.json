@@ -1,0 +1,35 @@
+{
+  "slug": "social-empires",
+  "name": "Social Empires",
+  "tier": 1,
+  "wave": "v0.2",
+  "upstream": {
+    "repo": "https://github.com/AcidCaos/socialemperors",
+    "pinnedCommit": "f642e0b",
+    "license": "GPL-3.0"
+  },
+  "runtime": {
+    "clientRuntimes": [
+      "Flash Player 32"
+    ],
+    "deliveryChannels": [
+      "Desktop"
+    ],
+    "desktopRunner": "ppapi-kiosk"
+  },
+  "social": {
+    "projectionMode": "friend_filtered",
+    "multiCharacterSlots": false
+  },
+  "service": {
+    "composeService": "title-social-empires",
+    "internalHost": "title-social-empires",
+    "internalPort": 5051,
+    "healthPath": "/health",
+    "entryPath": "/play.html",
+    "persistenceEngine": "locked-atomic-json"
+  },
+  "testing": {
+    "command": "python -m unittest discover -s titles/social-empires/tests -p \"test_*.py\" -v"
+  }
+}
