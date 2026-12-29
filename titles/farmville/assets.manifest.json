@@ -1,0 +1,84 @@
+{
+  "titleSlug": "farmville",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "preloader",
+      "targetPath": "patched/FV_Preloader_mod.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/farmville/patched/FV_Preloader_mod.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf",
+      "required": true
+    },
+    {
+      "id": "client",
+      "targetPath": "embeds/Flash/v855097-855094/FarmGame.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/farmville/embeds/Flash/v855097-855094/FarmGame.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf",
+      "required": true
+    },
+    {
+      "id": "xml",
+      "targetPath": "xml/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/farmville/xml/",
+      "sha256": "PENDING_PROVISION",
+      "kind": "data-pack",
+      "required": true,
+      "notes": "Include gz/v855038/items_opt.amf and all gz/v855098 files including FarmConfig.swf and en_US.swf."
+    },
+    {
+      "id": "hash",
+      "targetPath": "assethash/v9/assethash.master.amf.gz",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/farmville/assethash/v9/assethash.master.amf.gz",
+      "sha256": "PENDING_PROVISION",
+      "kind": "other",
+      "required": true
+    },
+    {
+      "id": "images",
+      "targetPath": "img/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/farmville/img/",
+      "sha256": "PENDING_PROVISION",
+      "kind": "data-pack",
+      "required": true,
+      "notes": "Mount templates/img from the provisioned pack."
+    },
+    {
+      "id": "warc-0",
+      "targetPath": "warc/urls-bluepload.unstable.life-farmvilleassets.txt-shallow-20201225-045045-5762m-00000.warc.gz",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/farmville/warc/urls-bluepload.unstable.life-farmvilleassets.txt-shallow-20201225-045045-5762m-00000.warc.gz",
+      "sha256": "PENDING_PROVISION",
+      "kind": "warc",
+      "required": true,
+      "notes": "Archive.org original-farmville. Provision offline and publish extracted objects under farmville/assets/."
+    },
+    {
+      "id": "warc-1",
+      "targetPath": "warc/urls-bluepload.unstable.life-farmvilleassets.txt-shallow-20201225-045045-5762m-00001.warc.gz",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/farmville/warc/urls-bluepload.unstable.life-farmvilleassets.txt-shallow-20201225-045045-5762m-00001.warc.gz",
+      "sha256": "PENDING_PROVISION",
+      "kind": "warc",
+      "required": true,
+      "notes": "Archive.org original-farmville. Provision offline and publish extracted objects under farmville/assets/."
+    },
+    {
+      "id": "warc-2",
+      "targetPath": "warc/urls-bluepload.unstable.life-farmvilleassets.txt-shallow-20201225-045045-5762m-00002.warc.gz",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/farmville/warc/urls-bluepload.unstable.life-farmvilleassets.txt-shallow-20201225-045045-5762m-00002.warc.gz",
+      "sha256": "PENDING_PROVISION",
+      "kind": "warc",
+      "required": true,
+      "notes": "Archive.org original-farmville. Provision offline and publish extracted objects under farmville/assets/."
+    },
+    {
+      "id": "warc-3",
+      "targetPath": "warc/urls-bluepload.unstable.life-farmvilleassets.txt-shallow-20201225-045045-5762m-00003.warc.gz",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/farmville/warc/urls-bluepload.unstable.life-farmvilleassets.txt-shallow-20201225-045045-5762m-00003.warc.gz",
+      "sha256": "PENDING_PROVISION",
+      "kind": "warc",
+      "required": true,
+      "notes": "Archive.org original-farmville. Provision offline and publish extracted objects under farmville/assets/."
+    }
+  ]
+}

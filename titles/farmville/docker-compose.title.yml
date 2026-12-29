@@ -1,0 +1,29 @@
+services:
+  title-farmville:
+    build:
+      context: ../..
+      dockerfile: titles/farmville/Dockerfile
+    restart: unless-stopped
+    environment:
+      FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
+      FA_ASSET_CDN_BASE_URL: ${FA_ASSET_CDN_BASE_URL:?Set the asset CDN URL}
+      PUBLIC_URL: https://farmville.play.${FA_DOMAIN:-flasharcade.local}
+    expose: ["5053"]
+    networks: [flash-arcade-internal]
+    volumes:
+      - fa_farmville_data:/app/saves
+      - ${FA_FARMVILLE_ASSETS:?Set absolute startup pack directory}:/app/pack:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5053/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+
+volumes:
+  fa_farmville_data:
+    name: fa_farmville_data
+
+networks:
+  flash-arcade-internal:
+    external: true
