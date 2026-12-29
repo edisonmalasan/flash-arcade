@@ -1,0 +1,26 @@
+backyard-monsters.play.{$FA_DOMAIN} {
+  import tls_wildcard
+
+  handle /_fa/redeem* {
+    reverse_proxy api:4000 {
+      header_up X-FA-Title-Slug backyard-monsters
+    }
+  }
+
+  handle /health* {
+    respond "Not Found" 404
+  }
+
+  handle {
+    request_header -X-FA-*
+    forward_auth api:4000 {
+      uri /api/gateway/forward-auth
+      header_up X-FA-Title-Slug backyard-monsters
+      copy_headers X-FA-Player-Id X-FA-Player-Name X-FA-Player-Role X-FA-Title-Slug X-FA-Session-Id X-FA-Friend-Ids X-FA-Timestamp X-FA-Signature
+    }
+    # Includes /chat* WebSocket upgrades. Keep the game bearer, discard cookies.
+    reverse_proxy title-backyard-monsters:5054 {
+      header_up -Cookie
+    }
+  }
+}

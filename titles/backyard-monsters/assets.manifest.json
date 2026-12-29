@@ -1,0 +1,45 @@
+{
+  "titleSlug": "backyard-monsters",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "gameloader",
+      "targetPath": "gameloader.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/backyard-monsters/gameloader.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf"
+    },
+    {
+      "id": "game",
+      "targetPath": "bymr-4be7fb2.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/backyard-monsters/bymr-4be7fb2.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf",
+      "notes": "Versioned bymr-*.swf built separately for this pin and loader."
+    },
+    {
+      "id": "static",
+      "targetPath": "static.tar.gz",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/backyard-monsters/static.tar.gz",
+      "sha256": "PENDING_PROVISION",
+      "kind": "data-pack",
+      "notes": "Publish extracted assets/ and gamestage/ including languages at backyard-monsters/ on the CDN."
+    },
+    {
+      "id": "flash-projector",
+      "targetPath": "runtimes/flash-projector/flashplayer_32_sa.exe",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/runtimes/flash-projector/flashplayer_32_sa.exe",
+      "sha256": "PENDING_PROVISION",
+      "kind": "runtime",
+      "notes": "Flash Player 32 standalone Projector for Windows, managed by Desktop."
+    },
+    {
+      "id": "input-wrapper",
+      "targetPath": "runtimes/flash-projector/input-wrapper.exe",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/runtimes/flash-projector/input-wrapper.exe",
+      "sha256": "PENDING_PROVISION",
+      "kind": "runtime",
+      "notes": "Origin-locked Desktop input and transport wrapper for authenticated HTTP and WSS."
+    }
+  ]
+}

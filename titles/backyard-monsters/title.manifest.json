@@ -1,0 +1,32 @@
+{
+  "slug": "backyard-monsters",
+  "name": "Backyard Monsters",
+  "tier": 2,
+  "wave": "v1",
+  "upstream": {
+    "repo": "https://github.com/bym-refitted/backyard-monsters-refitted",
+    "additionalRepos": ["https://github.com/bym-refitted/backyard-monsters-refitted-launcher"],
+    "pinnedCommit": "4be7fb2",
+    "license": "PolyForm Noncommercial 1.0.0"
+  },
+  "runtime": {
+    "clientRuntimes": ["Flash Player 32"],
+    "deliveryChannels": ["Desktop"],
+    "desktopRunner": "flash-projector"
+  },
+  "social": {
+    "projectionMode": "friend_filtered",
+    "multiCharacterSlots": false
+  },
+  "service": {
+    "composeService": "title-backyard-monsters",
+    "internalHost": "title-backyard-monsters",
+    "internalPort": 5054,
+    "healthPath": "/health",
+    "entryPath": "/launch",
+    "persistenceEngine": "postgresql"
+  },
+  "testing": {
+    "command": "node --test titles/backyard-monsters/tests/*.test.mjs"
+  }
+}

@@ -1,0 +1,76 @@
+services:
+  title-backyard-monsters:
+    build:
+      context: ../..
+      dockerfile: titles/backyard-monsters/Dockerfile
+    restart: unless-stopped
+    expose: ["5054", "3010"]
+    networks: [flash-arcade-internal, bym-private]
+    depends_on:
+      title-backyard-monsters-db:
+        condition: service_healthy
+      title-backyard-monsters-redis:
+        condition: service_healthy
+    environment:
+      FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
+      FA_ASSET_CDN_BASE_URL: ${FA_ASSET_CDN_BASE_URL:?Set the CDN URL}
+      SECRET_KEY: ${FA_BYM_JWT_SECRET:?Set a distinct BYM JWT secret}
+      ENV: production
+      BASE_URL: https://backyard-monsters.play.${FA_DOMAIN:?Set the domain}
+      PORT: "5054"
+      CHAT_WS_PORT: "3010"
+      CHAT_WS_HOST: backyard-monsters.play.${FA_DOMAIN}:443/chat
+      DB_HOST: title-backyard-monsters-db
+      DB_PORT: "5432"
+      DB_NAME: bym
+      DB_USER: bym
+      DB_PASSWORD: ${FA_BYM_DB_PASSWORD:?Set a dedicated BYM database password}
+      REDIS_URL: redis://title-backyard-monsters-redis:6379
+    healthcheck:
+      test: ["CMD", "bun", "-e", "if (!(await fetch('http://127.0.0.1:5054/health')).ok) process.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  title-backyard-monsters-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    expose: ["5432"]
+    networks: [bym-private]
+    volumes:
+      - fa_backyard_monsters_pg_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: bym
+      POSTGRES_DB: bym
+      POSTGRES_PASSWORD: ${FA_BYM_DB_PASSWORD:?Set a dedicated BYM database password}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bym", "-d", "bym"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  title-backyard-monsters-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    expose: ["6379"]
+    networks: [bym-private]
+    volumes:
+      - fa_backyard_monsters_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  fa_backyard_monsters_pg_data:
+    name: fa_backyard_monsters_pg_data
+  fa_backyard_monsters_redis_data:
+    name: fa_backyard_monsters_redis_data
+
+networks:
+  flash-arcade-internal:
+    external: true
+  bym-private:
+    internal: true
