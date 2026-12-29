@@ -1,0 +1,27 @@
+services:
+  title-social-wars:
+    build:
+      context: ../..
+      dockerfile: titles/social-wars/Dockerfile
+    restart: unless-stopped
+    environment:
+      FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
+      FA_ASSET_CDN_BASE_URL: ${FA_ASSET_CDN_BASE_URL:?Set the asset CDN URL}
+      PUBLIC_URL: https://social-wars.play.${FA_DOMAIN:-flasharcade.local}
+    expose: ["5052"]
+    volumes:
+      - fa_social_wars_data:/app/saves
+    networks: [flash-arcade-internal]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5052/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  fa_social_wars_data:
+    name: fa_social_wars_data
+
+networks:
+  flash-arcade-internal:
+    external: true
