@@ -1,0 +1,40 @@
+{
+  "titleSlug": "social-wars",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "loader",
+      "targetPath": "flash/SWLoader.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/social-wars/flash/SWLoader.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf",
+      "required": true
+    },
+    {
+      "id": "base",
+      "targetPath": "flash/Basesec_1.5.4.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/social-wars/flash/Basesec_1.5.4.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf",
+      "required": true
+    },
+    {
+      "id": "graphics",
+      "targetPath": "packs/graphics.tar.gz",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/social-wars/packs/graphics.tar.gz",
+      "sha256": "PENDING_PROVISION",
+      "kind": "data-pack",
+      "required": true,
+      "notes": "Extract characters_2, fx, images, magic, sprites, swf and thumbs under social-wars/."
+    },
+    {
+      "id": "resources",
+      "targetPath": "packs/resources.tar.gz",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/social-wars/packs/resources.tar.gz",
+      "sha256": "PENDING_PROVISION",
+      "kind": "data-pack",
+      "required": true,
+      "notes": "Extract externalized, fonts and sounds under social-wars/."
+    }
+  ]
+}
