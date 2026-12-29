@@ -1,0 +1,420 @@
+import cookie from "@fastify/cookie";
+import cors from "@fastify/cors";
+import {
+  FriendRequestInputSchema,
+  GATEWAY_HEADERS,
+  LaunchRequestSchema,
+  LoginInputSchema,
+  RedeemTicketQuerySchema,
+  SignupInputSchema,
+  TitleAvailabilitySchema,
+  VerifyEmailInputSchema,
+  type TitleManifest,
+} from "@flash-arcade/shared";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import { z, ZodError } from "zod";
+import { loadConfig, type AppConfig } from "./env.js";
+import { AuthService, DomainError, toPublicPlayer } from "./services/auth.js";
+import { CatalogService } from "./services/catalog.js";
+import { FriendService } from "./services/friends.js";
+import { HealthPollerService, type HealthFetcher } from "./services/health-poller.js";
+import { TicketGatewayService } from "./services/tickets.js";
+import type {
+  CoreDataStore,
+  EmailDelivery,
+  EphemeralStore,
+  PlayerRecord,
+  TurnstileVerifier,
+} from "./stores/interfaces.js";
+import {
+  ConfigurableTurnstileVerifier,
+  InMemoryCoreDataStore,
+  InMemoryEmailDelivery,
+  InMemoryEphemeralStore,
+} from "./stores/memory.js";
+import { PostgresCoreDataStore } from "./stores/postgres.js";
+import { RedisEphemeralStore } from "./stores/redis.js";
+
+export interface BuildAppOptions {
+  config?: AppConfig;
+  dataStore?: CoreDataStore;
+  ephemeralStore?: EphemeralStore;
+  emailDelivery?: EmailDelivery;
+  turnstile?: TurnstileVerifier;
+  healthFetcher?: HealthFetcher;
+  initialManifests?: Map<string, TitleManifest>;
+  now?: () => number;
+  startHealthPoller?: boolean;
+}
+
+export interface BuiltFlashArcadeApp {
+  app: FastifyInstance;
+  config: AppConfig;
+  dataStore: CoreDataStore;
+  ephemeralStore: EphemeralStore;
+  emailDelivery: EmailDelivery;
+  authService: AuthService;
+  catalogService: CatalogService;
+  friendService: FriendService;
+  gatewayService: TicketGatewayService;
+  healthPoller: HealthPollerService;
+}
+
+export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
+  const config = options.config ?? loadConfig();
+  const now = options.now ?? (() => Date.now());
+
+  const dataStore: CoreDataStore =
+    options.dataStore ??
+    (config.storageBackend === "postgres" && config.databaseUrl
+      ? new PostgresCoreDataStore(config.databaseUrl)
+      : new InMemoryCoreDataStore());
+
+  const ephemeralStore: EphemeralStore =
+    options.ephemeralStore ??
+    (config.storageBackend === "postgres" && config.redisUrl
+      ? new RedisEphemeralStore(config.redisUrl)
+      : new InMemoryEphemeralStore());
+
+  const emailDelivery: EmailDelivery =
+    options.emailDelivery ?? new InMemoryEmailDelivery();
+
+  const turnstile: TurnstileVerifier =
+    options.turnstile ?? new ConfigurableTurnstileVerifier(config.turnstileSecretKey);
+
+  const authService = new AuthService(
+    config,
+    dataStore,
+    ephemeralStore,
+    emailDelivery,
+    turnstile,
+    now,
+  );
+  const catalogService = new CatalogService(
+    config,
+    dataStore,
+    ephemeralStore,
+    options.initialManifests,
+  );
+  const friendService = new FriendService(dataStore);
+  const gatewayService = new TicketGatewayService(
+    config,
+    dataStore,
+    ephemeralStore,
+    catalogService,
+    friendService,
+    now,
+  );
+  const healthPoller = new HealthPollerService(
+    config,
+    catalogService,
+    ephemeralStore,
+    options.healthFetcher,
+  );
+
+  const app = Fastify({ logger: false });
+
+  app.register(cookie, { secret: config.cookieSecret });
+  app.register(cors, {
+    origin: true,
+    credentials: true,
+  });
+
+  app.setErrorHandler((error, _request, reply) => {
+    if (error instanceof DomainError) {
+      return reply.status(error.statusCode).send({
+        error: { code: error.code, message: error.message },
+      });
+    }
+    if (error instanceof ZodError) {
+      return reply.status(400).send({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Request validation failed.",
+          issues: error.issues,
+        },
+      });
+    }
+    return reply.status(500).send({
+      error: { code: "INTERNAL_ERROR", message: "Unexpected internal server error." },
+    });
+  });
+
+  async function requirePlayer(request: FastifyRequest): Promise<PlayerRecord> {
+    const sessionId = request.cookies[config.sessionCookieName];
+    const player = await authService.resolveSessionPlayer(sessionId);
+    if (!player) {
+      throw new DomainError(401, "UNAUTHENTICATED", "Sign in required.");
+    }
+    return player;
+  }
+
+  function extractTitleSlugFromHost(hostHeader: string | undefined): string | undefined {
+    if (!hostHeader) return undefined;
+    const host = hostHeader.split(":")[0]?.toLowerCase() ?? "";
+    const suffix = `.${config.playSubdomainSuffix.toLowerCase()}`;
+    if (!host.endsWith(suffix)) return undefined;
+    return host.slice(0, host.length - suffix.length) || undefined;
+  }
+
+  app.get("/api/health", async () => ({
+    status: "ok",
+    service: "flash-arcade-api",
+    timestamp: new Date(now()).toISOString(),
+  }));
+
+  // --- Auth routes ---
+  app.post("/api/auth/signup", async (request, reply) => {
+    const body = SignupInputSchema.parse(request.body);
+    const result = await authService.signup({
+      ...body,
+      remoteIp: request.ip,
+    });
+    return reply.status(201).send(result);
+  });
+
+  app.post("/api/auth/verify-email", async (request) => {
+    const body = VerifyEmailInputSchema.parse(request.body);
+    const player = await authService.verifyEmail(body.token);
+    return { player };
+  });
+
+  app.post("/api/auth/login", async (request, reply) => {
+    const body = LoginInputSchema.parse(request.body);
+    const { player, sessionId } = await authService.login(body);
+    reply.setCookie(config.sessionCookieName, sessionId, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: config.nodeEnv === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 14,
+    });
+    return { player };
+  });
+
+  app.post("/api/auth/logout", async (request, reply) => {
+    await authService.logout(request.cookies[config.sessionCookieName]);
+    reply.clearCookie(config.sessionCookieName, { path: "/" });
+    return { ok: true };
+  });
+
+  app.get("/api/auth/me", async (request) => {
+    const player = await requirePlayer(request);
+    return { player: toPublicPlayer(player) };
+  });
+
+  // --- Catalog & Launch Ticket routes ---
+  app.get("/api/titles", async () => {
+    const titles = await catalogService.listTitles();
+    return { titles };
+  });
+
+  app.get<{ Params: { slug: string } }>("/api/titles/:slug", async (request) => {
+    const resolved = await catalogService.getTitle(request.params.slug);
+    if (!resolved) {
+      throw new DomainError(404, "TITLE_NOT_FOUND", "Title not found.");
+    }
+    return { title: resolved.summary };
+  });
+
+  app.post<{ Params: { slug: string } }>("/api/titles/:slug/launch", async (request) => {
+    const player = await requirePlayer(request);
+    const body = LaunchRequestSchema.parse(request.body ?? {});
+    return gatewayService.issueLaunchTicket(player, request.params.slug, body.channel);
+  });
+
+  app.post<{ Params: { slug: string } }>("/api/titles/:slug/save/reset", async (request) => {
+    const player = await requirePlayer(request);
+    const body = z.object({ confirmed: z.boolean() }).parse(request.body ?? {});
+    return gatewayService.requestSaveReset(player, request.params.slug, body.confirmed);
+  });
+
+  // --- Edge Auth Gateway routes (Caddy /_fa/redeem & forward_auth) ---
+  async function handleRedeem(request: FastifyRequest, reply: import("fastify").FastifyReply) {
+    const source =
+      request.method === "POST"
+        ? { ...(request.query as Record<string, unknown>), ...(request.body as Record<string, unknown>) }
+        : (request.query as Record<string, unknown>);
+    const parsed = RedeemTicketQuerySchema.parse(source);
+    const headerSlug =
+      (request.headers[GATEWAY_HEADERS.titleSlug] as string | undefined) ??
+      extractTitleSlugFromHost(
+        (request.headers["x-forwarded-host"] as string | undefined) ?? request.headers.host,
+      );
+    const expectedTitleSlug = parsed.title ?? headerSlug;
+
+    const redeemed = await gatewayService.redeemLaunchTicket({
+      ticket: parsed.ticket,
+      expectedTitleSlug,
+    });
+
+    reply.setCookie(config.titleCookieName, redeemed.sessionId, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: config.nodeEnv === "production",
+      path: "/",
+      maxAge: 60 * 60 * 12,
+    });
+
+    if (parsed.mode === "json") {
+      return reply.status(200).send(redeemed);
+    }
+    return reply.redirect(redeemed.entryPath, 302);
+  }
+
+  app.get("/api/gateway/redeem", handleRedeem);
+  app.post("/api/gateway/redeem", handleRedeem);
+  app.get("/_fa/redeem", handleRedeem);
+
+  app.get("/api/gateway/forward-auth", async (request, reply) => {
+    const titleSlug =
+      (request.headers[GATEWAY_HEADERS.titleSlug] as string | undefined) ??
+      extractTitleSlugFromHost(
+        (request.headers["x-forwarded-host"] as string | undefined) ?? request.headers.host,
+      );
+    const titleSessionCookie =
+      request.cookies[config.titleCookieName] ??
+      (request.headers.authorization?.startsWith("Bearer ")
+        ? request.headers.authorization.slice(7).trim()
+        : undefined);
+
+    const signedHeaders = await gatewayService.authorizeForwardAuth({
+      sessionId: titleSessionCookie,
+      titleSlug,
+    });
+
+    for (const [key, value] of Object.entries(signedHeaders)) {
+      reply.header(key, value);
+    }
+    return reply.status(200).send({ ok: true });
+  });
+
+  // --- Mutual Friend Graph routes ---
+  app.get("/api/friends", async (request) => {
+    const player = await requirePlayer(request);
+    return friendService.getOverview(player.id);
+  });
+
+  app.post("/api/friends/requests", async (request, reply) => {
+    const player = await requirePlayer(request);
+    const body = FriendRequestInputSchema.parse(request.body);
+    const created = await friendService.sendRequest(player, body.targetUsername);
+    return reply.status(201).send({ request: created });
+  });
+
+  app.post<{ Params: { requestId: string } }>(
+    "/api/friends/requests/:requestId/accept",
+    async (request) => {
+      const player = await requirePlayer(request);
+      const updated = await friendService.respondToRequest(
+        player,
+        request.params.requestId,
+        "accepted",
+      );
+      return { request: updated };
+    },
+  );
+
+  app.post<{ Params: { requestId: string } }>(
+    "/api/friends/requests/:requestId/decline",
+    async (request) => {
+      const player = await requirePlayer(request);
+      const updated = await friendService.respondToRequest(
+        player,
+        request.params.requestId,
+        "declined",
+      );
+      return { request: updated };
+    },
+  );
+
+  app.delete<{ Params: { friendId: string } }>(
+    "/api/friends/:friendId",
+    async (request) => {
+      const player = await requirePlayer(request);
+      await friendService.removeFriend(player, request.params.friendId);
+      return { ok: true };
+    },
+  );
+
+  // --- Internal Adapter Helper route ---
+  app.get<{ Params: { playerId: string } }>(
+    "/api/internal/players/:playerId/friends",
+    async (request) => {
+      const secret = request.headers[GATEWAY_HEADERS.internalSecret];
+      if (secret !== config.gatewayHmacSecret) {
+        throw new DomainError(401, "INVALID_INTERNAL_SECRET", "Unauthorized internal request.");
+      }
+      const overview = await friendService.getOverview(request.params.playerId);
+      return { playerId: request.params.playerId, friends: overview.friends };
+    },
+  );
+
+  // --- Admin & Moderation routes ---
+  app.patch<{ Params: { slug: string } }>(
+    "/api/admin/titles/:slug/availability",
+    async (request) => {
+      const actor = await requirePlayer(request);
+      if (actor.role !== "Admin") {
+        throw new DomainError(403, "FORBIDDEN", "Admin role required.");
+      }
+      const body = z
+        .object({
+          availability: TitleAvailabilitySchema,
+          reason: z.string().max(240).optional(),
+        })
+        .parse(request.body);
+      const updated = await catalogService.setDesiredAvailability(
+        request.params.slug,
+        body.availability,
+        actor.id,
+        body.reason,
+      );
+      if (!updated) {
+        throw new DomainError(404, "TITLE_NOT_FOUND", "Title not found.");
+      }
+      return { title: updated };
+    },
+  );
+
+  app.post<{ Params: { playerId: string } }>(
+    "/api/admin/players/:playerId/ban",
+    async (request) => {
+      const actor = await requirePlayer(request);
+      const body = z
+        .object({ reason: z.string().min(3).max(240) })
+        .parse(request.body);
+      const player = await authService.banPlayer(actor, request.params.playerId, body.reason);
+      return { player };
+    },
+  );
+
+  app.post<{ Params: { playerId: string } }>(
+    "/api/admin/players/:playerId/unban",
+    async (request) => {
+      const actor = await requirePlayer(request);
+      const player = await authService.unbanPlayer(actor, request.params.playerId);
+      return { player };
+    },
+  );
+
+  if (options.startHealthPoller) {
+    healthPoller.start();
+    app.addHook("onClose", async () => {
+      healthPoller.stop();
+    });
+  }
+
+  return {
+    app,
+    config,
+    dataStore,
+    ephemeralStore,
+    emailDelivery,
+    authService,
+    catalogService,
+    friendService,
+    gatewayService,
+    healthPoller,
+  };
+}

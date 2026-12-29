@@ -1,0 +1,15 @@
+[package]
+name = "flash-arcade-launcher"
+version = "0.1.0"
+edition = "2021"
+description = "Flash Arcade Tauri v2 desktop launcher core: flasharcade:// deep-link parser, SHA-256 runtime verifier, and isolated runtime orchestrator"
+
+[lib]
+name = "flash_arcade_launcher"
+path = "src/lib.rs"
+
+[[bin]]
+name = "flash-arcade-launcher"
+path = "src/main.rs"
+
+[dependencies]

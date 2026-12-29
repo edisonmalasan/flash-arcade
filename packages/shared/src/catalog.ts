@@ -1,0 +1,283 @@
+import { z } from "zod";
+import {
+  ClientRuntimeSchema,
+  DeliveryChannelSchema,
+  DesktopRunnerKindSchema,
+  PersistenceEngineSchema,
+  SocialProjectionModeSchema,
+  TitleAvailabilitySchema,
+  TitleSlugSchema,
+} from "./glossary.js";
+
+export const TitleManifestSchema = z.object({
+  slug: TitleSlugSchema,
+  name: z.string().min(1).max(80),
+  tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  wave: z.enum(["v0.1", "v0.2", "v1", "deferred"]),
+  upstream: z.object({
+    repo: z.string().url(),
+    additionalRepos: z.array(z.string().url()).optional(),
+    pinnedCommit: z.string().min(4).max(64),
+    license: z.string().min(1).max(80),
+  }),
+  runtime: z.object({
+    clientRuntimes: z.array(ClientRuntimeSchema).min(1),
+    deliveryChannels: z.array(DeliveryChannelSchema).min(1),
+    desktopRunner: DesktopRunnerKindSchema,
+  }),
+  social: z.object({
+    projectionMode: SocialProjectionModeSchema,
+    multiCharacterSlots: z.boolean().default(false),
+  }),
+  service: z.object({
+    composeService: z.string().regex(/^title-[a-z0-9-]+$/),
+    internalHost: z.string().min(1),
+    internalPort: z.number().int().min(1024).max(65535),
+    healthPath: z.string().startsWith("/"),
+    entryPath: z.string().startsWith("/"),
+    persistenceEngine: PersistenceEngineSchema,
+  }),
+  testing: z.object({
+    command: z.string().min(1),
+  }),
+});
+export type TitleManifest = z.infer<typeof TitleManifestSchema>;
+
+export const AssetItemSchema = z.object({
+  id: z.string().min(1),
+  targetPath: z.string().min(1),
+  sourceUrl: z.string().min(1),
+  sha256: z.string().regex(/^([a-f0-9]{64}|PENDING_PROVISION)$/),
+  sizeBytes: z.number().int().nonnegative().optional(),
+  kind: z.enum(["swf", "warc", "runtime", "data-pack", "ruffle-wasm", "other"]),
+  required: z.boolean().default(true),
+  notes: z.string().optional(),
+});
+export type AssetItem = z.infer<typeof AssetItemSchema>;
+
+export const AssetManifestSchema = z.object({
+  titleSlug: TitleSlugSchema,
+  storageEnvVar: z.string().default("FA_ASSET_CDN_BASE_URL"),
+  assets: z.array(AssetItemSchema).min(1),
+});
+export type AssetManifest = z.infer<typeof AssetManifestSchema>;
+
+export const CatalogTitleSummarySchema = z.object({
+  slug: TitleSlugSchema,
+  name: z.string(),
+  tier: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  wave: z.enum(["v0.1", "v0.2", "v1", "deferred"]),
+  description: z.string(),
+  upstreamRepo: z.string().url().nullable(),
+  license: z.string(),
+  clientRuntimes: z.array(ClientRuntimeSchema),
+  deliveryChannels: z.array(DeliveryChannelSchema),
+  desktopRunner: DesktopRunnerKindSchema,
+  socialProjectionMode: SocialProjectionModeSchema,
+  desiredAvailability: TitleAvailabilitySchema,
+  effectiveAvailability: TitleAvailabilitySchema,
+  integrated: z.boolean(),
+  healthStatus: z.enum(["ok", "degraded", "unknown", "unintegrated"]),
+  lastHealthCheckAt: z.string().nullable(),
+});
+export type CatalogTitleSummary = z.infer<typeof CatalogTitleSummarySchema>;
+
+export interface DefaultCatalogSeedEntry {
+  slug: string;
+  name: string;
+  tier: 1 | 2 | 3;
+  wave: "v0.1" | "v0.2" | "v1" | "deferred";
+  description: string;
+  upstreamRepo: string | null;
+  license: string;
+  clientRuntimes: Array<z.infer<typeof ClientRuntimeSchema>>;
+  deliveryChannels: Array<z.infer<typeof DeliveryChannelSchema>>;
+  desktopRunner: z.infer<typeof DesktopRunnerKindSchema>;
+  socialProjectionMode: z.infer<typeof SocialProjectionModeSchema>;
+  defaultAvailability: z.infer<typeof TitleAvailabilitySchema>;
+}
+
+export const DEFAULT_TITLE_CATALOG: readonly DefaultCatalogSeedEntry[] = [
+  {
+    slug: "empires-and-allies",
+    name: "Empires & Allies",
+    tier: 1,
+    wave: "v0.1",
+    description: "Island strategy builder with alliances, neighbor tending, and naval combat.",
+    upstreamRepo: "https://github.com/AcidCaos/raisetheempires",
+    license: "GPL-3.0",
+    clientRuntimes: ["Ruffle WASM", "Flash Player 32"],
+    deliveryChannels: ["Web", "Desktop"],
+    desktopRunner: "ppapi-kiosk",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Online",
+  },
+  {
+    slug: "social-empires",
+    name: "Social Empires",
+    tier: 1,
+    wave: "v0.2",
+    description: "Medieval fantasy empire builder with armies, dragons, and neighbor battles.",
+    upstreamRepo: "https://github.com/AcidCaos/socialemperors",
+    license: "GPL-3.0",
+    clientRuntimes: ["Flash Player 32"],
+    deliveryChannels: ["Desktop"],
+    desktopRunner: "ppapi-kiosk",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Online",
+  },
+  {
+    slug: "social-wars",
+    name: "Social Wars",
+    tier: 1,
+    wave: "v1",
+    description: "Sci-fi base builder with mechs, tactical squads, and cross-friend raids.",
+    upstreamRepo: "https://github.com/AcidCaos/socialwarriors",
+    license: "GPL-3.0",
+    clientRuntimes: ["Flash Player 32"],
+    deliveryChannels: ["Desktop"],
+    desktopRunner: "ppapi-kiosk",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Online",
+  },
+  {
+    slug: "farmville",
+    name: "FarmVille",
+    tier: 1,
+    wave: "v1",
+    description: "Classic social farming sim with seasonal crops, livestock, and friend visits.",
+    upstreamRepo: "https://github.com/AcidCaos/farmvillage",
+    license: "GPL-3.0",
+    clientRuntimes: ["Flash Player 32"],
+    deliveryChannels: ["Desktop"],
+    desktopRunner: "ppapi-kiosk",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Online",
+  },
+  {
+    slug: "backyard-monsters",
+    name: "Backyard Monsters",
+    tier: 2,
+    wave: "v1",
+    description: "Tower-defense base builder with monster armies, map rooms, and alliances.",
+    upstreamRepo: "https://github.com/bym-refitted/backyard-monsters-refitted",
+    license: "PolyForm Noncommercial 1.0.0",
+    clientRuntimes: ["Flash Player 32"],
+    deliveryChannels: ["Desktop"],
+    desktopRunner: "flash-projector",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Online",
+  },
+  {
+    slug: "pet-society",
+    name: "Pet Society",
+    tier: 2,
+    wave: "v1",
+    description: "Virtual pet life sim with room decorating, races, and cloud-saved solo progression.",
+    upstreamRepo: "https://github.com/DexterX12/mascotsociety",
+    license: "GPL-3.0",
+    clientRuntimes: ["Flash Player 32"],
+    deliveryChannels: ["Desktop"],
+    desktopRunner: "ppapi-kiosk",
+    socialProjectionMode: "solo_cloud_save",
+    defaultAvailability: "Online",
+  },
+  {
+    slug: "restaurant-city",
+    name: "Restaurant City",
+    tier: 2,
+    wave: "v1",
+    description: "Bustling cafe management game with friend chefs, recipes, and ingredient swaps.",
+    upstreamRepo: "https://github.com/Dippys/Restaurant-City-Server",
+    license: "Unlicensed (non-commercial preservation)",
+    clientRuntimes: ["Ruffle WASM", "Flash Player 32"],
+    deliveryChannels: ["Web", "Desktop"],
+    desktopRunner: "ppapi-kiosk",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Online",
+  },
+  {
+    slug: "millionaire-city",
+    name: "Millionaire City",
+    tier: 2,
+    wave: "v1",
+    description: "Real-estate tycoon city builder with cloud-saved solo progression.",
+    upstreamRepo: "https://github.com/wman810/millionaire-city-rebuilt",
+    license: "MIT (excluding recovered game assets)",
+    clientRuntimes: ["Flash Player 32"],
+    deliveryChannels: ["Desktop"],
+    desktopRunner: "ppapi-kiosk",
+    socialProjectionMode: "solo_cloud_save",
+    defaultAvailability: "Online",
+  },
+  {
+    slug: "wild-ones",
+    name: "Wild Ones",
+    tier: 2,
+    wave: "v1",
+    description: "Turn-based artillery arena brawler with live matchmaking and custom rooms.",
+    upstreamRepo: "https://github.com/tayyipayazkarakuran/wild-ones-turkiye-private-server",
+    license: "Unlicensed (non-commercial preservation)",
+    clientRuntimes: ["Ruffle WASM"],
+    deliveryChannels: ["Web"],
+    desktopRunner: "none",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Online",
+  },
+  {
+    slug: "ninja-saga",
+    name: "Ninja Saga",
+    tier: 2,
+    wave: "v1",
+    description: "Turn-based shinobi RPG with multi-character slots, clans, and live PvP.",
+    upstreamRepo: "https://github.com/pseudownload/Ninja-Saga-Private-Server",
+    license: "MIT",
+    clientRuntimes: ["Adobe AIR 51.1"],
+    deliveryChannels: ["Desktop"],
+    desktopRunner: "adobe-air",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Online",
+  },
+  {
+    slug: "car-town",
+    name: "Car Town",
+    tier: 3,
+    wave: "deferred",
+    description: "Deferred post-v1 for a future unbranded clean-room HTML5 garage title (ADR 0004).",
+    upstreamRepo: "https://github.com/zentoryny/Car-Town-ReMade",
+    license: "Deferred (clean-room HTML5)",
+    clientRuntimes: ["Native HTML5"],
+    deliveryChannels: ["Web"],
+    desktopRunner: "none",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Offline",
+  },
+  {
+    slug: "tetris-battle",
+    name: "Tetris Battle",
+    tier: 3,
+    wave: "deferred",
+    description: "Deferred post-v1 for a future unbranded clean-room HTML5 stacker arena (ADR 0004).",
+    upstreamRepo: "https://github.com/oatrice/Tetris-Battle",
+    license: "Deferred (clean-room HTML5)",
+    clientRuntimes: ["Native HTML5"],
+    deliveryChannels: ["Web"],
+    desktopRunner: "none",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Offline",
+  },
+  {
+    slug: "neon-nights-club",
+    name: "Neon Nights Club",
+    tier: 3,
+    wave: "deferred",
+    description: "Deferred post-v1 for a future unbranded clean-room HTML5 nightclub sim (ADR 0004).",
+    upstreamRepo: "https://github.com/riesources/Nightclub-City-Revive",
+    license: "Deferred (clean-room HTML5)",
+    clientRuntimes: ["Native HTML5"],
+    deliveryChannels: ["Web"],
+    desktopRunner: "none",
+    socialProjectionMode: "friend_filtered",
+    defaultAvailability: "Offline",
+  },
+];

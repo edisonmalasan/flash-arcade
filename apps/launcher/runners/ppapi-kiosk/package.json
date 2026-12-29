@@ -1,0 +1,16 @@
+{
+  "name": "@flash-arcade/ppapi-kiosk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.mjs",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@flash-arcade/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "vitest": "^3.1.3"
+  }
+}

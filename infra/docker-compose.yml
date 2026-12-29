@@ -1,0 +1,97 @@
+name: flash-arcade
+
+networks:
+  flash-arcade-internal:
+    name: flash-arcade-internal
+    driver: bridge
+
+volumes:
+  fa_postgres_data:
+  fa_redis_data:
+  fa_caddy_data:
+  fa_caddy_config:
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-flasharcade}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-flasharcade}
+      POSTGRES_DB: ${POSTGRES_DB:-flasharcade}
+    volumes:
+      - fa_postgres_data:/var/lib/postgresql/data
+    networks:
+      - flash-arcade-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-flasharcade}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - fa_redis_data:/data
+    networks:
+      - flash-arcade-internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      FA_STORAGE_BACKEND: postgres
+      FA_TITLES_DIR: /app/titles
+    volumes:
+      - ../titles:/app/titles:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - flash-arcade-internal
+    expose:
+      - "4000"
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.web
+    restart: unless-stopped
+    networks:
+      - flash-arcade-internal
+    expose:
+      - "80"
+
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    environment:
+      FA_DOMAIN: ${FA_DOMAIN:-flasharcade.local}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../titles:/etc/caddy/titles:ro
+      - fa_caddy_data:/data
+      - fa_caddy_config:/config
+    depends_on:
+      - api
+      - web
+    networks:
+      - flash-arcade-internal

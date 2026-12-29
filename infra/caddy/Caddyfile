@@ -1,0 +1,22 @@
+{
+  email {$FA_ACME_EMAIL:admin@flasharcade.local}
+}
+
+(tls_wildcard) {
+  tls {
+    dns cloudflare {$CLOUDFLARE_API_TOKEN}
+  }
+}
+
+{$FA_DOMAIN} {
+  handle /api/* {
+    reverse_proxy api:4000
+  }
+
+  handle {
+    reverse_proxy web:80
+  }
+}
+
+# Automatically imports every integrated Title's per-subdomain routing snippet (ADR 0009).
+import /etc/caddy/titles/*/Caddyfile.snippet

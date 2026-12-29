@@ -1,0 +1,25 @@
+{
+  "name": "flash-arcade",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "test:python-kit": "python -m unittest discover -s infra/python-adapter-kit/tests -p \"test_*.py\" -v",
+    "validate:titles": "node infra/scripts/validate-titles.mjs",
+    "validate:titles:test": "node infra/scripts/validate-titles.mjs --run-tests",
+    "compose:files": "node infra/scripts/compose-merge.mjs",
+    "dev:api": "pnpm --filter @flash-arcade/api dev",
+    "dev:web": "pnpm --filter @flash-arcade/web dev"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}

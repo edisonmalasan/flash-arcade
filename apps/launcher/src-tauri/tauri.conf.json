@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Flash Arcade Launcher",
+  "version": "0.1.0",
+  "identifier": "org.flasharcade.launcher",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Flash Arcade Launcher",
+        "width": 1024,
+        "height": 720,
+        "resizable": true
+      }
+    ]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["flasharcade"]
+      }
+    },
+    "updater": {
+      "active": true,
+      "endpoints": [
+        "https://assets.flasharcade.local/launcher/latest.json"
+      ]
+    }
+  }
+}

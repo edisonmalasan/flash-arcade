@@ -1,0 +1,7 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+  - "apps/launcher/runners/*"
+
+allowBuilds:
+  esbuild: true
