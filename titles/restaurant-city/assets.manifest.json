@@ -1,0 +1,88 @@
+{
+  "titleSlug": "restaurant-city",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "game",
+      "targetPath": "public/swf/game.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/swf/game.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf",
+      "notes": "Restaurant-City-client 598313b rebuilt for FA_DOMAIN with patches/client.mjs."
+    },
+    {
+      "id": "game-asset",
+      "targetPath": "public/swf/game_asset.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/swf/game_asset.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf"
+    },
+    {
+      "id": "avatar-asset",
+      "targetPath": "public/swf/avatar_asset.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/swf/avatar_asset.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf"
+    },
+    {
+      "id": "indoor-asset",
+      "targetPath": "public/swf/indoor_asset.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/swf/indoor_asset.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf"
+    },
+    {
+      "id": "outdoor-asset",
+      "targetPath": "public/swf/outdoor_asset.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/swf/outdoor_asset.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf"
+    },
+    {
+      "id": "perk-asset",
+      "targetPath": "public/swf/perk_asset.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/swf/perk_asset.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf"
+    },
+    {
+      "id": "ingredient-asset",
+      "targetPath": "public/swf/ingredient_asset.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/swf/ingredient_asset.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf"
+    },
+    {
+      "id": "sound-asset",
+      "targetPath": "public/swf/sound_asset.swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/swf/sound_asset.swf",
+      "sha256": "PENDING_PROVISION",
+      "kind": "swf"
+    },
+    {
+      "id": "additional-swfs",
+      "fileCount": 2,
+      "targetPath": "public/swf/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/additional/swf/",
+      "sha256": "PENDING_PROVISION",
+      "kind": "data-pack",
+      "notes": "Two remaining processed SWFs under their original resource names. Nine asset SWFs total, excluding game.swf."
+    },
+    {
+      "id": "data",
+      "targetPath": "public/data/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/data/",
+      "sha256": "PENDING_PROVISION",
+      "kind": "data-pack",
+      "notes": "All .bin and .xml files, including resconfig.xml, ingredient.xml, recipe.xml, restaurant.xml and lang_en[1].bin."
+    },
+    {
+      "id": "ruffle",
+      "targetPath": "public/ruffle/",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/restaurant-city/286e51ccba9febfbd17e89d8c137f880fd292583/ruffle/",
+      "sha256": "PENDING_PROVISION",
+      "kind": "ruffle-wasm",
+      "notes": "Dippys/ruffle rc-reborn/restaurant-lag at 286e51ccba9febfbd17e89d8c137f880fd292583. Self-hosted ruffle.js, chunks and WASM files."
+    }
+  ]
+}

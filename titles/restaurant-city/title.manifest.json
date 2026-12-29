@@ -1,0 +1,41 @@
+{
+  "slug": "restaurant-city",
+  "name": "Restaurant City",
+  "tier": 2,
+  "wave": "v1",
+  "upstream": {
+    "repo": "https://github.com/Dippys/Restaurant-City-Server",
+    "pinnedCommit": "cdef695",
+    "additionalRepos": [
+      "https://github.com/Dippys/Restaurant-City-client",
+      "https://github.com/Dippys/ruffle"
+    ],
+    "license": "Unlicensed (non-commercial preservation)"
+  },
+  "runtime": {
+    "clientRuntimes": [
+      "Ruffle WASM",
+      "Flash Player 32"
+    ],
+    "deliveryChannels": [
+      "Web",
+      "Desktop"
+    ],
+    "desktopRunner": "ppapi-kiosk"
+  },
+  "social": {
+    "projectionMode": "friend_filtered",
+    "multiCharacterSlots": false
+  },
+  "service": {
+    "composeService": "title-restaurant-city",
+    "internalHost": "title-restaurant-city",
+    "internalPort": 5056,
+    "healthPath": "/health",
+    "entryPath": "/game.html",
+    "persistenceEngine": "postgresql"
+  },
+  "testing": {
+    "command": "node --test titles/restaurant-city/tests/*.test.mjs"
+  }
+}

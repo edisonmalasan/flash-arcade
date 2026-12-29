@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Restaurant City · Flash Arcade</title>
+<style>
+  body { margin: 0; background: #172a31; color: white; display: grid; place-items: center;
+         min-height: 100vh; font: 1rem system-ui, sans-serif; }
+  main, object, ruffle-player { display: grid; place-items: center; width: min(100vw, 126.6667vh);
+                                height: min(100vh, 78.9474vw); text-align: center; }
+</style>
+<main>Opening your restaurant…</main>
+<script>
+async function launch() {
+  const stage = document.querySelector("main");
+  const claim = "/__api/game/claim";
+  try {
+    const response = await fetch(claim, { method: "POST", headers: { "X-RC-Claim": "1" } });
+    if (!response.ok) throw new Error();
+    const { tab } = await response.json();
+    const url = "/game.swf?fa_tab=" + tab;
+    stage.textContent = "";
+    if (navigator.mimeTypes["application/x-shockwave-flash"]?.enabledPlugin) {
+      const movie = document.createElement("object");
+      movie.type = "application/x-shockwave-flash";
+      movie.data = url;
+      movie.innerHTML = '<param name="allowFullScreen" value="true"><param name="scale" value="showall">';
+      stage.appendChild(movie);
+    } else {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/ruffle/ruffle.js";
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.append(script);
+      });
+      const player = window.RufflePlayer.newest().createPlayer();
+      stage.appendChild(player);
+      await player.ruffle().load({ url, parameters: { fa_tab: tab }, autoplay: "on", scale: "showAll" });
+    }
+    const timer = setInterval(async () => {
+      const check = await fetch(claim, { headers: { "X-RC-Tab": tab }, redirect: "manual" }).catch(() => null);
+      if (check && !check.ok) {
+        clearInterval(timer);
+        stage.textContent = "This session ended. Launch Restaurant City again from Flash Arcade.";
+      }
+    }, 10000);
+  } catch {
+    stage.textContent = "Couldn’t open your restaurant. Please launch again from Flash Arcade.";
+  }
+}
+launch();
+</script>
+</html>
