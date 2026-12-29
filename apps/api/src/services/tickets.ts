@@ -25,6 +25,14 @@ function isStaff(role: PlayerRole): boolean {
   return role === "Admin" || role === "Moderator";
 }
 
+export type SaveResetDispatcher = (params: {
+  titleSlug: string;
+  internalHost: string;
+  internalPort: number;
+  playerId: string;
+  internalSecret: string;
+}) => Promise<void>;
+
 export class TicketGatewayService {
   constructor(
     private readonly config: AppConfig,
@@ -33,6 +41,7 @@ export class TicketGatewayService {
     private readonly catalog: CatalogService,
     private readonly friends: FriendService,
     private readonly now: () => number = () => Date.now(),
+    private readonly resetDispatcher?: SaveResetDispatcher,
   ) {}
 
   private buildTitleOrigin(slug: string): string {
@@ -238,12 +247,21 @@ export class TicketGatewayService {
     }
 
     await this.ephemeralStore.setLastSaveResetAt(player.id, titleSlug, nowMs);
+    if (this.resetDispatcher && resolved.manifest) {
+      await this.resetDispatcher({
+        titleSlug,
+        internalHost: resolved.manifest.service.internalHost,
+        internalPort: resolved.manifest.service.internalPort,
+        playerId: player.id,
+        internalSecret: this.config.gatewayHmacSecret,
+      });
+    }
     await this.dataStore.recordAuditLog({
       actorPlayerId: player.id,
       action: "game_save.reset_requested",
       targetType: "title",
       targetId: titleSlug,
-      metadata: { playerId: player.id },
+      metadata: { playerId: player.id, dispatched: Boolean(this.resetDispatcher && resolved.manifest) },
     });
 
     return {

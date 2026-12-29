@@ -18,7 +18,7 @@ import { AuthService, DomainError, toPublicPlayer } from "./services/auth.js";
 import { CatalogService } from "./services/catalog.js";
 import { FriendService } from "./services/friends.js";
 import { HealthPollerService, type HealthFetcher } from "./services/health-poller.js";
-import { TicketGatewayService } from "./services/tickets.js";
+import { TicketGatewayService, type SaveResetDispatcher } from "./services/tickets.js";
 import type {
   CoreDataStore,
   EmailDelivery,
@@ -42,6 +42,7 @@ export interface BuildAppOptions {
   emailDelivery?: EmailDelivery;
   turnstile?: TurnstileVerifier;
   healthFetcher?: HealthFetcher;
+  resetDispatcher?: SaveResetDispatcher;
   initialManifests?: Map<string, TitleManifest>;
   now?: () => number;
   startHealthPoller?: boolean;
@@ -104,6 +105,7 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     catalogService,
     friendService,
     now,
+    options.resetDispatcher,
   );
   const healthPoller = new HealthPollerService(
     config,

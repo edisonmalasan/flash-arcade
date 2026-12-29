@@ -106,6 +106,9 @@ async function main() {
     .filter((name) => !onlySlug || name === onlySlug)
     .sort();
 
+  const seenPorts = new Map();
+  const seenServices = new Map();
+
   if (dirs.length === 0) {
     console.log(onlySlug ? `No title directory matching '${onlySlug}'.` : "No per-Title integrations under titles/ yet (0 validated).");
     if (onlySlug) process.exit(1);
@@ -156,6 +159,20 @@ async function main() {
         }
         if (manifest.service.composeService !== `title-${dirName}`) {
           errors.push(`composeService must be 'title-${dirName}', got '${manifest.service.composeService}'.`);
+        }
+        if (seenPorts.has(manifest.service.internalPort)) {
+          errors.push(
+            `internalPort ${manifest.service.internalPort} collides with '${seenPorts.get(manifest.service.internalPort)}'.`,
+          );
+        } else {
+          seenPorts.set(manifest.service.internalPort, dirName);
+        }
+        if (seenServices.has(manifest.service.composeService)) {
+          errors.push(
+            `composeService '${manifest.service.composeService}' collides with '${seenServices.get(manifest.service.composeService)}'.`,
+          );
+        } else {
+          seenServices.set(manifest.service.composeService, dirName);
         }
       } catch (err) {
         errors.push(`Invalid title.manifest.json: ${err instanceof Error ? err.message : String(err)}`);

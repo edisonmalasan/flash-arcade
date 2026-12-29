@@ -39,6 +39,17 @@ mod tests {
     }
 
     #[test]
+    fn passes_facebook_shim_origin_for_millionaire_city() {
+        let raw = "flasharcade://launch?title=millionaire-city&ticket=0123456789abcdef0123456789abcdef&origin=https%3A%2F%2Fmillionaire-city.play.flasharcade.local&runner=ppapi-kiosk";
+        let parsed = parse_deep_link(raw, "play.flasharcade.local").expect("valid deep link");
+        let plan = build_spawn_plan(&parsed, Path::new("C:/runtimes"), "play.flasharcade.local");
+        assert!(plan
+            .args
+            .iter()
+            .any(|a| a == "--facebook-shim-origin=https://millionaire-city.play.flasharcade.local"));
+    }
+
+    #[test]
     fn rejects_untrusted_origin_in_deep_link() {
         let raw = "flasharcade://launch?title=social-empires&ticket=0123456789abcdef0123456789abcdef&origin=https%3A%2F%2Fevil.example.com&runner=ppapi-kiosk";
         let err = parse_deep_link(raw, "play.flasharcade.local").unwrap_err();

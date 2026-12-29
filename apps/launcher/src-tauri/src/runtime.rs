@@ -20,14 +20,23 @@ pub fn build_spawn_plan(
     );
 
     match launch.runner {
-        DesktopRunner::PpapiKiosk => RuntimeSpawnPlan {
-            executable: runtime_root.join("ppapi-kiosk").join("flash-arcade-ppapi.exe"),
-            args: vec![
+        DesktopRunner::PpapiKiosk => {
+            let mut args = vec![
                 format!("--title-slug={}", launch.title_slug),
                 format!("--launch-url={}", redeem_url),
                 format!("--allowed-suffix={}", play_subdomain_suffix),
-            ],
-        },
+            ];
+            if launch.title_slug == "millionaire-city" {
+                args.push(format!(
+                    "--facebook-shim-origin={}",
+                    launch.origin.trim_end_matches('/')
+                ));
+            }
+            RuntimeSpawnPlan {
+                executable: runtime_root.join("ppapi-kiosk").join("flash-arcade-ppapi.exe"),
+                args,
+            }
+        }
         DesktopRunner::FlashProjector => RuntimeSpawnPlan {
             executable: runtime_root.join("flash-projector").join("flashplayer_32_sa.exe"),
             args: vec![redeem_url],
