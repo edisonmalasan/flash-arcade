@@ -1,0 +1,40 @@
+{
+  "titleSlug": "social-empires",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "loader",
+      "targetPath": "assets/flash/SELoader.swf",
+      "kind": "swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/social-empires/assets/flash/SELoader.swf",
+      "sha256": "PENDING_PROVISION",
+      "required": true
+    },
+    {
+      "id": "client",
+      "targetPath": "assets/flash/SocialEmpires0926bsec.swf",
+      "kind": "swf",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/social-empires/assets/flash/SocialEmpires0926bsec.swf",
+      "sha256": "PENDING_PROVISION",
+      "required": true
+    },
+    {
+      "id": "socialpoint",
+      "targetPath": "socialpoint.tar.gz",
+      "kind": "data-pack",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/social-empires/socialpoint.tar.gz",
+      "sha256": "PENDING_PROVISION",
+      "required": true,
+      "notes": "Publish the extracted asset tree under social-empires/assets/."
+    },
+    {
+      "id": "cdn-fallback",
+      "targetPath": "fallback.tar.gz",
+      "kind": "data-pack",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/social-empires/fallback.tar.gz",
+      "sha256": "PENDING_PROVISION",
+      "required": false,
+      "notes": "Publish additional mirrored assets under social-empires/fallback/ using the same relative paths."
+    }
+  ]
+}

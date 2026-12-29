@@ -1,0 +1,27 @@
+services:
+  title-social-empires:
+    build:
+      context: ..
+      dockerfile: titles/social-empires/Dockerfile
+    restart: unless-stopped
+    expose: ["5051"]
+    environment:
+      FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?required}
+      FA_TITLE_ORIGIN: https://social-empires.play.${FA_DOMAIN:-flasharcade.local}
+      FA_ASSET_CDN_BASE_URL: ${FA_ASSET_CDN_BASE_URL:?required}
+    volumes:
+      - fa_social_empires_data:/app/saves
+    networks: [flash-arcade-internal]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5051/health', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  fa_social_empires_data:
+
+networks:
+  flash-arcade-internal: !override
+    name: flash-arcade-internal
+    external: true
