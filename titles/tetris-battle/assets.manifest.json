@@ -1,0 +1,15 @@
+{
+  "titleSlug": "tetris-battle",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "no-external-assets",
+      "targetPath": "none",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/tetris-battle/none",
+      "sha256": "PENDING_PROVISION",
+      "kind": "other",
+      "required": false,
+      "notes": "Placeholder. All art is drawn on canvas and all sound is synthesized; nothing is fetched."
+    }
+  ]
+}

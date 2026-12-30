@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>BLOCK BATTLE // STACK ARENA</title>
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>BLOCK BATTLE <span>// STACK ARENA</span></h1>
+    <div id="wallet" aria-live="polite"></div>
+    <button id="mute" type="button">Sound on</button>
+    <button id="pause" type="button">Menu</button>
+  </header>
+
+  <main id="stage">
+    <aside class="side">
+      <label>Hold</label><canvas id="hold"></canvas>
+      <dl id="stats"></dl>
+    </aside>
+    <div class="arena">
+      <div class="hud"><b id="clock">2:00</b><span id="score-line"></span></div>
+      <div class="boards">
+        <div class="meter"><i id="incoming"></i></div>
+        <div class="well"><canvas id="board"></canvas><div id="toast"></div></div>
+      </div>
+    </div>
+    <aside class="side">
+      <label>Next</label><canvas id="next"></canvas>
+      <label id="rival-name">Rival</label><canvas id="rival"></canvas>
+    </aside>
+  </main>
+
+  <nav id="touch" aria-label="Touch controls">
+    <button data-act="hold">HOLD</button>
+    <button data-act="ccw" aria-label="Rotate counter-clockwise">&#8634;</button>
+    <button data-act="cw" aria-label="Rotate clockwise">&#8635;</button>
+    <button data-act="left" aria-label="Move left">&#9664;</button>
+    <button data-act="soft" aria-label="Soft drop">&#9660;</button>
+    <button data-act="right" aria-label="Move right">&#9654;</button>
+    <button data-act="hard">DROP</button>
+  </nav>
+
+  <section id="overlay" role="dialog" aria-modal="true"><div id="panel"></div></section>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
