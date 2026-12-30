@@ -33,6 +33,12 @@ test("Engine.as overlay restricts HTTPS to one play subdomain and tags all three
     "https://a.b.play.example.org/game.swf", "https://play.example.org/game.swf",
     "https://a.play.example.org.evil/game.swf", "http://a.play.example.org/game.swf",
     "https://a.play.example.org@evil/game.swf"]) assert.equal(allowed(url), false);
+  const localBody = patchEngine(fixture, "localhost").split("isDomainAllowed() : Boolean")[1].split("private function")[0];
+  const local = new Function("instance", localBody);
+  assert.equal(local({ loaderInfo: { url: "http://restaurant-city.play.localhost:8080/game.swf" } }), true);
+  for (const host of ["other.play.localhost", "restaurant-city.play.localhost.evil", "localhost"]) {
+    assert.equal(local({ loaderInfo: { url: "http://" + host + "/game.swf" } }), false);
+  }
 });
 
 test("external manifest covers game, nine SWFs, data and pinned Ruffle with no prohibited binaries", () => {
@@ -91,6 +97,7 @@ test("private Compose services and Caddy strip caller credentials before proxyin
   assert.match(compose, /title-restaurant-city-db:[\s\S]*networks: \[restaurant-city-private\]/);
   assert.match(compose, /fa_restaurant_city_pg_data:\/var\/lib\/postgresql\/data/);
   const caddy = read("Caddyfile.snippet");
+  assert.match(caddy, /handle \/_fa\/internal\*\s*\{\s*respond "Not Found" 404/);
   assert.match(caddy, /handle \/health\s*\{\s*respond "Not Found" 404/);
   assert.match(caddy, /request_header -X-FA-\*[\s\S]*forward_auth api:4000/);
   assert.match(caddy, /reverse_proxy title-restaurant-city:5056[\s\S]*header_up -Cookie/);

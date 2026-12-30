@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { Forbidden, projection } from "./social.mjs";
+import { applyGrant } from "./grants.mjs";
 
 // The upstream session row carries the RPC token and monotonically increasing
 // save receipt. Its ID is derived from the gateway cookie, never exposed to Flash.
@@ -63,6 +64,7 @@ export function createStore({
 
   return {
     check: () => db.$queryRaw`SELECT 1`,
+    grant: (body, resource) => db.$transaction(tx => applyGrant(tx, body, resource)),
     async claim(identity) {
       for (let attempt = 0; ; attempt++) {
         try {

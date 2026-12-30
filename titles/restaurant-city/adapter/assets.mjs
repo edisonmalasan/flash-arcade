@@ -33,8 +33,8 @@ export function lookup(files, path) {
   return files.get(path.startsWith("/ruffle/") ? path : key(path));
 }
 
-export async function checkAssets(root, cdn, mounted) {
-  if (!["http:", "https:"].includes(new URL(cdn).protocol)) throw new Error("Invalid CDN");
+export async function checkAssets(root, cdn, mounted, local = false) {
+  if (!local && !["http:", "https:"].includes(new URL(cdn).protocol)) throw new Error("Invalid CDN");
   const files = await indexAssets(root);
   if (mounted && (mounted.size !== files.size || [...mounted].some(([name, path]) => files.get(name) !== path))) {
     throw new Error("Asset mount changed. Restart to reindex.");

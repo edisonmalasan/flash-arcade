@@ -9,13 +9,13 @@ RUN corepack enable && pnpm --filter @flash-arcade/shared install --frozen-lockf
 WORKDIR /server
 ARG RC_COMMIT=cdef695a4332464b25270c6b0a4b39a64feb3b8d
 RUN git init && git remote add origin https://github.com/Dippys/Restaurant-City-Server.git \
- && git fetch --depth=1 --filter=blob:none origin "$RC_COMMIT" \
+ && git fetch --depth=1 origin "$RC_COMMIT" \
  && test "$(git rev-parse FETCH_HEAD)" = cdef695a4332464b25270c6b0a4b39a64feb3b8d \
  && git checkout FETCH_HEAD -- package.json package-lock.json prisma.config.ts prisma \
       scripts/generate-postgresql-schema.cjs tsconfig.json src \
- && npm ci --ignore-scripts --no-audit --no-fund && npm run db:generate
+ && npm ci --ignore-scripts --no-audit --no-fund
 COPY titles/restaurant-city/patches/server.mjs /patches/server.mjs
-RUN node /patches/server.mjs && node_modules/.bin/tsc -p tsconfig.json
+RUN node /patches/server.mjs && npm run db:generate && node_modules/.bin/tsc -p tsconfig.json
 
 FROM node:24-bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates \

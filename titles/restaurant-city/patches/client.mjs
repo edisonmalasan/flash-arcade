@@ -18,12 +18,16 @@ export function patchEngine(source, domain) {
   const check = [
     "      private static function isDomainAllowed() : Boolean",
     "      {",
+    ...(domain === "localhost" ? [
+      '         return /^http:\\/\\/restaurant-city\\.play\\.localhost(?::[0-9]{1,5})?\\//i.test(instance.loaderInfo.url);',
+    ] : [
     '         var origin:Array = instance.loaderInfo.url.match(/^https:\\/\\/([a-z0-9.-]+)(?::443)?\\//i);',
     "         if(origin == null) return false;",
     "         var host:String = String(origin[1]).toLowerCase();",
     '         var suffix:String = ".play.' + domain + '";',
     "         var label:String = host.substring(0,host.length - suffix.length);",
     "         return host == label + suffix && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label);",
+    ]),
     "      }", "",
   ].join("\n");
   const tab = [

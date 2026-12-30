@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { createStore } from "../adapter/store.mjs";
 import { Forbidden } from "../adapter/social.mjs";
+import manifest from "../title.manifest.json" with { type: "json" };
 
 test("pinned Playfish responders isolate saves, hires, street visits, swaps and reset in PostgreSQL", async t => {
   assert.equal(process.env.FA_RC_TEST_DATABASE, "disposable");
@@ -69,4 +70,51 @@ test("pinned Playfish responders isolate saves, hires, street visits, swaps and 
   assert.notEqual((await profile(alice)).restaurantName, "Alice Cafe");
   assert.equal((await profile(bob)).restaurantName, "Bob's Restaurant");
   assert.equal(await db.userProfile.count({ where: { networkUid: alice.networkUid } }), 1);
+
+  await t.test("grant receipts, session revocation and row locks survive concurrent native writes", async () => {
+    const { INGREDIENTS } = require("./dist/db/ingredient-data.js");
+    const resources = manifest.adminGrants.resources;
+    const ingredients = resources.find(r => r.key === "ingredient");
+    assert.deepEqual(ingredients.allowedItemIds, INGREDIENTS
+      .filter(i => !i.noDaily && !i.noQuiz && !i.noFirstTimeVisit).map(i => String(i.id)));
+    const target = { ...alice, playerId: a.playerId, sessionId: randomUUID(), playerName: "Alice", friendIds: [] };
+    const activeTab = await store.claim(target);
+    const grant = (resourceKey, itemId = null) => ({
+      grantId: randomUUID(), titleSlug: manifest.slug, adminPlayerId: b.playerId,
+      targetPlayerId: a.playerId, reason: "Test the native store", amount: 3, resourceKey, itemId,
+    });
+    const apply = body => store.grant(body, resources.find(r => r.key === body.resourceKey));
+    const coins = grant("coins");
+    await assert.rejects(apply(coins), { code: "TUTORIAL_ACTIVE" });
+    await assert.rejects(apply({ ...coins, targetPlayerId: randomUUID() }), { code: "GAME_SAVE_NOT_FOUND" });
+    await store.current(target, activeTab);
+    await db.userProfile.update({ where: { id: userProfileId }, data: { playCount: 2 } });
+    const before = await profile(alice);
+    const other = await profile(bob);
+    const results = await Promise.all([apply(coins), apply(coins), apply(grant("coins"))]);
+    assert.equal(results.filter(r => r.idempotentReplay).length, 1);
+    assert.equal((await profile(alice)).credits, before.credits + 6);
+    await assert.rejects(store.rpc(target, activeTab, Buffer.from([0, 5, 0])), Forbidden);
+    await assert.rejects(store.claim(target), Forbidden);
+    await assert.rejects(apply({ ...coins, targetPlayerId: b.playerId }), { code: "GRANT_ID_CONFLICT" });
+    await apply(grant("playfish_cash"));
+    assert.equal((await profile(alice)).cashBalance, before.cashBalance + 3);
+    for (const itemId of ["4000001", "4000013"]) {
+      const where = { userProfileId_globalItemId: { userProfileId, globalItemId: Number(itemId) } };
+      const stack = () => db.ingredientInventory.findUnique({ where });
+      const count = (await stack())?.number ?? 0;
+      const item = grant("ingredient", itemId);
+      await apply(item);
+      assert.equal((await apply(item)).idempotentReplay, true);
+      assert.equal((await stack()).number, count + 3);
+      assert.equal((await stack()).isLocked, true);
+    }
+    assert.deepEqual(await profile(bob), other);
+    const relaunched = { ...target, sessionId: randomUUID() };
+    const freshTab = await store.claim(relaunched);
+    assert.equal((await apply(coins)).idempotentReplay, true);
+    await store.current(relaunched, freshTab);
+    const cash = await store.rpc(relaunched, freshTab, Buffer.from([0, 248, 0]));
+    assert.deepEqual(cash.subarray(2), uint(before.cashBalance + 3));
+  });
 });

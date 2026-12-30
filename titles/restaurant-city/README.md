@@ -20,9 +20,48 @@ Run **one adapter replica**. The in-process queue serializes overlapping Player 
 
 For an explicit reset, the active same-origin client sends `POST /__api/game/reset` with `X-RC-Tab` from its claim and `X-RC-Confirm: RESET`. There is no target field. The native reset takes a snapshot, restores starter restaurant state and revokes the claim. Launch again through the hub. The Account and audit history remain intact.
 
+## Progress-safe Admin Grants
+
+The Core API revokes the Title Session and sends a signed `POST /_fa/internal/admin-grant` directly to the adapter. Caddy and the development edge block this path. The adapter verifies the shared Admin Grant HMAC, strictly validates the body and rejects unknown fields, character IDs and unapproved items. The Core API audits the reason. The shared signature covers the operation and identifiers and omits the free-text reason.
+
+| Resource key | One grant | Maximum resulting balance | Native state |
+| --- | ---: | ---: | --- |
+| `coins` | 1–100,000 | 10,000,000 | `UserProfile.credits` after the tutorial |
+| `playfish_cash` | 1–500 | 50,000 | `UserProfile.cashBalance` |
+| `ingredient` | 1–10 | 999 per ingredient | `IngredientInventory.number` with a decimal string `itemId` from the manifest |
+
+These are conservative grant limits below the signed PostgreSQL integer limit and the client's 31-bit ingredient count. They leave room for ordinary gameplay. The pinned server's `src/rpc/responders.ts` sends credits in RPC 3 and cash in RPC 248. The pinned client's `GameWorld.start` clears money when `playCount <= 1` or `userLevel <= 0`. Coin grants return `409 TUTORIAL_ACTIVE` in that state. Complete the tutorial and relaunch first. Playfish Cash and ingredients load separately via `RpcGetCashBalance` and `GameUser.setIngredients`.
+
+The 48 allowed IDs are the intersection of the daily, first-visit and quiz reward pools in `src/db/ingredient-data.ts`. The native test checks the manifest against that table. Both new and existing stacks are locked against trading on receipt, matching `GameUser.addIngredient` and `grantMailItem`. Other ingredients and direct lock edits are excluded. Raw inventory quantities can encode recipe levels or create individual objects. Generic consumables, recipes, dish selection, decorations, floor layouts, staff, garden timers and plots are excluded. Grants never set XP, level, gourmet points, popularity, demand, votes, tutorial or quest state, awards, login streaks, visits, mail, daily rewards, identity, save versions or save clocks.
+
+The grant joins the same per-Player queue as RPCs. A PostgreSQL transaction serializes the grant UUID, locks the Account and canonical restaurant plus any affected ingredient row, checks the balance, expires local claims, clears RPC tokens and writes the credit and `ArcadeGrant` receipt together. Missing restaurants return `404 GAME_SAVE_NOT_FOUND`. A retry returns the original balances with `idempotentReplay: true` without revoking a fresh claim. Reusing an ID for a different operation returns `409 GRANT_ID_CONFLICT`. Retain the receipt table in backups and across resets.
+
+## Local Node runner
+
+Use Node 26, Git, npm and pnpm. Set `FA_GATEWAY_HMAC_SECRET` to the same value as the local Core API. The local runner uses the production Emulator, Prisma and PostgreSQL. From the repository root, run the following commands for first boot.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @flash-arcade/shared build
+node titles/restaurant-city/local.mjs --prepare
+```
+
+Subsequent starts use `node titles/restaurant-city/local.mjs`. Stop with Ctrl+C. The runner binds only to `127.0.0.1:5056`. Preparation checks out the pinned server in the OS temporary directory, builds the patched sources and applies the Prisma schema. On Windows x64 it installs a pinned portable PostgreSQL 17 package unless an external server or binaries are configured. On other systems put PostgreSQL 17 tools on PATH. Use a fresh temporary checkout after changing the overlay.
+
+| Variable | Local behavior |
+| --- | --- |
+| `FA_RESTAURANT_CITY_DATA_DIR` | Defaults to `~/.flash-arcade/restaurant-city`. Contains private database files, password, logs and the default public directory. Keep outside Git. |
+| `FA_RESTAURANT_CITY_SERVER_DIR` | Defaults to `fa-restaurant-city-cdef695` under the OS temporary directory. A fresh checkout must be directly under that directory. |
+| `FA_RESTAURANT_CITY_PUBLIC_DIR` | Defaults to `<data-dir>/public`. The runner links the server's public directory here so native XML readers and HTTP use the same assets. |
+| `FA_RESTAURANT_CITY_DATABASE_URL` | Optional dedicated PostgreSQL URL. The runner ignores inherited Core API `DATABASE_URL`. Preparation runs schema synchronization on the selected Title database. |
+| `FA_RESTAURANT_CITY_PG_BIN`, `FA_RESTAURANT_CITY_PG_PORT` | Optional PostgreSQL tool directory and managed loopback port (default 55456). |
+| `FA_RESTAURANT_CITY_PORT`, `FA_RESTAURANT_CITY_NPCS` | HTTP port and starter NPCs. Defaults are 5056 and true for local onboarding. |
+
+Set `FA_TITLE_UPSTREAM_OVERRIDES=restaurant-city=http://127.0.0.1:5056` for the Core API and development edge. Launch through the hub. For a local client build set `FA_DOMAIN=localhost` when applying the client patch. This build accepts only `http://restaurant-city.play.localhost[:port]/`. The production domain build remains HTTPS-only. Local health checks require the complete mounted files but skip the CDN URL check. Missing assets yield `503` with `checks.assets=error`. Signed HTTP, RPC and grant checks can still run while assets are pending.
+
 ## Build and external assets
 
-Use separate upstream checkouts outside Flash Arcade. Both overlays run once on clean pinned sources and fail on unexpected anchors. The Dockerfile checks out server source only, generates Prisma clients, applies `patches/server.mjs` and compiles TypeScript. It starts `adapter/main.mjs` with the patched RPC dispatcher instead of mounting the upstream HTTP router.
+Use separate upstream checkouts under the OS temporary directory. Both overlays run once on clean pinned sources and fail on unexpected anchors. The Dockerfile checks out server source only, applies `patches/server.mjs` before generating Prisma clients and compiles TypeScript. It starts `adapter/main.mjs` with the patched RPC dispatcher.
 
 1. In the pinned client checkout, set `FA_DOMAIN` to the lowercase portal DNS name without a scheme or port. Run `node <absolute-title-directory>/patches/client.mjs`. It rewrites the allowlist in `scripts/com/playfish/games/cooking/Engine.as` to HTTPS on exactly one label under `.play.<domain>`, rejects missing origins and adds the claim token to the three same-origin Playfish URLs. With Java on PATH, Apache Flex at `C:\flex` and the Player 25 API library installed, run the client's `build.bat`. Stage the resulting `bin/game.swf` as `public/swf/game.swf`. Rebuild when the domain changes.
 2. Provision the nine processed asset SWFs under `public/swf/`. The pinned client's `GameInitLoader.as` names seven. The server documents nine but omits the files. The manifest groups the remaining two in the `additional-swfs` pack. Preserve their deployment resource names. Keep all resource URLs in `resconfig.xml` on the Title origin.
@@ -49,12 +88,14 @@ node --test titles/restaurant-city/tests/*.test.mjs
 node infra/scripts/validate-titles.mjs --run-tests --only restaurant-city
 ```
 
-For the additional binary RPC integration test, use a disposable PostgreSQL database. From the clean pinned **server** checkout, set `DATABASE_URL` to that database, `FA_RC_TEST_DATABASE=disposable` and `TITLE_DIR` to the absolute path of this directory. Leave `RC_DB_PATH` unset. The test creates real Player and restaurant rows.
+For a live HTTP check use a prepared **disposable** local installation, stop the runner and set `FA_RC_TEST_DATABASE=disposable`. Run `node --test titles/restaurant-city/tests/local.mjs` from the repository root. It starts the runner twice, checks authenticated launch and native cash RPCs, rejects a stale tab and verifies receipt replay after restart. This test creates real restaurant rows and does not require client binaries.
+
+For the additional binary RPC and transaction tests, use a disposable PostgreSQL database. From the clean pinned **server** checkout, set `DATABASE_URL` to that database, `FA_RC_TEST_DATABASE=disposable` and `TITLE_DIR` to the absolute path of this directory. Leave `RC_DB_PATH` unset.
 
 ```sh
 npm ci --ignore-scripts
-npm run db:generate
 node "$TITLE_DIR/patches/server.mjs"
+npm run db:generate
 node_modules/.bin/tsc -p tsconfig.json
 node_modules/.bin/prisma db push
 node --test "$TITLE_DIR/tests/postgres.mjs"
