@@ -21,7 +21,7 @@ COPY --from=source /src/mods ./mods
 COPY --from=source /src/villages ./villages
 COPY infra/python-adapter-kit/flash_arcade_adapter ./flash_arcade_adapter
 COPY titles/social-wars/adapter ./adapter
-COPY titles/social-wars/assets.manifest.json ./
+COPY titles/social-wars/assets.manifest.json titles/social-wars/title.manifest.json ./
 USER arcade
 EXPOSE 5052
 CMD ["sh", "-c", "exec python -m adapter --host 0.0.0.0 --port 5052 --public-url \"$PUBLIC_URL\""]

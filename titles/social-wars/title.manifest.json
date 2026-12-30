@@ -25,6 +25,108 @@
     "entryPath": "/play.html",
     "persistenceEngine": "locked-atomic-json"
   },
+  "adminGrants": {
+    "supported": true,
+    "endpoint": "/_fa/internal/admin-grant",
+    "activeSessionPolicy": "revoke_before_grant",
+    "requiresCharacterId": false,
+    "resources": [
+      {
+        "key": "cash",
+        "label": "Cash",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 100,
+        "maxTotalBalance": 10000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds cash to playerInfo without altering purchases or progression."
+      },
+      {
+        "key": "gold",
+        "label": "Gold",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 5000,
+        "maxTotalBalance": 20000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds gold to the home map within the base storage limit."
+      },
+      {
+        "key": "wood",
+        "label": "Wood",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 5000,
+        "maxTotalBalance": 20000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds wood to the home map within the base storage limit."
+      },
+      {
+        "key": "oil",
+        "label": "Oil",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 5000,
+        "maxTotalBalance": 20000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds oil to the home map within the base storage limit."
+      },
+      {
+        "key": "steel",
+        "label": "Steel",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 5000,
+        "maxTotalBalance": 20000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds steel to the home map within the base storage limit."
+      },
+      {
+        "key": "mana",
+        "label": "Mana",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 25,
+        "maxTotalBalance": 1000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds mana to privateState without changing magic unlocks."
+      }
+    ],
+    "excludedFields": [
+      "coins",
+      "xp",
+      "level",
+      "completed_tutorial",
+      "goals",
+      "idCurrentMission",
+      "currentQuestVars",
+      "questTimes",
+      "unlockedQuestIndex",
+      "questsRank",
+      "energy",
+      "items",
+      "store",
+      "inventoryItems",
+      "magics",
+      "collections",
+      "boughtUnits",
+      "deadHeroes",
+      "researchItemNumber",
+      "researchStepNumber",
+      "attacksPack",
+      "spyingsPack",
+      "timers",
+      "identity",
+      "other_maps"
+    ],
+    "safetyNotes": "Core revokes the Title Session first. Only existing saves qualify. The per-Player lock covers the balance and grant receipt in one atomic replacement. Home map grants respect the 20,000 base limits without relying on depots. Cash and mana have conservative adapter caps. No client-supplied totals, XP, tutorial, mission, inventory, timer or identity changes."
+  },
   "testing": {
     "command": "python -m unittest discover -s titles/social-wars/tests -p \"test_*.py\" -v"
   }

@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from .game import Game
+from .grants import TITLE
 from .http import Application, BASE, LOADER, MAX_BODY
 
 
@@ -38,15 +39,18 @@ def main():
     from version import migrate_loaded_save
 
     parser = argparse.ArgumentParser()
-    parser.add_argument("--host", required=True)
-    parser.add_argument("--port", required=True, type=int)
-    parser.add_argument("--public-url", required=True)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", default=os.getenv("PORT", "5052"), type=int)
+    parser.add_argument("--public-url", default=os.getenv("PUBLIC_URL"))
     args = parser.parse_args()
-    cdn = os.environ["FA_ASSET_CDN_BASE_URL"]
-    movies = load_movies(cdn, json.loads(Path("assets.manifest.json").read_bytes()))
-    game = Game(".", command=command, reset_stuff=reset_stuff,
+    public_url = args.public_url or f"http://127.0.0.1:{args.port}"
+    cdn = os.environ.get("FA_ASSET_CDN_BASE_URL", public_url)
+    manifest = Path(os.getenv("FA_ASSET_MANIFEST", TITLE / "assets.manifest.json"))
+    movies = load_movies(cdn, json.loads(manifest.read_bytes()))
+    game = Game(".", saves_dir=os.getenv("FA_DATA_DIR"), command=command, reset_stuff=reset_stuff,
                 migrate=migrate_loaded_save, config=get_game_config)
-    app = Application(game, os.environ["FA_GATEWAY_HMAC_SECRET"], args.public_url, cdn, movies)
+    app = Application(game, os.environ["FA_GATEWAY_HMAC_SECRET"], public_url, cdn, movies)
+    print(f"Starting Social Wars at {args.host}:{args.port}", flush=True)
     serve(app, host=args.host, port=args.port, max_request_body_size=MAX_BODY)
 
 

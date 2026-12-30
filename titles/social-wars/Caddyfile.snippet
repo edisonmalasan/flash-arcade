@@ -7,6 +7,10 @@ social-wars.play.{$FA_DOMAIN} {
     }
   }
 
+  handle /_fa/internal* {
+    respond "Not Found" 404
+  }
+
   handle /health {
     respond "Not Found" 404
   }
