@@ -2,7 +2,7 @@
 // dependencies, catalog data and php-cli (pdo_sqlite). No shared database.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -12,15 +12,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gateway } from "../adapter/gateway.mjs";
 import { endpoints } from "../adapter/identity.mjs";
-import { database, env, listen, signed } from "./support.mjs";
-import { secureEngine, secureNamespace } from "../patches/realtime.mjs";
+import { database, env, grant, listen, send, signed } from "./support.mjs";
+import { evict, secureEngine, secureNamespace } from "../patches/realtime.mjs";
 
 // Exercise the pinned Socket.IO and native character queries against the
 // same migrated database as PHP. Only the mysql2 query method is replaced.
 async function realtime(t, cwd, db, service, namespace, event) {
   const require = createRequire(join(cwd, service + "-server", "index.js"));
   const { Server } = require("socket.io");
-  const http = createServer();
+  const http = createServer((req, res) => evict(io, req, res, env.FA_GATEWAY_HMAC_SECRET));
   const io = new Server(http);
   const auth = require("./src/auth");
   require("./src/db").queryOne = db.queryOne;
@@ -67,6 +67,23 @@ function amf(method, args) {
   return Buffer.concat([Buffer.of(0, 0, 0, 0, 0, 1), utf8(method), utf8("/1"), Buffer.alloc(4, 255), encode(args)]);
 }
 
+test("a grant ends a native PvP battle without awarding a ranked win or loss", () => {
+  const require = createRequire(join(process.env.FA_NS_LARAVEL, "pvp-server/index.js"));
+  const Battle = require("./src/battle/Battle.js");
+  const stopped = [];
+  const battle = Object.assign(Object.create(Battle.prototype), {
+    running: true, _getParticipant: () => ({}),
+    _stopTurnTimer() { stopped.push("turn"); },
+    _stopAnimationTimer() { stopped.push("animation"); },
+    _broadcastParticipants() {}, _broadcastSpectators() {},
+    onEnd() { stopped.push("battle"); },
+    _endBattle() { assert.fail("unexpected ranked result"); },
+  });
+  battle.handleDisconnect({ fa: { grantRevoked: true } });
+  assert.equal(battle.running, false);
+  assert.deepEqual(stopped, ["turn", "animation", "battle"]);
+});
+
 test("patched Laravel and SabreAMF bind every actor, slot, guild token and Friend target", async t => {
   const cwd = process.env.FA_NS_LARAVEL;
   assert.ok(cwd, "Set FA_NS_LARAVEL to the patched ninjasage directory");
@@ -93,7 +110,8 @@ test("patched Laravel and SabreAMF bind every actor, slot, guild token and Frien
   for (const channel of channels) servers[channel[0]] = await realtime(t, cwd, db, ...channel);
   const base = await listen(t, gateway(db, env, servers));
   t.after(() => rmSync(work, { recursive: true, force: true }));
-  const alice = signed("alice", "one", ["bob"]);
+  const player = randomUUID();
+  const alice = signed(player, "native-one", ["bob"]);
   const bob = signed("bob", "other");
   const eve = signed("eve", "third");
   async function launch(headers) {
@@ -156,9 +174,9 @@ test("patched Laravel and SabreAMF bind every actor, slot, guild token and Frien
   const friends = await rpc(alice, "Friend.friends", [own, "bad", 1]);
   assert.match(friends, /BobNinja/);
   assert.doesNotMatch(friends, /EveNinja/);
-  assert.doesNotMatch(await rpc(signed(), "Friend.friends", [own, "bad", 1]), /BobNinja/);
+  assert.doesNotMatch(await rpc(signed(player, "native-one"), "Friend.friends", [own, "bad", 1]), /BobNinja/);
   assert.match(await rpc(alice, "Friend.addFriend", [own, "bad", victim]), /request sent/);
-  assert.match(await rpc(signed("bob", "other", ["alice"]), "Friend.friendRequests", [victim, "", 1]), /Alice0/);
+  assert.match(await rpc(signed("bob", "other", [player]), "Friend.friendRequests", [victim, "", 1]), /Alice0/);
   for (const service of ["clan", "crew"]) {
     const post = (owner, path, body) => fetch(base + "/" + service + "/" + path, {
       method: "POST", headers: { ...owner, "content-type": "application/json", accept: "application/json" },
@@ -172,17 +190,33 @@ test("patched Laravel and SabreAMF bind every actor, slot, guild token and Frien
     assert.equal((await post(alice, "player/" + service, { token })).status, 401);
     assert.equal((await post(bob, "player/" + service, { token })).status, 200);
   }
-  await rpc(alice, "Character.deleteCharacter", [own, "bad", "", ""]);
-  assert.equal((await launch(alice)).characters.length, 5);
-  assert.equal((await launch(bob)).characters[0].id, victim);
   const closed = sockets.map(socket => once(socket, "close", { signal: AbortSignal.timeout(3000) }));
-  const fresh = signed("alice", "replacement");
-  await launch(fresh);
+  const award = grant(player, { resourceKey: "consumable", itemId: "item_02", characterId: String(own) });
+  const result = await send(base, award);
   await Promise.all(closed);
+  await rpc(alice, "SystemLogin.getCharacterData", [own, a.session_key], 403);
+  const tokens = await send(base, grant(player, { amount: 73 }));
+  for (const resourceKey of ["gold", "tp", "ss"]) {
+    await send(base, grant(player, { resourceKey, characterId: String(own), amount: 5 }));
+  }
+  const fresh = signed(player, "replacement");
+  const reloaded = await launch(fresh);
+  assert.equal(reloaded.characters.length, 6);
+  assert.equal(reloaded.tokens, tokens.afterBalance);
+  const data = await rpc(fresh, "SystemLogin.getCharacterData", [own, ""]);
+  assert.match(data, new RegExp("item_02:" + result.afterBalance));
+  for (const [field, balance] of Object.entries({
+    tokens: tokens.afterBalance, character_gold: chars[0].gold + 5, character_tp: chars[0].tp + 5, character_ss: chars[0].ss + 5,
+  })) {
+    assert.ok(data.includes(field + encode(balance).toString("latin1")), field);
+  }
+  await rpc(fresh, "Character.deleteCharacter", [own, "bad", "", ""]);
+  assert.equal((await launch(fresh)).characters.length, 5);
+  assert.equal((await send(base, award)).idempotentReplay, true);
   const reset = await fetch(base + "/save/reset", {
     method: "POST", headers: { ...fresh, "content-type": "application/json" }, body: '{"confirmed":true}',
   });
   assert.equal(reset.status, 200);
-  assert.deepEqual((await launch(signed("alice", "fourth"))).characters, []);
+  assert.deepEqual((await launch(signed(player, "fourth"))).characters, []);
   assert.equal((await launch(bob)).characters[0].id, victim);
 });

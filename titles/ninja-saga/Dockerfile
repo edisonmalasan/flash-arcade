@@ -16,12 +16,12 @@ RUN git init && git remote add origin https://github.com/pseudownload/Ninja-Saga
     '/Database/Laragon/ninjasage/*-server/index.js' '/Database/Laragon/ninjasage/*-server/package*.json' \
     '/LICENSE' '/Database/Laragon/ninjasage/LICENSE' \
  && git checkout --detach FETCH_HEAD && test "$(git rev-parse HEAD)" = ecf9012d885d1c89fd5f42791eed4f37f90f2edd
-COPY patches /fa/patches
-COPY adapter /fa/adapter
+COPY titles/ninja-saga/patches /fa/patches
+COPY titles/ninja-saga/adapter /fa/adapter
 WORKDIR /src/Database/Laragon/ninjasage
 RUN node /fa/patches/apply.mjs && cp /src/LICENSE UPSTREAM-LICENSE \
  && mkdir -p storage/app/private/game_data && cp public/game_data/56/*.json storage/app/private/game_data/ \
- && cp public/game_data/56/talents.json public/game_data/ \
+ && cp public/game_data/56/*.json public/game_data/ \
  && mv pvp-server chat-server bindata adapter patches /src/
 
 FROM node:26-bookworm-slim AS realtime
@@ -47,6 +47,12 @@ USER node
 EXPOSE 3002
 CMD ["node", "index.js"]
 
+FROM node:26-bookworm-slim AS headers
+WORKDIR /build
+COPY packages/shared/src src
+RUN npm install --no-save esbuild@0.25.12 zod@3.25.76 \
+ && ./node_modules/.bin/esbuild src/headers-node.ts src/admin-grants.ts --bundle --platform=node --format=esm --outdir=dist
+
 FROM php:8.2-cli-bookworm AS web
 RUN apt-get update && apt-get install -y --no-install-recommends libicu-dev libzip-dev libstdc++6 libatomic1 unzip \
  && docker-php-ext-install pdo_mysql intl zip bcmath && rm -rf /var/lib/apt/lists/*
@@ -55,12 +61,13 @@ COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 WORKDIR /game
 COPY --from=source /src/Database/Laragon/ninjasage/ ./
 COPY --from=pvp-server /game/pvp-server/node_modules node_modules
-COPY adapter adapter
-COPY title.manifest.json .
+COPY --from=headers /build/dist packages/shared/dist
+COPY titles/ninja-saga/adapter titles/ninja-saga/adapter
+COPY titles/ninja-saga/title.manifest.json titles/ninja-saga/
 RUN composer update --no-dev --no-scripts --no-interaction --prefer-dist --no-progress \
  && php -l app/Http/Controllers/AmfPolicy.php && php -l app/Http/Middleware/Gateway.php \
  && chown -R www-data:www-data storage bootstrap/cache public/game_data \
- && node --check adapter/server.mjs
+ && node -e "import('./titles/ninja-saga/adapter/gateway.mjs')"
 USER www-data
 EXPOSE 5059
-CMD ["sh", "-ec", "php artisan migrate --force && exec node adapter/server.mjs"]
+CMD ["sh", "-ec", "php artisan migrate --force && exec node titles/ninja-saga/adapter/server.mjs"]

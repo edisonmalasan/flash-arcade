@@ -1,4 +1,32 @@
-import { verify, requireAccess } from "../adapter/identity.mjs";
+import { timingSafeEqual } from "node:crypto";
+import { evictionSignature, verify, requireAccess } from "../adapter/identity.mjs";
+
+const evicted = new Set();
+
+export function evict(io, req, res, secret = process.env.FA_GATEWAY_HMAC_SECRET) {
+  const session = req.headers["x-fa-session-hash"];
+  const time = req.headers["x-fa-timestamp"];
+  const signature = req.headers["x-fa-signature"];
+  if (req.method !== "POST" || !secret || !/^[a-f0-9]{64}$/.test(session) || !/^\d+$/.test(time) ||
+      Math.abs(Math.floor(Date.now() / 1000) - Number(time)) > 30 || !/^[a-f0-9]{64}$/.test(signature) ||
+      !timingSafeEqual(Buffer.from(signature), Buffer.from(evictionSignature(session, time, secret)))) {
+    res.writeHead(403).end();
+    return;
+  }
+  // Close Engine.IO itself so this includes polling, WebSocket, and every
+  // namespace. Cover handshakes that began just before the revocation.
+  evicted.add(session);
+  setTimeout(() => evicted.delete(session), 310000).unref();
+  for (const client of Object.values(io.engine.clients)) {
+    const identity = client.request.fa;
+    if (identity?.session === session) {
+      identity.grantRevoked = true;
+      for (const socket of identity.sockets ?? []) socket.disconnect(true);
+      client.close(true);
+    }
+  }
+  res.writeHead(204).end();
+}
 
 export async function current(db, identity, charId) {
   const params = [identity.player, identity.session];
@@ -10,7 +38,7 @@ export async function current(db, identity, charId) {
     params.push(Number(charId));
   }
   const row = await db.queryOne(sql, params);
-  requireAccess(row);
+  requireAccess(row && !evicted.has(identity.session));
   identity.friends = JSON.parse(row.fa_friends);
   return row;
 }
@@ -38,12 +66,16 @@ export function secureEngine(io, db, secret = process.env.FA_GATEWAY_HMAC_SECRET
 export function secureNamespace(namespace, db) {
   namespace.use((socket, next) => {
     socket.fa = socket.request.fa;
-    if (!socket.fa) return next(new Error("Missing identity"));
+    if (!socket.fa || evicted.has(socket.fa.session)) return next(new Error("Missing identity"));
     const check = () => current(db, socket.fa, socket.faCharacter);
     // Also close idle sockets and polling sessions when no packets arrive.
     const timer = setInterval(() => check().catch(() => socket.disconnect(true)), 2000);
     timer.unref();
-    socket.once("disconnect", () => clearInterval(timer));
+    (socket.fa.sockets ??= new Set()).add(socket);
+    socket.once("disconnect", () => {
+      clearInterval(timer);
+      socket.fa.sockets.delete(socket);
+    });
     let pending = Promise.resolve();
     socket.use(([event, packet], accept) => {
       pending = pending.then(async () => {

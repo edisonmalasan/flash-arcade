@@ -1,6 +1,6 @@
 x-build: &build
-  context: .
-  dockerfile: Dockerfile
+  context: ../..
+  dockerfile: titles/ninja-saga/Dockerfile
 
 x-db: &db
   DB_HOST: title-ninja-saga-mysql
