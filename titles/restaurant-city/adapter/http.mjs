@@ -5,6 +5,7 @@ import { pipeline } from "node:stream/promises";
 import { verifyGatewayHeaders } from "../../../packages/shared/dist/headers-node.js";
 import { Forbidden } from "./social.mjs";
 import { restaurantQueue } from "./store.mjs";
+import { grantResponse } from "./grants.mjs";
 import { types, lookup } from "./assets.mjs";
 import manifest from "../title.manifest.json" with { type: "json" };
 
@@ -60,6 +61,12 @@ export function createAdapter({ secret, store, files, checkAssets }) {
         });
       }
 
+      if (path.startsWith("/_fa/internal")) {
+        if (method !== "POST" || path !== manifest.adminGrants.endpoint) {
+          return json(res, 404, { ok: false, code: "NOT_FOUND", message: "Not found" });
+        }
+        return json(res, ...await grantResponse(req, secret, queue, store));
+      }
       const auth = verifyGatewayHeaders(headers, { expectedTitleSlug: manifest.slug, secret });
       if (!auth.ok) return json(res, 401, { error: auth.code });
       const actor = auth.identity;

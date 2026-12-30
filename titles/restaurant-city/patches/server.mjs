@@ -10,6 +10,17 @@ function edit(path, changes) {
   writeFileSync(path, source);
 }
 
+// The PostgreSQL schema is generated from this source before prisma generate.
+// Receipts deliberately outlive restaurant resets and native session cleanup.
+edit("prisma/schema.prisma", [["model Account {", `model ArcadeGrant {
+  grantId       String   @id
+  adminPlayerId String
+  result        Json
+  createdAt     DateTime @default(now())
+}
+
+model Account {`]]);
+
 // Only the adapter supplies this capability. Legacy auth is never mounted.
 // The non-null assertions below deliberately fail closed for other callers.
 edit("src/session.ts", [[

@@ -35,6 +35,61 @@
     "entryPath": "/game.html",
     "persistenceEngine": "postgresql"
   },
+  "adminGrants": {
+    "supported": true,
+    "endpoint": "/_fa/internal/admin-grant",
+    "activeSessionPolicy": "revoke_before_grant",
+    "requiresCharacterId": false,
+    "resources": [
+      {
+        "key": "coins",
+        "label": "Coins",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 10000000,
+        "description": "Adds restaurant credits after the tutorial. Requires playCount above 1 and a positive level."
+      },
+      {
+        "key": "playfish_cash",
+        "label": "Playfish Cash",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 500,
+        "maxTotalBalance": 50000,
+        "description": "Adds in-game Playfish Cash to the existing restaurant without a purchase or currency conversion."
+      },
+      {
+        "key": "ingredient",
+        "label": "Ingredient",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 10,
+        "maxTotalBalance": 999,
+        "requiresItemId": true,
+        "allowedItemIds": [
+          "4000001", "4000002", "4000004", "4000005", "4000006", "4000007",
+          "4000008", "4000009", "4000010", "4000011", "4000012", "4000013",
+          "4000014", "4000016", "4000017", "4000018", "4000019", "4000020",
+          "4000021", "4000022", "4000023", "4000024", "4000025", "4000026",
+          "4000027", "4000028", "4000029", "4000030", "4000031", "4000032",
+          "4000033", "4000034", "4000035", "4000036", "4000037", "4000039",
+          "4000040", "4000041", "4000042", "4000043", "4000044", "4000045",
+          "4000047", "4000048", "4000049", "4000050", "4000052", "4000059"
+        ],
+        "description": "Adds a standard reward ingredient and locks the stack against trading until the Player unlocks it."
+      }
+    ],
+    "excludedFields": [
+      "xp", "level", "userLevel", "gourmetPoint", "playCount", "tutorial", "quests",
+      "awards", "popularity", "demandPoint", "trashPoint", "nbVote", "totalMark",
+      "employees", "ownedItems", "floors", "activeFloorIndex", "inventoryItems",
+      "recipes", "dishLevels", "gardenPlots", "restrictedIngredients", "isLocked",
+      "mail", "visits", "systemGrants", "bookmarkCount", "consecutionCount",
+      "saveVersion", "lastSave", "networkUid", "playfishUid"
+    ],
+    "safetyNotes": "Only existing canonical restaurants. Lock the profile and affected stack in PostgreSQL, invalidate active tabs, then commit the addition and unique grant receipt together. Tutorial startup clears coins. Raw inventory quantities can represent recipe levels. Only standard daily, visit and quiz ingredients qualify."
+  },
   "testing": {
     "command": "node --test titles/restaurant-city/tests/*.test.mjs"
   }
