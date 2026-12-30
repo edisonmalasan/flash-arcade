@@ -921,6 +921,45 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
       }
     }
     expect(hit429).toBe(true);
+
+    // Desktop Launcher cross-origin auth issues Bearer token only with explicit client-mode header
+    const webLogin = await rlApp.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { identifier: "seeded_player", password: "Password123!" },
+    });
+    expect(webLogin.statusCode).toBe(200);
+    expect(webLogin.json().sessionToken).toBeUndefined();
+
+    const launcherLogin = await rlApp.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      headers: { "x-fa-client-mode": "desktop-launcher" },
+      payload: { identifier: "seeded_player", password: "Password123!" },
+    });
+    expect(launcherLogin.statusCode).toBe(200);
+    const bearer = launcherLogin.json().sessionToken as string;
+    expect(bearer.length).toBeGreaterThan(20);
+
+    const meBearer = await rlApp.inject({
+      method: "GET",
+      url: "/api/auth/me",
+      headers: { authorization: `Bearer ${bearer}` },
+    });
+    expect(meBearer.statusCode).toBe(200);
+    expect(meBearer.json().player.username).toBe("seeded_player");
+
+    await rlApp.inject({
+      method: "POST",
+      url: "/api/auth/logout",
+      headers: { authorization: `Bearer ${bearer}` },
+    });
+    const meAfterLogout = await rlApp.inject({
+      method: "GET",
+      url: "/api/auth/me",
+      headers: { authorization: `Bearer ${bearer}` },
+    });
+    expect(meAfterLogout.statusCode).toBe(401);
     await rlApp.close();
   });
 });

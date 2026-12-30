@@ -208,8 +208,19 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     });
   });
 
+  function extractPlatformSessionId(request: FastifyRequest): string | undefined {
+    const cookieToken = request.cookies[config.sessionCookieName];
+    if (cookieToken) return cookieToken;
+    const authHeader = request.headers.authorization;
+    if (typeof authHeader === "string" && authHeader.startsWith("Bearer ")) {
+      const bearer = authHeader.slice(7).trim();
+      if (bearer) return bearer;
+    }
+    return undefined;
+  }
+
   async function requirePlayer(request: FastifyRequest): Promise<PlayerRecord> {
-    const sessionId = request.cookies[config.sessionCookieName];
+    const sessionId = extractPlatformSessionId(request);
     const player = await authService.resolveSessionPlayer(sessionId);
     if (!player) {
       throw new DomainError(401, "UNAUTHENTICATED", "Sign in required.");
@@ -261,11 +272,13 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
       path: "/",
       maxAge: 60 * 60 * 24 * 14,
     });
-    return { player };
+    const isDesktopLauncher =
+      String(request.headers["x-fa-client-mode"] ?? "").toLowerCase() === "desktop-launcher";
+    return isDesktopLauncher ? { player, sessionToken: sessionId } : { player };
   });
 
   app.post("/api/auth/logout", async (request, reply) => {
-    await authService.logout(request.cookies[config.sessionCookieName]);
+    await authService.logout(extractPlatformSessionId(request));
     reply.clearCookie(config.sessionCookieName, { path: "/" });
     return { ok: true };
   });
