@@ -19,8 +19,9 @@ TITLE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(TITLE), str(TITLE.parents[1] / "infra/python-adapter-kit")]
 
 from adapter import Application, Villages
-from adapter.host import DYNAMIC, STATIC
+from adapter.host import DYNAMIC, STATIC, base_url
 from flash_arcade_adapter import sign_gateway_headers
+from run_local import local_settings
 
 SECRET = "test-secret"
 ORIGIN = "https://social-empires.play.example.org"
@@ -46,6 +47,26 @@ def apply_commands(save, batch):
 
 def collect(amount):
     return {"commands": [{"cmd": "collect", "args": [amount]}]}
+
+
+class LocalRunnerTests(unittest.TestCase):
+    def test_listener_and_public_origin_precedence(self):
+        self.assertEqual(local_settings({}), (5051, "http://127.0.0.1:5051"))
+        env = {"PORT": "6001"}
+        self.assertEqual(local_settings(env), (6001, "http://127.0.0.1:6001"))
+        env.update(FA_PORT="5051", FA_EDGE_PORT="8080")
+        edge = "http://social-empires.play.localhost:8080"
+        self.assertEqual(local_settings(env), (5051, edge))
+        self.assertEqual(base_url(edge, origin=True), edge)
+        env["FA_TITLE_ORIGIN"] = ORIGIN
+        self.assertEqual(local_settings(env), (5051, ORIGIN))
+
+    def test_http_exception_is_limited_to_local_title_origins(self):
+        with self.assertRaises(ValueError):
+            base_url("http://social-empires.play.localhost:8080")
+        for host in ("other.play.localhost", "social-empires.play.localhost.example.org"):
+            with self.assertRaises(ValueError):
+                base_url("http://" + host, origin=True)
 
 
 class AdapterCase(unittest.TestCase):
