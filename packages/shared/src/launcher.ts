@@ -3,11 +3,23 @@ import { DesktopRunnerKindSchema, TitleSlugSchema } from "./glossary.js";
 
 export const LAUNCHER_PROTOCOL = "flasharcade:";
 
+export const ANDROID_AIR_PACKAGES: Record<string, string> = {
+  "ninja-saga": "org.flasharcade.air.ninjasaga",
+  "backyard-monsters": "org.flasharcade.air.bym",
+};
+
 export interface LauncherDeepLinkPayload {
   titleSlug: string;
   ticket: string;
   origin: string;
   runner: z.infer<typeof DesktopRunnerKindSchema>;
+}
+
+export interface AndroidDeepLinkPayload {
+  titleSlug: string;
+  ticket: string;
+  origin: string;
+  packageName?: string;
 }
 
 export function buildLauncherDeepLink(payload: LauncherDeepLinkPayload): string {
@@ -16,6 +28,21 @@ export function buildLauncherDeepLink(payload: LauncherDeepLinkPayload): string 
     ticket: payload.ticket,
     origin: payload.origin,
     runner: payload.runner,
+  });
+  return `${LAUNCHER_PROTOCOL}//launch?${params.toString()}`;
+}
+
+export function buildAndroidAirDeepLink(payload: AndroidDeepLinkPayload): string {
+  const packageName =
+    payload.packageName ??
+    ANDROID_AIR_PACKAGES[payload.titleSlug] ??
+    `org.flasharcade.air.${payload.titleSlug.replace(/[^a-z0-9]/gi, "")}`;
+  const params = new URLSearchParams({
+    title: payload.titleSlug,
+    ticket: payload.ticket,
+    origin: payload.origin,
+    runner: "adobe-air-android",
+    pkg: packageName,
   });
   return `${LAUNCHER_PROTOCOL}//launch?${params.toString()}`;
 }

@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { DeliveryChannelSchema, PlayerRoleSchema, TitleSlugSchema } from "./glossary.js";
+import {
+  AndroidRunnerKindSchema,
+  DeliveryChannelSchema,
+  DesktopRunnerKindSchema,
+  PlayerRoleSchema,
+  TitleSlugSchema,
+} from "./glossary.js";
 
 export const DEFAULT_TRUSTED_EMAIL_DOMAINS = [
   "gmail.com",
@@ -72,7 +78,7 @@ export type VerifyEmailInput = z.infer<typeof VerifyEmailInputSchema>;
 export const LoginInputSchema = z.object({
   identifier: z.string().trim().min(3),
   password: z.string().min(1),
-  clientMode: z.enum(["web", "desktop-launcher"]).optional(),
+  clientMode: z.enum(["web", "desktop-launcher", "android-app"]).optional(),
 });
 export type LoginInput = z.infer<typeof LoginInputSchema>;
 
@@ -99,6 +105,8 @@ export const LaunchResponseSchema = z.object({
   expiresAt: z.string(),
   launchUrl: z.string().min(1),
   titleOrigin: z.string().url(),
+  desktopRunner: DesktopRunnerKindSchema.optional(),
+  androidRunner: AndroidRunnerKindSchema.optional(),
 });
 export type LaunchResponse = z.infer<typeof LaunchResponseSchema>;
 
@@ -108,3 +116,26 @@ export const RedeemTicketQuerySchema = z.object({
   mode: z.enum(["redirect", "json"]).default("redirect"),
 });
 export type RedeemTicketQuery = z.infer<typeof RedeemTicketQuerySchema>;
+
+export const PublicAppDownloadSchema = z.object({
+  available: z.boolean(),
+  filename: z.string(),
+  version: z.string(),
+  url: z.string().nullable(),
+  sha256: z.string().nullable(),
+  notes: z.string(),
+});
+export type PublicAppDownload = z.infer<typeof PublicAppDownloadSchema>;
+
+export const PublicConfigResponseSchema = z.object({
+  domain: z.string(),
+  publicUrl: z.string(),
+  playSubdomainSuffix: z.string(),
+  turnstileSiteKey: z.string().nullable(),
+  downloads: z.object({
+    windows: PublicAppDownloadSchema,
+    android: PublicAppDownloadSchema,
+    androidAirRunners: z.record(z.string(), PublicAppDownloadSchema),
+  }),
+});
+export type PublicConfigResponse = z.infer<typeof PublicConfigResponseSchema>;

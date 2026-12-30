@@ -7,11 +7,13 @@ import {
   GATEWAY_HEADERS,
   LaunchRequestSchema,
   LoginInputSchema,
+  PublicConfigResponseSchema,
   RedeemTicketQuerySchema,
   SignupInputSchema,
   TitleAvailabilitySchema,
   VerifyEmailInputSchema,
   isAllowedPlayOrigin,
+  type PublicConfigResponse,
   type TitleManifest,
 } from "@flash-arcade/shared";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
@@ -136,16 +138,19 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
   const app = Fastify({ logger: false, trustProxy: true });
 
   const allowedPublicOrigin = new URL(config.publicUrl).origin.toLowerCase();
-  const tauriOrigins = new Set([
+  const nativeAppOrigins = new Set([
     "tauri://localhost",
     "http://tauri.localhost",
     "https://tauri.localhost",
+    "capacitor://localhost",
+    "https://localhost",
+    "http://localhost",
   ]);
 
   function isCorsOriginAllowed(origin: string | undefined): boolean {
     if (!origin) return true;
     const normalized = origin.toLowerCase().replace(/\/$/, "");
-    if (normalized === allowedPublicOrigin || tauriOrigins.has(normalized)) return true;
+    if (normalized === allowedPublicOrigin || nativeAppOrigins.has(normalized)) return true;
     if (isAllowedPlayOrigin(normalized, config.playSubdomainSuffix)) return true;
     if (config.nodeEnv !== "production") {
       try {
@@ -244,6 +249,54 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     timestamp: new Date(now()).toISOString(),
   }));
 
+  app.get("/api/config/public", async (): Promise<PublicConfigResponse> => {
+    const { windows, android, androidNinjaSaga, androidBym } = config.downloads;
+    return PublicConfigResponseSchema.parse({
+      domain: config.domain,
+      publicUrl: config.publicUrl,
+      playSubdomainSuffix: config.playSubdomainSuffix,
+      turnstileSiteKey: config.turnstileSiteKey ?? null,
+      downloads: {
+        windows: {
+          available: Boolean(windows.url),
+          filename: "FlashArcade-Setup.exe",
+          version: windows.version,
+          url: windows.url ?? null,
+          sha256: windows.sha256 ?? null,
+          notes:
+            "Windows 10/11 x64 desktop app with managed Flash Player 32 & Adobe AIR runtimes for all 10 Titles.",
+        },
+        android: {
+          available: Boolean(android.url),
+          filename: "FlashArcade.apk",
+          version: android.version,
+          url: android.url ?? null,
+          sha256: android.sha256 ?? null,
+          notes:
+            "Bundled Android app with Flash Arcade login, Friends, built-in Ruffle WASM + touch controls, and native Adobe AIR handoff.",
+        },
+        androidAirRunners: {
+          "ninja-saga": {
+            available: Boolean(androidNinjaSaga.url),
+            filename: "FlashArcade-NinjaSaga-AIR.apk",
+            version: android.version,
+            url: androidNinjaSaga.url ?? null,
+            sha256: androidNinjaSaga.sha256 ?? null,
+            notes: "Native Adobe AIR Android runner APK for Ninja Saga.",
+          },
+          "backyard-monsters": {
+            available: Boolean(androidBym.url),
+            filename: "FlashArcade-BackyardMonsters-AIR.apk",
+            version: android.version,
+            url: androidBym.url ?? null,
+            sha256: androidBym.sha256 ?? null,
+            notes: "Native Adobe AIR Android runner APK for Backyard Monsters.",
+          },
+        },
+      },
+    });
+  });
+
   // --- Auth routes ---
   app.post("/api/auth/signup", async (request, reply) => {
     await enforceRateLimit(reply, "auth:signup", request.ip || "local", 15, 60_000);
@@ -273,10 +326,13 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
       path: "/",
       maxAge: 60 * 60 * 24 * 14,
     });
-    const isDesktopLauncher =
+    const clientModeHeader = String(request.headers["x-fa-client-mode"] ?? "").toLowerCase();
+    const issueSessionToken =
       body.clientMode === "desktop-launcher" ||
-      String(request.headers["x-fa-client-mode"] ?? "").toLowerCase() === "desktop-launcher";
-    return isDesktopLauncher ? { player, sessionToken: sessionId } : { player };
+      body.clientMode === "android-app" ||
+      clientModeHeader === "desktop-launcher" ||
+      clientModeHeader === "android-app";
+    return issueSessionToken ? { player, sessionToken: sessionId } : { player };
   });
 
   app.post("/api/auth/logout", async (request, reply) => {

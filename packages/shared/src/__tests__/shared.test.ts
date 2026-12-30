@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANDROID_AIR_PACKAGES,
   AdapterHealthResponseSchema,
   DEFAULT_TITLE_CATALOG,
+  LoginInputSchema,
+  PublicConfigResponseSchema,
   TitleAdminGrantsConfigSchema,
   TitleManifestSchema,
+  buildAndroidAirDeepLink,
   buildLauncherDeepLink,
   isAllowedPlayOrigin,
   isTrustedEmailDomain,
@@ -124,13 +128,101 @@ describe("@flash-arcade/shared launcher deep links & origins", () => {
       isAllowedPlayOrigin("https://a.b.play.flasharcade.local/", "play.flasharcade.local"),
     ).toBe(false);
   });
+
+  it("builds Android AIR deep links with default and custom package names", () => {
+    expect(ANDROID_AIR_PACKAGES["ninja-saga"]).toBe("org.flasharcade.air.ninjasaga");
+    expect(ANDROID_AIR_PACKAGES["backyard-monsters"]).toBe("org.flasharcade.air.bym");
+
+    const nsUri = buildAndroidAirDeepLink({
+      titleSlug: "ninja-saga",
+      ticket: "ticket-1234567890abcdef",
+      origin: "https://ninja-saga.play.flasharcade.local",
+    });
+    const parsedNs = new URL(nsUri);
+    expect(parsedNs.protocol).toBe("flasharcade:");
+    expect(parsedNs.hostname).toBe("launch");
+    expect(parsedNs.searchParams.get("title")).toBe("ninja-saga");
+    expect(parsedNs.searchParams.get("ticket")).toBe("ticket-1234567890abcdef");
+    expect(parsedNs.searchParams.get("origin")).toBe("https://ninja-saga.play.flasharcade.local");
+    expect(parsedNs.searchParams.get("runner")).toBe("adobe-air-android");
+    expect(parsedNs.searchParams.get("pkg")).toBe("org.flasharcade.air.ninjasaga");
+
+    const customUri = buildAndroidAirDeepLink({
+      titleSlug: "backyard-monsters",
+      ticket: "ticket-abcdef1234567890",
+      origin: "https://backyard-monsters.play.flasharcade.local",
+      packageName: "org.example.custom.bym",
+    });
+    expect(new URL(customUri).searchParams.get("pkg")).toBe("org.example.custom.bym");
+  });
 });
 
 describe("@flash-arcade/shared catalog & health schemas", () => {
-  it("seeds all 13 titles with 10 Tier 1/2 active and 3 Tier 3 deferred", () => {
+  it("seeds all 13 titles with 10 Tier 1/2 active, 3 Tier 3 deferred, and accurate Android channels", () => {
     expect(DEFAULT_TITLE_CATALOG).toHaveLength(13);
     expect(DEFAULT_TITLE_CATALOG.filter((t) => t.tier <= 2)).toHaveLength(10);
     expect(DEFAULT_TITLE_CATALOG.filter((t) => t.tier === 3 && t.wave === "deferred")).toHaveLength(3);
+
+    const bySlug = new Map(DEFAULT_TITLE_CATALOG.map((t) => [t.slug, t]));
+    expect(bySlug.get("empires-and-allies")?.deliveryChannels).toEqual(["Web", "Desktop", "Android"]);
+    expect(bySlug.get("empires-and-allies")?.androidRunner).toBe("ruffle-webview");
+    expect(bySlug.get("restaurant-city")?.deliveryChannels).toEqual(["Web", "Desktop", "Android"]);
+    expect(bySlug.get("restaurant-city")?.androidRunner).toBe("ruffle-webview");
+    expect(bySlug.get("wild-ones")?.deliveryChannels).toEqual(["Web", "Android"]);
+    expect(bySlug.get("wild-ones")?.androidRunner).toBe("ruffle-webview");
+    expect(bySlug.get("ninja-saga")?.deliveryChannels).toEqual(["Desktop", "Android"]);
+    expect(bySlug.get("ninja-saga")?.androidRunner).toBe("adobe-air-android");
+    expect(bySlug.get("backyard-monsters")?.deliveryChannels).toEqual(["Desktop", "Android"]);
+    expect(bySlug.get("backyard-monsters")?.androidRunner).toBe("adobe-air-android");
+
+    for (const slug of [
+      "social-empires",
+      "social-wars",
+      "farmville",
+      "pet-society",
+      "millionaire-city",
+    ]) {
+      expect(bySlug.get(slug)?.deliveryChannels).toEqual(["Desktop"]);
+      expect(bySlug.get(slug)?.androidRunner).toBe("none");
+    }
+    for (const slug of ["car-town", "tetris-battle", "neon-nights-club"]) {
+      expect(bySlug.get(slug)?.androidRunner).toBe("none");
+    }
+
+    expect(
+      LoginInputSchema.parse({
+        identifier: "player1",
+        password: "Password123!",
+        clientMode: "android-app",
+      }).clientMode,
+    ).toBe("android-app");
+
+    const publicCfg = PublicConfigResponseSchema.parse({
+      domain: "flasharcade.local",
+      publicUrl: "https://flasharcade.local",
+      playSubdomainSuffix: "play.flasharcade.local",
+      turnstileSiteKey: "0x4AAAAAAA-test",
+      downloads: {
+        windows: {
+          available: true,
+          filename: "FlashArcade-Setup.exe",
+          version: "0.1.0",
+          url: "https://assets.flasharcade.local/FlashArcade-Setup.exe",
+          sha256: "a".repeat(64),
+          notes: "Windows app",
+        },
+        android: {
+          available: false,
+          filename: "FlashArcade.apk",
+          version: "0.1.0",
+          url: null,
+          sha256: null,
+          notes: "Android app",
+        },
+        androidAirRunners: {},
+      },
+    });
+    expect(publicCfg.turnstileSiteKey).toBe("0x4AAAAAAA-test");
   });
 
   it("validates a conforming TitleManifest and AdapterHealthResponse", () => {
@@ -166,6 +258,7 @@ describe("@flash-arcade/shared catalog & health schemas", () => {
       },
     });
     expect(manifest.slug).toBe("empires-and-allies");
+    expect(manifest.runtime.androidRunner).toBe("none");
 
     const health = AdapterHealthResponseSchema.parse({
       status: "ok",

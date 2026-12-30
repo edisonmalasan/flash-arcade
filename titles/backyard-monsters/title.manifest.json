@@ -11,8 +11,9 @@
   },
   "runtime": {
     "clientRuntimes": ["Flash Player 32"],
-    "deliveryChannels": ["Desktop"],
-    "desktopRunner": "flash-projector"
+    "deliveryChannels": ["Desktop", "Android"],
+    "desktopRunner": "flash-projector",
+    "androidRunner": "adobe-air-android"
   },
   "social": {
     "projectionMode": "friend_filtered",

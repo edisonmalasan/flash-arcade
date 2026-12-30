@@ -29,6 +29,13 @@ export const DesktopRunnerKindSchema = z.enum([
 ]);
 export type DesktopRunnerKind = z.infer<typeof DesktopRunnerKindSchema>;
 
+export const AndroidRunnerKindSchema = z.enum([
+  "none",
+  "ruffle-webview",
+  "adobe-air-android",
+]);
+export type AndroidRunnerKind = z.infer<typeof AndroidRunnerKindSchema>;
+
 export const SocialProjectionModeSchema = z.enum([
   "friend_filtered",
   "solo_cloud_save",

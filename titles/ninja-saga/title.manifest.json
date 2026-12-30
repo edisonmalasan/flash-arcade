@@ -13,9 +13,11 @@
       "Adobe AIR 51.1"
     ],
     "deliveryChannels": [
-      "Desktop"
+      "Desktop",
+      "Android"
     ],
-    "desktopRunner": "adobe-air"
+    "desktopRunner": "adobe-air",
+    "androidRunner": "adobe-air-android"
   },
   "social": {
     "projectionMode": "friend_filtered",

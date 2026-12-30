@@ -18,7 +18,19 @@ const EnvSchema = z.object({
   FA_SESSION_COOKIE_NAME: z.string().default("fa_session"),
   FA_TITLE_COOKIE_NAME: z.string().default("fa_title_session"),
   FA_TRUSTED_EMAIL_DOMAINS: z.string().optional(),
+  FA_TURNSTILE_SITE_KEY: z.string().optional(),
   FA_TURNSTILE_SECRET_KEY: z.string().default("dev-bypass"),
+  FA_ASSET_CDN_BASE_URL: z.string().optional(),
+  FA_DOWNLOAD_WINDOWS_URL: z.string().optional(),
+  FA_DOWNLOAD_WINDOWS_VERSION: z.string().default("0.1.0"),
+  FA_DOWNLOAD_WINDOWS_SHA256: z.string().optional(),
+  FA_DOWNLOAD_ANDROID_URL: z.string().optional(),
+  FA_DOWNLOAD_ANDROID_VERSION: z.string().default("0.1.0"),
+  FA_DOWNLOAD_ANDROID_SHA256: z.string().optional(),
+  FA_DOWNLOAD_ANDROID_NINJA_SAGA_URL: z.string().optional(),
+  FA_DOWNLOAD_ANDROID_NINJA_SAGA_SHA256: z.string().optional(),
+  FA_DOWNLOAD_ANDROID_BYM_URL: z.string().optional(),
+  FA_DOWNLOAD_ANDROID_BYM_SHA256: z.string().optional(),
   FA_STORAGE_BACKEND: z.enum(["memory", "postgres"]).default("memory"),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
@@ -53,7 +65,29 @@ export interface AppConfig {
   sessionCookieName: string;
   titleCookieName: string;
   trustedEmailDomains: string[];
+  turnstileSiteKey?: string;
   turnstileSecretKey: string;
+  assetCdnBaseUrl?: string;
+  downloads: {
+    windows: {
+      url?: string;
+      version: string;
+      sha256?: string;
+    };
+    android: {
+      url?: string;
+      version: string;
+      sha256?: string;
+    };
+    androidNinjaSaga: {
+      url?: string;
+      sha256?: string;
+    };
+    androidBym: {
+      url?: string;
+      sha256?: string;
+    };
+  };
   storageBackend: "memory" | "postgres";
   databaseUrl?: string;
   redisUrl?: string;
@@ -180,6 +214,11 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
         }
       : undefined;
 
+  const optionalTrimmed = (value: string | undefined): string | undefined => {
+    const trimmed = value?.trim();
+    return trimmed ? trimmed : undefined;
+  };
+
   return {
     nodeEnv: parsed.NODE_ENV,
     port: parsed.PORT,
@@ -191,7 +230,29 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
     sessionCookieName: parsed.FA_SESSION_COOKIE_NAME,
     titleCookieName: parsed.FA_TITLE_COOKIE_NAME,
     trustedEmailDomains: parseTrustedEmailDomains(parsed.FA_TRUSTED_EMAIL_DOMAINS),
+    turnstileSiteKey: optionalTrimmed(parsed.FA_TURNSTILE_SITE_KEY),
     turnstileSecretKey: parsed.FA_TURNSTILE_SECRET_KEY,
+    assetCdnBaseUrl: optionalTrimmed(parsed.FA_ASSET_CDN_BASE_URL),
+    downloads: {
+      windows: {
+        url: optionalTrimmed(parsed.FA_DOWNLOAD_WINDOWS_URL),
+        version: optionalTrimmed(parsed.FA_DOWNLOAD_WINDOWS_VERSION) ?? "0.1.0",
+        sha256: optionalTrimmed(parsed.FA_DOWNLOAD_WINDOWS_SHA256),
+      },
+      android: {
+        url: optionalTrimmed(parsed.FA_DOWNLOAD_ANDROID_URL),
+        version: optionalTrimmed(parsed.FA_DOWNLOAD_ANDROID_VERSION) ?? "0.1.0",
+        sha256: optionalTrimmed(parsed.FA_DOWNLOAD_ANDROID_SHA256),
+      },
+      androidNinjaSaga: {
+        url: optionalTrimmed(parsed.FA_DOWNLOAD_ANDROID_NINJA_SAGA_URL),
+        sha256: optionalTrimmed(parsed.FA_DOWNLOAD_ANDROID_NINJA_SAGA_SHA256),
+      },
+      androidBym: {
+        url: optionalTrimmed(parsed.FA_DOWNLOAD_ANDROID_BYM_URL),
+        sha256: optionalTrimmed(parsed.FA_DOWNLOAD_ANDROID_BYM_SHA256),
+      },
+    },
     storageBackend: parsed.FA_STORAGE_BACKEND,
     databaseUrl: parsed.DATABASE_URL,
     redisUrl: parsed.REDIS_URL,
