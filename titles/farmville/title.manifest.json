@@ -29,6 +29,58 @@
     "entryPath": "/play.html",
     "persistenceEngine": "locked-atomic-json"
   },
+  "adminGrants": {
+    "supported": true,
+    "endpoint": "/_fa/internal/admin-grant",
+    "activeSessionPolicy": "revoke_before_grant",
+    "requiresCharacterId": false,
+    "resources": [
+      {
+        "key": "gold",
+        "label": "Farm Coins",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 100000000,
+        "description": "Adds coins to userInfo.player.gold without recording a harvest, purchase or XP."
+      },
+      {
+        "key": "cash",
+        "label": "Farm Cash",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 100,
+        "maxTotalBalance": 100000,
+        "description": "Adds Farm Cash without changing purchase history or level rewards."
+      },
+      {
+        "key": "fuel",
+        "label": "Fuel",
+        "kind": "energy",
+        "minAmount": 1,
+        "maxAmount": 50,
+        "maxTotalBalance": 50,
+        "description": "Refills userInfo.player.energy up to the smaller of energyMax and 50. The starter farm has 45."
+      },
+      {
+        "key": "turbo_chargers",
+        "label": "Turbo Chargers",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 10,
+        "maxTotalBalance": 1000,
+        "description": "Adds only the energyManager.turboChargers counter used by native slot rewards."
+      }
+    ],
+    "excludedFields": [
+      "xp", "level", "energyMax", "tutorialProgress", "actionCounts", "seenFlags", "is_new",
+      "firstDay", "questState", "achievements", "mastery", "stats", "world", "objectsArray",
+      "plots", "worldSummaryData", "storageData", "inventory", "craftingState", "pigoState",
+      "water", "featureOptions", "featureCredits", "lotteryTickets", "avatarState", "neighbors",
+      "userId", "cashPurchasedTotal", "numCashTransactions", "purchaseHistory"
+    ],
+    "safetyNotes": "The API revokes the Title Session before delivery. Only existing valid farms qualify. Receipts and balances share one atomic write under the gameplay lock. Receipts survive reset and stay out of AMF. Fuel cannot exceed energyMax. Relaunch to see balances."
+  },
   "testing": {
     "command": "python -m unittest discover -s titles/farmville/tests -p \"test_*.py\" -v"
   }

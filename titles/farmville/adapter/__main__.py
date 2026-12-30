@@ -61,21 +61,26 @@ class Runtime:
         return self.remoting.encode(envelope, strict=True).getvalue()
 
 
-def main():
+def main(host="0.0.0.0", port=5053):
     from waitress import serve
 
-    assets = Assets("pack", os.getenv("FA_ASSET_CDN_BASE_URL", ""))
+    assets = Assets(os.getenv("FA_FARMVILLE_ASSETS", "pack"), os.getenv("FA_ASSET_CDN_BASE_URL", ""))
     runtime = farms = None
     try:
-        if assets.ready():
-            runtime = Runtime(assets.root, os.environ["PUBLIC_URL"])
-        npc = json.loads(Path("villages/AcidCaos.json").read_bytes())
-        farms = Farms("saves", runtime.player.new_village if runtime else None, npc)
+        if assets.ready() or host == "127.0.0.1":
+            runtime = Runtime(assets.root, os.getenv("PUBLIC_URL", f"http://{host}:{port}"))
     except Exception:
-        # Keep the internal probe reachable on a damaged pack or volume.
-        logging.exception("Could not initialize FarmVille")
+        logging.exception("Could not load FarmVille configuration")
+    try:
+        npc = json.loads(Path("villages/AcidCaos.json").read_bytes())
+        farms = Farms(os.getenv("FA_DATA_DIR", "saves"), runtime.player.new_village if runtime else None, npc)
+    except Exception:
+        logging.exception("Could not initialize FarmVille storage")
     app = Application(os.environ["FA_GATEWAY_HMAC_SECRET"], farms, assets, runtime)
-    serve(app, host="0.0.0.0", port=5053, threads=6, max_request_body_size=MAX_BODY)
+    if not assets.ready():
+        logging.warning("Startup pack or CDN missing. Flash playback is unavailable and health is degraded.")
+    print(f"Serving FarmVille on {host}:{port}", flush=True)
+    serve(app, host=host, port=port, threads=6, max_request_body_size=MAX_BODY)
 
 
 if __name__ == "__main__":

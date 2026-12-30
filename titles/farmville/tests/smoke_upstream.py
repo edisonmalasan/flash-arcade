@@ -5,7 +5,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from support import ALICE, BOB, CAROL, SECRET, request, signed
+from support import ALICE, BOB, CAROL, SECRET, grant, grant_body, request, signed
 
 sys.path.insert(0, str(Path.cwd()))
 import pyamf
@@ -51,6 +51,20 @@ def main():
         data = rpc(app, headers, "UserService.initUser", ["spoof", 0, True, {}])
         assert data["userInfo"]["player"]["userId"] == ALICE
         assert data["userInfo"]["player"]["neighbors"] == ["AcidCaos", BOB]
+        initial = farms.store.load_readonly(ALICE)
+        for key in ("gold", "cash", "fuel", "turbo_chargers"):
+            body = grant_body(key)
+            assert grant(app, body)[0] == 200
+            assert grant(app, body)[1]["idempotentReplay"]
+        credited = farms.store.load_readonly(ALICE)
+        for field in ("questState", "world", "craftingState"):
+            assert initial[field] == credited[field]
+        data = rpc(app, headers, "UserService.initUser", ["spoof", 0, True, {}])
+        player = data["userInfo"]["player"]
+        assert "_fa_grants" not in data
+        assert (player["gold"], player["cash"], player["energy"], data["energy"]) == (201, 6, 46, 46)
+        assert player["energyManager"]["turboChargers"] == 1
+        assert len(farms.store.load_readonly(ALICE)["_fa_grants"]) == 4
         rpc(app, headers, "UserService.incrementActionCount", ["probe"], pyamf.AMF0)
         assert farms.store.load_readonly(ALICE)["userInfo"]["player"]["actionCounts"]["probe"] == 1
         for uid in ("AcidCaos", BOB):
@@ -61,7 +75,7 @@ def main():
         rpc(app, headers, "WorldService.performAction",
             ["neighborAct", {"id": 1, "className": "Plot"}, [{"hostId": BOB, "actionType": "plow"}]])
         assert farms.store.load_readonly(BOB) == before
-    print("PASS: pinned template, AMF0/AMF3, owner writes and read-only Neighbor visits")
+    print("PASS: pinned template, AMF0/AMF3, private grant receipts, balances and read-only visits")
 
 
 if __name__ == "__main__":

@@ -8,11 +8,12 @@ from uuid import UUID
 from flash_arcade_adapter import GatewayIdentity, LockedAtomicJsonSaveStore, filter_neighbors_by_friends
 
 NPC = "AcidCaos"
+RECEIPTS = "_fa_grants"
 
 
 def validate_id(uid):
     # Canonical spelling also excludes aliases on case-insensitive filesystems.
-    if str(UUID(uid)) != uid:
+    if not isinstance(uid, str) or str(UUID(uid)) != uid:
         raise ValueError("Expected canonical Player UUID")
     return uid
 
@@ -65,9 +66,31 @@ def public_farm(save):
     }
 
 
+class FarmStore(LockedAtomicJsonSaveStore):
+    def reset_save(self, player_id):
+        uid = validate_id(player_id)
+        with self._lock_for(uid):
+            previous = self.load_readonly(uid)
+            fresh = self._default_factory(uid)
+            if previous is not None and RECEIPTS in previous:
+                fresh[RECEIPTS] = previous[RECEIPTS]
+            self._atomic_write(self._save_path(uid), fresh)
+            return fresh
+
+    def update_existing(self, uid, operation):
+        # The kit's mutate() creates missing farms and always rewrites on success.
+        # A replay must neither create a farm nor trigger another write.
+        with self._lock_for(validate_id(uid)):
+            save = self.load_readonly(uid)
+            changed, result = operation(save)
+            if changed:
+                self._atomic_write(self._save_path(uid), save)
+            return result
+
+
 class Farms:
     def __init__(self, directory, factory, npc):
-        self.store = LockedAtomicJsonSaveStore(directory, factory)
+        self.store = FarmStore(directory, factory)
         self.npc = public_farm(npc)
 
     def neighbors(self, identity):
@@ -92,11 +115,16 @@ class Farms:
             info.setdefault("attr", {})["name"] = identity.player_name
             info["player"]["userId"] = uid
             save["flashHotParams"]["ZYNGA_USER_ID"] = uid
+            # initUser serializes the entire farm. Keep Admin metadata private
+            # until the response is encoded, then persist it with the batch.
+            receipts = save.pop(RECEIPTS, None)
             token = _current.set(Visit(identity, save, neighbors))
             try:
                 return operation(uid)
             finally:
                 _current.reset(token)
+                if receipts is not None:
+                    save[RECEIPTS] = receipts
 
         # Dispatch and response encoding must succeed before the atomic replace.
         return self.store.mutate(uid, batch)[1]

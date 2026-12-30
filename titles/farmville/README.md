@@ -23,6 +23,79 @@ The kit's `LockedAtomicJsonSaveStore` serializes a complete AMF batch and respon
 
 To explicitly reset the active Player's single Game Save, send an authenticated empty `POST /_fa/reset` with `X-Confirm-Reset: farmville`, then relaunch. There is no target selector. Reset replaces the current farm with the pinned starter state.
 
+## Admin Grants
+
+The Core API revokes the active Title Session before sending a signed JSON
+`POST /_fa/internal/admin-grant` directly to the service. Caddy blocks
+`/_fa/internal*` with 404. The adapter verifies the shared grant HMAC,
+timestamp, slug, actor and grant identifiers, checks the reason length and
+rejects item or character selectors. The Core API owns the audit reason.
+Missing, malformed or mismatched farms return `404 GAME_SAVE_NOT_FOUND`.
+Launch once to create the authentic starter farm.
+
+The following limits come from [the Title manifest](title.manifest.json).
+All amounts are positive integers. Caps leave headroom below signed AS3
+integer overflow for subsequent gameplay. The native fields are relative to
+`userInfo.player` in the pinned `villages/initial.json`.
+
+| Resource key | Native field | Per grant | Maximum balance |
+| --- | --- | --- | --- |
+| `gold` | `gold` | 1–100,000 | 100,000,000 |
+| `cash` | `cash` | 1–100 | 100,000 |
+| `fuel` | `energy` | 1–50 | Lesser of 50 and `energyMax` |
+| `turbo_chargers` | `energyManager.turboChargers` | 1–10 | 1,000 |
+
+Upstream `engine.py` applies coins, cash and Turbo Charger rewards by
+incrementing just these counters. Coin and cash balances can satisfy native
+quest prerequisites on reload. The grant itself runs no reward, quest or
+purchase handlers. `commands.init_user` mirrors fuel into the AMF response's
+top-level `energy`. The starter farm holds 45 of 50. The pinned equipment
+handler currently skips fuel consumption. Grants exceeding any cap fail in
+full without changing the save.
+
+Only those four fields are writable. XP and level drive unlocks and rewards.
+Tutorial flags, first-day state, action counts, quest progress, achievements
+and mastery follow native transitions. Plots, object IDs, world summaries,
+crafting, inventory and gift-box entries carry linked state. Irrigation water
+also consumes a gift, and Pigo tokens are gift-box items. Feature credits,
+lottery tickets, avatar unlocks and other feature options lack a verified
+standalone balance update. Energy capacity, identity, Neighbors and purchase
+history stay untouched.
+
+The same per-Player lock protects gameplay, grants and reset. Each successful
+grant stores its original balance and operation under `_fa_grants[grantId]`
+in the same atomic replace as the credit. Reset preserves these private
+receipts while replacing gameplay state. A retry for the same Player returns
+the original balances with `idempotentReplay: true` even after restart or
+reset. Changing the actor, amount or resource for that receipt returns 409.
+Receipts are removed from the in-memory farm during AMF processing. Back up
+and restore the complete save including its receipts.
+
+## Local run without Docker
+
+Use Python 3.11+ with pip and Git. From the repository root, set
+`FA_GATEWAY_HMAC_SECRET` to the same value as the local Core API in the
+process environment. Then run the following in PowerShell.
+
+```powershell
+$env:FA_PORT = "5053"
+$env:FA_DATA_DIR = Join-Path $HOME ".flash-arcade/farmville/saves"
+python titles/farmville/run_local.py
+```
+
+The runner binds only to `127.0.0.1`, prepares the pinned source and Python
+dependencies in an OS temporary directory, and keeps saves outside that
+directory. `FA_PORT` takes precedence over `PORT`. The default is 5053.
+Do not share the same save directory with another process.
+
+Without `FA_FARMVILLE_ASSETS`, the runner fetches just the five server config
+files alongside the source. Signed play, AMF and grant requests can be tested
+on loopback. `GET /health` returns 503 until the complete startup pack and CDN
+configuration are available. For Desktop playback, set `FA_FARMVILLE_ASSETS`
+and `FA_ASSET_CDN_BASE_URL` as described above, set `PUBLIC_URL` to the Title
+origin served by the edge (for example `http://farmville.play.localhost:8080`),
+and launch through the gateway so requests carry verified identity.
+
 ## Verification
 
 From the repository root, the contract suite uses Python's standard library and the shared kit. It substitutes a JSON test codec for Py3AMF.

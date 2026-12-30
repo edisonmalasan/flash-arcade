@@ -12,7 +12,8 @@ RUN git init && git remote add origin https://github.com/AcidCaos/farmvillage.gi
 FROM python:3.12-slim-bookworm
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-RUN pip install --no-cache-dir 'setuptools<81' Py3AMF==0.9.1 xmltodict==1.0.4 Jinja2==3.1.6 waitress==3.0.2 && \
+COPY titles/farmville/requirements.txt titles/farmville/title.manifest.json ./
+RUN pip install --no-cache-dir -r requirements.txt && \
     mkdir saves cache && chown 10001:10001 saves cache
 COPY --from=source /src/*.py /src/LICENSE ./
 COPY --from=source /src/templates ./templates
