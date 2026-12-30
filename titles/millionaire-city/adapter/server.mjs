@@ -3,17 +3,18 @@ import { verifyGatewayHeaders } from "../../../packages/shared/dist/headers-node
 import manifest from "../title.manifest.json" with { type: "json" };
 import { assets } from "./assets.mjs";
 import { execute, parseGameRequest, RequestError } from "./game.mjs";
+import { grant, GrantError } from "./grants.mjs";
 import { Saves } from "./storage.mjs";
 
 const { slug, upstream: { repo, pinnedCommit } } = manifest;
 const gif = Buffer.from("R0lGODlhAQABAIABAP///wAAACwAAAAAAQABAAACAkQBADs=", "base64");
 
-async function readBody(req, allowForm = false) {
+async function readBody(req, allowForm = false, limit = 5 * 1024 * 1024) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 5 * 1024 * 1024) throw new RequestError(413);
+    if (size > limit) throw new RequestError(413);
     chunks.push(chunk);
   }
   const text = Buffer.concat(chunks).toString();
@@ -82,6 +83,20 @@ export function createAdapter({ game, secret, domain, dbPath, assetRoot, cdn }) 
   const origin = new URL(`https://${slug}.play.${domain}`).origin;
   const saves = new Saves(dbPath);
   const files = assets(game, assetRoot, cdn);
+  // Core revokes the session before dispatch. Reject writes that already passed
+  // forward_auth but are still streaming an old client snapshot when we commit.
+  const pending = new Set();
+  async function playerBody(req, playerId, allowForm) {
+    const write = { playerId, revoked: false };
+    pending.add(write);
+    try {
+      const body = await readBody(req, allowForm);
+      if (write.revoked) throw new RequestError(401);
+      return body;
+    } finally {
+      pending.delete(write);
+    }
+  }
 
   async function handle(req, res) {
     res.setHeader("Cache-Control", "private, no-store");
@@ -98,6 +113,31 @@ export function createAdapter({ game, secret, domain, dbPath, assetRoot, cdn }) 
         checks, timestamp: new Date().toISOString(),
       }, ok ? 200 : 503);
     }
+    if (path === manifest.adminGrants.endpoint) {
+      if (!post) throw new RequestError(404);
+      if (!req.headers["x-fa-admin-grant-id"] || !req.headers["x-fa-signature"]) {
+        return json(res, { ok: false, code: "MISSING_HEADERS", message: "Signed Admin Grant required." }, 401);
+      }
+      try {
+        const body = await readBody(req, false, 8192);
+        const result = grant(req.headers, body, secret, saves, game, files.rules);
+        if (!result.idempotentReplay) {
+          for (const write of pending) {
+            if (write.playerId === result.targetPlayerId) write.revoked = true;
+          }
+        }
+        return json(res, result);
+      } catch (error) {
+        if (error instanceof GrantError) {
+          return json(res, { ok: false, code: error.code, message: error.message }, error.status);
+        }
+        if (error instanceof SyntaxError || error instanceof RequestError) {
+          return json(res, { ok: false, code: "INVALID_REQUEST", message: "Expected a JSON grant." }, error.status ?? 400);
+        }
+        console.error("[millionaire-city] grant failed", error.code ?? error.name);
+        return json(res, { ok: false, code: "STORAGE_ERROR", message: "Unable to commit the grant." }, 503);
+      }
+    }
     const auth = verifyGatewayHeaders(req.headers, { expectedTitleSlug: slug, secret });
     if (!auth.ok) throw new RequestError(auth.code === "TITLE_SLUG_MISMATCH" ? 403 : 401);
     const player = auth.identity;
@@ -109,13 +149,13 @@ export function createAdapter({ game, secret, domain, dbPath, assetRoot, cdn }) 
       return launcher(res, game, files, origin, player, withSave((_, profile) => profile.cityname));
     }
     if (post && path === "/Game") {
-      const request = parseGameRequest(await readBody(req, true), player.playerId, game);
+      const request = parseGameRequest(await playerBody(req, player.playerId, true), player.playerId, game);
       const xml = withSave(repo => execute(game, repo, player.playerId, request, files.rules));
       return send(res, "application/xml", xml);
     }
     if (post && path === "/_fa/reset") {
       if (req.headers.origin && req.headers.origin !== origin) throw new RequestError(403);
-      const body = await readBody(req);
+      const body = await playerBody(req, player.playerId, false);
       if (body.confirm !== "RESET" || Object.keys(body).length !== 1) throw new RequestError(400);
       saves.reset(player.playerId);
       return res.writeHead(204).end();

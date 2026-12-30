@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 export async function loadEmulator(root) {
   const server = join(root, "apps/server/src");
   const modules = ["commandHandlers", "commandHandlers/universe", "saveDefaults",
-    "launcherHtml", "rules", "serverApp", "../../../packages/shared/src/index"];
+    "launcherHtml", "rules", "serverApp", "repository", "../../../packages/shared/src/index"];
   return Object.assign({}, ...await Promise.all(modules.map(name =>
     import(pathToFileURL(join(server, name + ".js"))))));
 }

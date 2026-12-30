@@ -23,6 +23,11 @@ export class Saves {
           documents TEXT NOT NULL CHECK(json_valid(documents))
         ) STRICT;
         CREATE TABLE IF NOT EXISTS probe (id INTEGER PRIMARY KEY, checked INTEGER NOT NULL) STRICT;
+        CREATE TABLE IF NOT EXISTS grant_receipts (
+          grant_id TEXT PRIMARY KEY NOT NULL,
+          admin_id TEXT NOT NULL,
+          result TEXT NOT NULL CHECK(json_valid(result))
+        ) STRICT;
       `);
       this.#db = db;
       return db;
@@ -46,10 +51,21 @@ export class Saves {
     this.open().prepare("DELETE FROM saves WHERE player_id = ?").run(playerId);
   }
 
-  withPlayer({ playerId, playerName }, game, action) {
+  transaction(action) {
     const db = this.open();
     db.exec("BEGIN IMMEDIATE");
     try {
+      const result = action(db);
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      if (db.isTransaction) db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  withPlayer({ playerId, playerName }, game, action) {
+    return this.transaction(db => {
       const row = db.prepare("SELECT sync, documents FROM saves WHERE player_id = ?").get(playerId);
       const documents = row ? JSON.parse(row.documents) : game.createFreshSaveBundle(playerId);
       const profile = game.getUniverseProfile(documents.universe);
@@ -70,12 +86,8 @@ export class Saves {
         db.prepare(`INSERT INTO saves VALUES (?, ?, ?) ON CONFLICT(player_id)
           DO UPDATE SET sync=excluded.sync, documents=excluded.documents`).run(playerId, session.sync, json);
       }
-      db.exec("COMMIT");
       return result;
-    } catch (error) {
-      if (db.isTransaction) db.exec("ROLLBACK");
-      throw error;
-    }
+    });
   }
 
   close() {

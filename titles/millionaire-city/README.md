@@ -24,13 +24,11 @@ The single server listens internally on `0.0.0.0:5057`. Internal `GET /health` c
 
 ## Desktop launch
 
-The managed `ppapi-kiosk` runner supplies PepperFlash 32.0.0.371. Pass the following option with the expanded Title origin when launching this Title.
+The managed `ppapi-kiosk` runner supplies PepperFlash 32.0.0.371. Tauri passes the following option with the expanded Title origin for Millionaire City.
 
 ```text
 --facebook-shim-origin=https://millionaire-city.play.${FA_DOMAIN}
 ```
-
-The kiosk supports this argument. The shared Tauri spawn plan currently omits it, so the launcher integration owner must add it before an end-to-end Desktop rollout. Without it the kiosk will not redirect Facebook requests. Never point the shim at the hub or a separate listener.
 
 After `/_fa/redeem`, the gateway redirects to `/launcher`. The runner rewrites Graph and legacy API traffic to `/_fb_shim/graph.facebook.com/*` and `/_fb_shim/api.facebook.com/*` on that same origin. Both require gateway authentication. The shim returns only the current Player, empty friend lists and a placeholder picture. The only visits are the upstream advisor slot 100 (Ronald or Cindy according to boss genre) and Sheik at 101. The original empty friend and neighbor lists and login advisor IDs are preserved.
 
@@ -39,6 +37,37 @@ After `/_fa/redeem`, the gateway redirects to `/launcher`. The runner rewrites G
 Caddy strips inbound identity headers, copies the signed gateway headers and removes cookies and authorization before proxying. The adapter verifies the shared HMAC before processing requests. The Player UUID supplies the external ID and legacy FlashVars token placeholders. These values grant no access. The numeric profile slot 1 is local to each SWF. It never selects a database row.
 
 Run one process and one replica. The `fa_millionaire_city_data` volume contains `/data/millionaire-city.sqlite`. A synchronous WAL transaction loads and writes a single Player's document bundle and protocol sync counter for a whole command batch. Back up using a SQLite-aware online backup. An error rolls back the batch. **Reset Game Save** in the launcher confirms deletion and sends a same-origin JSON `POST /_fa/reset` with `{"confirm":"RESET"}`. The next launch seeds a new city. There is no save picker, import, export, resource editor or upload route.
+
+## Admin Grants
+
+Only two spendable balances are supported. Upstream stores the Player's money as decimal strings on the `Profile` node in the universe document. The [starter bundle](https://github.com/wman810/millionaire-city-rebuilt/blob/b0ed9a3200f34cdfc2c3daa3290f0de757a6c97c/apps/server/src/saveDefaults/starter.ts) also initializes two world companies. Their separate `DCCoins` values belong to the layout. The [Emulator's resource adjustment and free reward logic](https://github.com/wman810/millionaire-city-rebuilt/blob/b0ed9a3200f34cdfc2c3daa3290f0de757a6c97c/apps/server/src/serverApp.ts) updates the Player's profile.
+
+| Key | Profile field | Per grant | Maximum balance | Effect on company value |
+| --- | --- | ---: | ---: | --- |
+| `coins` | `DCCoins` | 1–1,000,000 | 100,000,000 | Add the same number of coins |
+| `gold` | `DCCash` | 1–100 | 10,000 | Add the amount times `cashToCoins` from `settings.xml` (upstream default 60,000) |
+
+Gold uses the free portion of the upstream reward calculation. `DCCashPaid` stays unchanged and cannot exceed total gold. The adapter rejects grants if the resulting company value or the converted gold balance would exceed 2,000,000,000. This leaves headroom below the signed 32-bit limit. Company value is derived and cannot be granted directly.
+
+The allowlist excludes XP, levels, ranking, tutorials, first-action flags, quests, missions, polls and daily bonuses because they drive progression. It also excludes workers, buildings, plots, maps, contracts, timers, upgrades, investments, collectibles and inventory because they reference other state. Identity, Neighbors, sync counters, paid gold and raw save documents cannot be targeted. No item or character selectors are accepted.
+
+The Core API revokes the active Title Session before signing `POST /_fa/internal/admin-grant`. Caddy returns 404 for all `/_fa/internal*` requests. The adapter verifies the separate Admin Grant signature and checks the strict shared body schema. Previously authorized Flash writes still streaming during the grant are rejected. Relaunch the Title to load the new balance.
+
+The adapter uses the same `BEGIN IMMEDIATE` transaction as gameplay. It checks the existing bundle, ownership, profile balances and upstream world and game config invariants. Missing or incompatible saves return `404 GAME_SAVE_NOT_FOUND` without seeding or repairing them. The balance change and the `grant_receipts` row commit together. Receipts survive reset and restart. A retry returns the original result with `idempotentReplay: true`, even after deletion. A reused ID with a different actor, target, resource or amount returns 409. Back up the whole database to keep receipts and saves together.
+
+## Local runner
+
+Use Node 26, pnpm and Git from the repository root. Set the same `FA_GATEWAY_HMAC_SECRET` and `FA_DOMAIN` as the local Core API and configure the private assets as described above.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @flash-arcade/shared build
+node titles/millionaire-city/local.mjs
+```
+
+The process binds only to `127.0.0.1`. Set `FA_MCITY_PORT` to override 5057 and `FA_MCITY_DATA_DIR` to override `~/.flash-arcade/millionaire-city`. By default the runner uses the `assets` subdirectory there. Set `FA_MILLIONAIRE_CITY_ASSETS` to point elsewhere. The runner builds the pinned source in OS temporary storage. Set `FA_MCITY_UPSTREAM` to an existing local Git checkout for offline startup.
+
+Set `FA_TITLE_UPSTREAM_OVERRIDES=millionaire-city=http://127.0.0.1:5057` on a host-local Core API for probes and Admin Grants. A local HTTPS gateway must also proxy the Title origin to this listener and sign game requests. Direct unsigned access to `/launcher` is rejected. Missing assets or CDN configuration give a degraded `/health` and a 503 on authenticated launch. Restart after staging assets to load all rules.
 
 ## Verification
 
