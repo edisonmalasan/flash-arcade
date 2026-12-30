@@ -5,6 +5,7 @@ import manifest from "../title.manifest.json" with { type: "json" };
 import { bridge } from "./bridge.mjs";
 import { gamePage } from "./page.mjs";
 import { Launches } from "./store.mjs";
+import { adminGrant } from "./grants.mjs";
 
 function probe(game) {
   return new Promise((resolve, reject) => {
@@ -38,15 +39,17 @@ async function body(req) {
   try { return JSON.parse(raw); } catch { return; }
 }
 
-export function adapter({ secret, store, game, accept, origin, cdnBase }) {
-  if (!secret || new URL(origin).origin !== origin || !origin.startsWith("https://")) {
+export function adapter({ secret, store, game, accept, origin, cdnBase, local }) {
+  const url = new URL(origin);
+  const loopback = local && url.protocol === "http:" && /^(?:127\.0\.0\.1|(?:[\w-]+\.)*localhost)$/.test(url.hostname);
+  if (!secret || url.origin !== origin || (!loopback && url.protocol !== "https:")) {
     throw new Error("Missing gateway secret or invalid Title origin");
   }
-  const base = new URL(cdnBase);
-  if (base.protocol !== "https:" || base.search || base.hash || base.username || base.password) {
+  const base = local && !cdnBase ? null : new URL(cdnBase);
+  if (base && (base.protocol !== "https:" || base.search || base.hash || base.username || base.password)) {
     throw new Error("Expected HTTPS CDN base URL");
   }
-  const cdn = base.href.replace(/\/$/, "") + "/wild-ones";
+  const cdn = base ? base.href.replace(/\/$/, "") + "/wild-ones" : origin;
   const launches = new Launches(store);
   const verify = req => verifyGatewayHeaders(req.headers, { expectedTitleSlug: manifest.slug, secret }).identity;
   const server = createServer(async (req, res) => {
@@ -58,6 +61,10 @@ export function adapter({ secret, store, game, accept, origin, cdnBase }) {
     try {
       const path = req.url.split("?")[0];
       const get = req.method === "GET";
+      if (path === manifest.adminGrants.endpoint && req.method === "POST") {
+        return send(...await adminGrant(req.headers, await body(req), secret, launches));
+      }
+      if (path.startsWith("/_fa/internal")) return send(404);
       if (get && path === "/health") {
         const result = await health(store, game);
         return send(result.status === "ok" ? 200 : 503, result);
@@ -68,11 +75,13 @@ export function adapter({ secret, store, game, accept, origin, cdnBase }) {
       if (get && path === "/play") {
         const live = await launches.change(identity);
         if (!live) return send(403);
-        return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(gamePage(live, origin, cdn));
+        return res.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+          .end(gamePage(live, origin, cdn, local?.lobbyOnly));
       }
-      if (get && (path === "/gamewo-v26.swf" || /^\/(assets|images)\/[\w.\-/%]+$/.test(path))) {
+      if (get && (path === "/gamewo-v26.swf" || /^\/(assets|images|ruffle)\/[\w.\-/%]+$/.test(path))) {
         const asset = new URL(cdn + path);
         if (!asset.href.startsWith(cdn + "/") || /%(?!20)|\.\.|\.(php|zip)$/i.test(path)) return send(404);
+        if (!base) return local.serve(path, res);
         return res.writeHead(302, { location: asset.href }).end();
       }
       const live = launches.current(identity);
@@ -93,18 +102,18 @@ export function adapter({ secret, store, game, accept, origin, cdnBase }) {
       return send(404);
     } catch (error) {
       console.error("Wild Ones request failed", error.name);
-      send(503);
+      send(503, { ok: false, code: "STORAGE_UNAVAILABLE", message: "Wild Ones request failed." });
     }
   });
 
   server.on("upgrade", (req, socket, head) => {
     const identity = verify(req);
-    const live = identity && launches.current(identity);
+    const live = identity && launches.forUpgrade(identity);
     if (!live || req.url.split("?")[0] !== "/socket" || req.headers.origin !== origin) {
       return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
     }
     accept(req, socket, head, stream => {
-      if (launches.current(identity) !== live) return stream.destroy();
+      if (launches.forUpgrade(identity) !== live) return stream.destroy();
       bridge(stream, live, identity.friendIds, game);
     });
   });

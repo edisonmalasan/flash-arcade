@@ -11,6 +11,10 @@ wild-ones.play.{$FA_DOMAIN} {
     respond "Not Found" 404
   }
 
+  handle /_fa/internal* {
+    respond "Not Found" 404
+  }
+
   # Includes /socket upgrades. Only the gateway sees the Title Session cookie.
   handle {
     request_header -X-FA-*

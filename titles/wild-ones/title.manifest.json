@@ -15,6 +15,35 @@
     "desktopRunner": "none"
   },
   "social": { "projectionMode": "friend_filtered", "multiCharacterSlots": false },
+  "adminGrants": {
+    "supported": true,
+    "endpoint": "/_fa/internal/admin-grant",
+    "activeSessionPolicy": "reject_if_active",
+    "requiresCharacterId": false,
+    "resources": [
+      {
+        "key": "gold", "label": "Gold", "kind": "currency",
+        "minAmount": 1, "maxAmount": 10000, "maxTotalBalance": 1000000,
+        "requiresItemId": false, "requiresCharacterId": false,
+        "description": "Adds spendable profile gold. Leaves active pet earnings and match statistics unchanged."
+      },
+      {
+        "key": "treats", "label": "Treats", "kind": "currency",
+        "minAmount": 1, "maxAmount": 100, "maxTotalBalance": 10000,
+        "requiresItemId": false, "requiresCharacterId": false,
+        "description": "Adds spendable treats without running rewards, purchases or progression."
+      }
+    ],
+    "excludedFields": [
+      "coins", "xp", "level", "statPoints", "st", "hp", "speed", "attack", "defence", "jump",
+      "tutorial", "newPlayer", "quests", "login_streak", "currentPet", "ownedPets", "nextPetId",
+      "userWeaponsOwned", "userWeaponsEquipped", "weaponUnlocks", "userAccessories", "durability",
+      "allowedMaps", "equippedFoods", "cookingFoods", "eatenFoods", "collections", "stats", "medals",
+      "gamecount", "wins", "losses", "kills", "deaths", "membership", "promos", "mysteryGift",
+      "idleGift", "sandbox", "unlimitedInventory", "transactions", "matchReceipts", "faGrants", "faLastGrant"
+    ],
+    "safetyNotes": "Only top-level gold and treats on existing saves. Reject connected Players. Serialize with launch and reset, atomically increment one balance and append a unique receipt. Cached lobby and match saves must match the latest grant marker. Balance ceilings leave headroom for normal AS3 rewards."
+  },
   "service": {
     "composeService": "title-wild-ones",
     "internalHost": "title-wild-ones",
