@@ -1,12 +1,15 @@
-import { useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { CatalogTitleSummary as Title, DeliveryChannel, PlayerPublic } from "@flash-arcade/shared";
 import { hubApi } from "../api.js";
-import { titleArtwork } from "../artwork.js";
+import { TitleImage } from "./TitleImage.js";
+import { TitleSelector } from "./TitleSelector.js";
 import {
+  cabinetNumber,
   canPlayerLaunchTitle,
   featuredTitle,
   filterCatalogTitles,
   selectPreferredChannel,
+  verticalStep,
 } from "../catalog-helpers.js";
 import { CabinetArt } from "./CabinetArt.js";
 import { Icon } from "./Icon.js";
@@ -76,14 +79,17 @@ function LaunchControls({
           onClick={() => launch(title, channel)}
           title={channel === "Desktop" ? "Open in Flash Arcade Desktop Launcher" : undefined}
         >
-          <Icon name={channel === "Web" ? "play" : channel} />
-          {channel === "Web"
-            ? compact
-              ? "Web"
-              : "Play on Web"
-            : channel === preferred && !compact
-              ? `Launch ${channel}`
-              : channel}
+          {!compact && channel === preferred ? (
+            <>
+              <Icon name="play" />
+              Start <span>{channel}</span>
+            </>
+          ) : (
+            <>
+              <Icon name={channel} />
+              {channel}
+            </>
+          )}
         </button>
       ))}
     </>
@@ -110,34 +116,19 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
   } | null>(null);
   const stage = useRef<HTMLElement>(null);
   const confirmation = useRef<HTMLDialogElement>(null);
-  const [failed, setFailed] = useState<Set<string>>(() => new Set());
-  function markFailed(src: string) {
-    setFailed((previous) => new Set(previous).add(src));
-  }
-  function artwork(slug: string, large = false): ReturnType<typeof titleArtwork> {
-    const art = titleArtwork(slug, large);
-    if (art && !failed.has(art.src)) return art;
-    if (large && art?.scene) return artwork(slug);
-  }
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (feedback) feedbackRef.current?.scrollIntoView({ block: "nearest" });
+  }, [feedback]);
 
   const visible = filterCatalogTitles(titles, channel, query);
   const featured = featuredTitle(titles, selectedSlug);
   if (!featured) return <main className="panel">No Titles in the catalog.</main>;
   const index = titles.indexOf(featured);
 
-  function cycle(direction: 1 | -1) {
+  function cycle(direction: number) {
     if (!busy && !confirmation.current?.open)
       inspect(titles[(index + direction + titles.length) % titles.length], false);
-  }
-
-  function finishSwipe(event: PointerEvent<HTMLDivElement>) {
-    const start = swipe.current;
-    swipe.current = null;
-    if (!start) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    if (Math.abs(dx) > Math.max(48, Math.abs(dy) * 1.5)) cycle(dx < 0 ? 1 : -1);
   }
 
   function inspect(title: Title, goToStage = true) {
@@ -150,7 +141,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
   }
 
   async function launch(title: Title, channel: DeliveryChannel) {
-    inspect(title);
+    inspect(title, false);
     if (!player) {
       onSignIn(
         `Sign in to launch ${title.name} on ${channel}.${channel === "Desktop" ? " You'll need the Desktop Launcher installed." : ""}`,
@@ -196,7 +187,6 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
 
   const actions = { player, busy, launch };
 
-  const art = artwork(featured.slug, true);
   const desktopOnly = featured.deliveryChannels.length === 1 && featured.deliveryChannels[0] === "Desktop";
   const reset = player && featured.integrated && featured.wave !== "deferred";
   return (
@@ -211,120 +201,93 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
         onKeyDown={(e) => {
           if (e.target instanceof HTMLInputElement || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
             return;
-          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          const portrait = e.target instanceof HTMLElement && e.target.closest(".portrait");
+          let step = 0;
+          if (e.key === "ArrowLeft") step = -1;
+          if (e.key === "ArrowRight") step = 1;
+          if (portrait && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            step = verticalStep(index, titles.length, e.key === "ArrowDown");
+          }
+          if (step) {
             e.preventDefault();
-            cycle(e.key === "ArrowLeft" ? -1 : 1);
+            // Keep focus inside the roster when changing pages removes the old portrait.
+            if (portrait) portrait.parentElement?.focus({ preventScroll: true });
+            cycle(step);
           }
         }}
       >
-        <div className="spotlight-info">
-          <div className="toolbar">
-            <span className="plate">Featured Title</span>
-            {titles.length > 1 && (
-              <div
-                className="title-rail"
-                style={{ "--count": titles.length, "--position": index } as CSSProperties}
-              >
-                {titles.map((t) => (
-                  <span key={t.slug} />
-                ))}
-                <input
-                  type="range"
-                  aria-label="Featured Title position"
-                  aria-valuetext={`${featured.name}, ${index + 1} of ${titles.length}`}
-                  min={0}
-                  max={titles.length - 1}
-                  value={index}
-                  disabled={busy}
-                  onChange={(e) => inspect(titles[e.currentTarget.valueAsNumber], false)}
-                />
-              </div>
-            )}
+        <TitleSelector titles={titles} index={index} busy={busy} select={(title) => inspect(title, false)} />
+        <div className="match-bar">
+          <div className="shell match-controls">
             <div className="stage-switch">
-              <button
-                className="ghost"
-                aria-label="Previous Title"
-                disabled={busy}
-                onClick={() => cycle(-1)}
-              >
-                <Icon name="previous" />
+              <button aria-label="Previous Title" disabled={busy} onClick={() => cycle(-1)}>
+                <Icon name="previous" size={24} />
               </button>
-              <span className="number" aria-hidden="true">
-                <CabinetArt slug={featured.slug} index={index} /> / {titles.length}
-              </span>
-              <button className="ghost" aria-label="Next Title" disabled={busy} onClick={() => cycle(1)}>
-                <Icon name="next" />
+              <div className="position">
+                <span className="number" aria-hidden="true">
+                  <CabinetArt slug={featured.slug} index={index} /> / {titles.length}
+                </span>
+                {titles.length > 1 && (
+                  <div
+                    className="title-rail"
+                    style={{ "--count": titles.length, "--position": index } as CSSProperties}
+                  >
+                    {titles.map((t) => (
+                      <span key={t.slug} />
+                    ))}
+                    <input
+                      type="range"
+                      aria-label="Featured Title position"
+                      aria-valuetext={`${featured.name}, ${index + 1} of ${titles.length}`}
+                      min={0}
+                      max={titles.length - 1}
+                      value={index}
+                      disabled={busy}
+                      onChange={(e) => inspect(titles[e.currentTarget.valueAsNumber], false)}
+                    />
+                  </div>
+                )}
+              </div>
+              <button aria-label="Next Title" disabled={busy} onClick={() => cycle(1)}>
+                <Icon name="next" size={24} />
               </button>
             </div>
+            <div className="title-copy">
+              <p>{introductions[featured.slug] ?? featured.description}</p>
+              <div className="specs">
+                <Status title={featured} />
+                {!canPlayerLaunchTitle(featured, player?.role) && (
+                  <span>{featured.deliveryChannels.join(" / ")}</span>
+                )}
+                <span>{featured.clientRuntimes.join(" / ")}</span>
+              </div>
+              {desktopOnly && (
+                <p className="small muted requirement">Requires the Flash Arcade Desktop Launcher</p>
+              )}
+            </div>
+            <div className="hero-actions">
+              <LaunchControls {...actions} title={featured} />
+              {reset && (
+                <button
+                  className="ghost reset"
+                  aria-label="Reset Game Save"
+                  title="Reset Game Save"
+                  disabled={busy}
+                  onClick={() => confirmation.current?.showModal()}
+                >
+                  <Icon name="reset" />
+                </button>
+              )}
+            </div>
           </div>
-          <div className="title-copy" aria-live="polite" aria-atomic="true">
-            <h1>{featured.name}</h1>
-            <p>{introductions[featured.slug] ?? featured.description}</p>
-          </div>
-          <div className="specs">
-            <Status title={featured} />
-            <span className="channels">{featured.deliveryChannels.join(" / ")}</span>
-            <span className="runtime">{featured.clientRuntimes.join(" / ")}</span>
-          </div>
-          <div className="row hero-actions">
-            <LaunchControls {...actions} title={featured} />
-            {reset && (
-              <button
-                className="ghost reset"
-                aria-label="Reset Game Save"
-                title="Reset Game Save"
-                disabled={busy}
-                onClick={() => confirmation.current?.showModal()}
-              >
-                <Icon name="reset" />
-                <span>Reset Game Save</span>
-              </button>
-            )}
-          </div>
-          {desktopOnly && (
-            <p className="small muted requirement">Requires the Flash Arcade Desktop Launcher</p>
-          )}
-        </div>
-        <div
-          className={`stage-art ${!art ? "no-art" : art.scene && art.width >= 1200 ? "scene" : "cover"}`}
-          onPointerDown={(e) => {
-            if (e.isPrimary && e.pointerType !== "mouse") {
-              swipe.current = { x: e.clientX, y: e.clientY };
-              e.currentTarget.setPointerCapture(e.pointerId);
-            }
-          }}
-          onPointerCancel={() => {
-            swipe.current = null;
-          }}
-          onPointerUp={finishSwipe}
-        >
-          {art ? (
-            <img
-              key={art.src}
-              className="stage-image"
-              style={{ maxWidth: Math.floor(art.width / 2), maxHeight: Math.floor(art.height / 2) }}
-              src={art.src}
-              alt=""
-              fetchPriority="high"
-              draggable={false}
-              onError={() => markFailed(art.src)}
-            />
-          ) : (
-            <dl>
-              <dt>Title</dt>
-              <dd>{featured.name}</dd>
-              <dt>Tier</dt>
-              <dd className="number">{featured.tier}</dd>
-              <dt>Wave</dt>
-              <dd className="number">{featured.wave}</dd>
-            </dl>
-          )}
         </div>
       </section>
 
       {feedback && (
         <div
-          className={`feedback ${feedback.origin ? "receipt" : "banner"} ${feedback.error ? "err" : ""}`}
+          key={feedback.origin ? "issued" : "notice"}
+          ref={feedbackRef}
+          className={`shell feedback ${feedback.origin ? "receipt" : "banner"} ${feedback.error ? "err" : ""}`}
           role={feedback.error ? "alert" : "status"}
         >
           <div>
@@ -350,8 +313,8 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
       <dialog ref={confirmation} aria-labelledby="reset-title" className="panel">
         <h2 id="reset-title">Reset Game Save?</h2>
         <p>
-          This erases all progress in <strong>{featured.name}</strong> for{" "}
-          <strong>{player?.username}</strong>, including character slots. You can’t undo this.
+          This erases all progress in <strong>{featured.name}</strong> for <strong>{player?.username}</strong>
+          , including character slots. You can’t undo this.
         </p>
         <div className="row">
           <button onClick={() => confirmation.current?.close()}>Cancel</button>
@@ -360,7 +323,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
           </button>
         </div>
       </dialog>
-      <section aria-labelledby="floor-heading" className="catalog">
+      <section aria-labelledby="floor-heading" className="shell catalog">
         <div className="toolbar floor-heading">
           <h2 id="floor-heading">
             Arcade Floor{" "}
@@ -399,7 +362,6 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
         </div>
         <div className="grid">
           {visible.map((title) => {
-            const cover = artwork(title.slug);
             const enabled = canPlayerLaunchTitle(title, player?.role);
             return (
               <article
@@ -408,42 +370,24 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
                 className="cabinet"
                 data-selected={title === featured}
               >
-                {cover && (
-                  <button
-                    className="marquee"
-                    aria-label={`Inspect ${title.name}`}
-                    disabled={busy}
-                    onClick={() => inspect(title)}
-                  >
-                    <img
-                      src={cover.src}
-                      alt=""
-                      draggable={false}
-                      loading="lazy"
-                      onError={() => markFailed(cover.src)}
-                    />
-                  </button>
-                )}
-                <div className="console">
-                  <h3>
-                    <button
-                      className={cover ? "inspect" : "inspect marquee-text"}
-                      aria-label={`Inspect ${title.name}${cover ? " details" : ""}`}
-                      disabled={busy}
-                      onClick={() => inspect(title)}
-                    >
-                      {title.name}
-                      <Icon name="next" />
-                    </button>
-                  </h3>
-                  <div className="cabinet-data">
-                    <Status title={title} />
-                    <span>Tier {title.tier}</span>
-                  </div>
-                  {!enabled && <span className="small muted">{title.deliveryChannels.join(" / ")}</span>}
-                  <div className="cabinet-actions" role="group" aria-label="Delivery Channels">
-                    <LaunchControls {...actions} compact title={title} />
-                  </div>
+                <button
+                  className="marquee"
+                  title={`Inspect ${title.name}`}
+                  disabled={busy}
+                  onClick={() => inspect(title)}
+                >
+                  <span className="visually-hidden">Inspect </span>
+                  <span className="number">{cabinetNumber(titles.indexOf(title))} </span>
+                  <TitleImage slug={title.slug} />
+                  <span className="listing-title">{title.name}</span>
+                </button>
+                <div className="cabinet-data">
+                  <Status title={title} />
+                  <span>Tier {title.tier}</span>
+                  {!enabled && <span>{title.deliveryChannels.join(" / ")}</span>}
+                </div>
+                <div className="cabinet-actions" role="group" aria-label="Delivery Channels">
+                  <LaunchControls {...actions} compact title={title} />
                 </div>
               </article>
             );

@@ -1,4 +1,5 @@
 const icons = {
+  menu: <path d="M4 5h16M4 12h16M4 19h16" />,
   floor: (
     <>
       <path d="M12 9v6m-6-2h12l4 5v3H2v-3l4-5m-4 5h20M6 16h1" />

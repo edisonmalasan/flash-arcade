@@ -32,6 +32,15 @@ export function Segmented<T extends string>({
           {option}
         </button>
       ))}
+      {/* The key and its lettering travel in opposite directions. Labels stay fixed and
+          switch ink exactly at the edge of the yellow key, even during a reversal. */}
+      <span aria-hidden="true" className="segment-key">
+        <span>
+          {options.map((option) => (
+            <span key={option} data-label={option} />
+          ))}
+        </span>
+      </span>
     </div>
   );
 }

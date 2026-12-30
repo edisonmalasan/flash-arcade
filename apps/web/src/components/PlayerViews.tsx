@@ -1,8 +1,4 @@
-import {
-  DEFAULT_TRUSTED_EMAIL_DOMAINS,
-  type FriendsOverview,
-  type PlayerPublic,
-} from "@flash-arcade/shared";
+import { DEFAULT_TRUSTED_EMAIL_DOMAINS, type FriendsOverview, type PlayerPublic } from "@flash-arcade/shared";
 import { useState, type FormEvent } from "react";
 import { hubApi } from "../api.js";
 import { Icon } from "./Icon.js";
@@ -70,8 +66,10 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
   const labels = { login: "Sign in", signup: "Register", verify: "Verify email" };
   return (
     <main className="panel check-in">
-      <span className="plate">Player check-in</span>
-      <h1>{labels[mode]}</h1>
+      <div className="arena-pattern access-heading">
+        <span className="plate">Player check-in</span>
+        <h1>{labels[mode]}</h1>
+      </div>
       {message && (
         <p className="banner ok" role="status">
           {message}
@@ -92,13 +90,7 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
             </label>
             <label>
               Email address
-              <input
-                type="email"
-                name="email"
-                autoComplete="email"
-                aria-describedby="email-help"
-                required
-              />
+              <input type="email" name="email" autoComplete="email" aria-describedby="email-help" required />
             </label>
             <details className="domains small muted">
               <summary id="email-help">Trusted email domains</summary>
@@ -186,11 +178,11 @@ export function Profile({
     <main className="profile">
       <h1>Profile</h1>
       <section className="receipt">
-        <div className="toolbar">
+        <div className="arena-pattern access-heading toolbar">
           <span className="plate">Player ID</span>
           <span className="role">{player.role}</span>
+          <h2>{player.username}</h2>
         </div>
-        <h2>{player.username}</h2>
         <dl>
           <div className="id-line">
             <dt>Canonical Player ID</dt>

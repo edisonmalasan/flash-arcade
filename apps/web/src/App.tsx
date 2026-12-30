@@ -37,6 +37,14 @@ export function App() {
   const [mode, setMode] = useState<AuthMode>(verifying ? "verify" : "login");
 
   const page = useRef<HTMLDivElement>(null);
+  const navigation = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(() => matchMedia("(max-width: 800px)").matches);
+  useEffect(() => {
+    const media = matchMedia("(max-width: 800px)");
+    const change = () => setCompact(media.matches);
+    media.addEventListener("change", change);
+    return () => media.removeEventListener("change", change);
+  }, []);
   useEffect(() => {
     const name =
       tab === "auth" ? { login: "Sign in", signup: "Register", verify: "Verify email" }[mode] : tabs[tab];
@@ -48,6 +56,7 @@ export function App() {
   }
 
   function navigate(next: Tab) {
+    if (navigation.current?.matches(":popover-open")) navigation.current.hidePopover();
     notify(null);
     setTab(next);
     page.current?.focus({ preventScroll: true });
@@ -125,57 +134,61 @@ export function App() {
               Flash <span>Arcade</span>
             </span>
           </button>
-          <nav aria-label="Main">
-            {(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) =>
-              key === "admin" && player?.role !== "Admin" ? null : (
-                <button
-                  key={key}
-                  aria-current={tab === key ? "page" : undefined}
-                  onClick={() =>
-                    key === "profile" && !player
-                      ? checkIn("login", "Sign in to view your Player profile.")
-                      : navigate(key)
-                  }
-                >
-                  <Icon name={key} />
-                  {tabs[key]}
-                  {key === "friends" && !!friends?.incomingRequests.length && (
-                    <span className="number">{friends.incomingRequests.length}</span>
-                  )}
-                </button>
-              ),
-            )}
-          </nav>
-          <div className="identity">
-            {player ? (
-              <>
-                <button
-                  className="player-pill"
-                  title={player.username + " · " + player.role}
-                  onClick={() => navigate("profile")}
-                >
-                  <span>{player.username}</span>
-                  <b>{player.role}</b>
-                </button>
-                <button className="ghost" onClick={logout} aria-label="Sign out" title="Sign out">
-                  <Icon name="logout" />
-                  <span>Sign out</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button className="ghost" onClick={() => checkIn("login")}>
-                  Sign in
-                </button>
-                <button className="primary-btn" onClick={() => checkIn("signup")}>
-                  Register
-                </button>
-              </>
-            )}
+          <button className="menu-toggle ghost" aria-label="Navigation" popoverTarget="navigation">
+            <Icon name="menu" size={28} />
+          </button>
+          <div id="navigation" ref={navigation} popover={compact ? "auto" : undefined}>
+            <nav aria-label="Main">
+              {(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) =>
+                key === "admin" && player?.role !== "Admin" ? null : (
+                  <button
+                    key={key}
+                    aria-current={tab === key ? "page" : undefined}
+                    onClick={() =>
+                      key === "profile" && !player
+                        ? checkIn("login", "Sign in to view your Player profile.")
+                        : navigate(key)
+                    }
+                  >
+                    {tabs[key]}
+                    {key === "friends" && !!friends?.incomingRequests.length && (
+                      <span className="number">{friends.incomingRequests.length}</span>
+                    )}
+                  </button>
+                ),
+              )}
+            </nav>
+            <div className="identity">
+              {player ? (
+                <>
+                  <button
+                    className="player-pill"
+                    title={player.username + " · " + player.role}
+                    onClick={() => navigate("profile")}
+                  >
+                    <i aria-hidden="true">1P</i>
+                    <span>{player.username}</span>
+                    <b>{player.role}</b>
+                  </button>
+                  <button className="ghost" onClick={logout} aria-label="Sign out" title="Sign out">
+                    <Icon name="logout" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button className="ghost" onClick={() => checkIn("login")}>
+                    Sign in
+                  </button>
+                  <button className="primary-btn" onClick={() => checkIn("signup")}>
+                    Register
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </header>
-      <div className="shell content" ref={page} tabIndex={-1}>
+      <div className={`content ${tab === "floor" ? "floor-page" : "shell"}`} ref={page} tabIndex={-1}>
         {notice && (
           <div
             className={`banner feedback ${tab === "admin" ? "admin-message" : "page-message"} ${notice.error ? "err" : "ok"}`}
@@ -188,7 +201,7 @@ export function App() {
           </div>
         )}
         {offline && (tab === "floor" || tab === "admin") && (
-          <div className="banner feedback" role="alert">
+          <div className="shell banner feedback" role="alert">
             The live catalog is unavailable. Launches are paused.
             <button onClick={refreshTitles}>Retry</button>
           </div>
@@ -225,8 +238,9 @@ export function App() {
             <Friends friends={friends} onUpdate={setFriends} />
           ) : (
             <main className="panel check-in">
-              <span className="plate">Friends</span>
-              <h1>Cross-Title Friends</h1>
+              <div className="arena-pattern access-heading">
+                <h1>Cross-Title Friends</h1>
+              </div>
               <p className="muted">
                 Sign in to manage requests. Mutual Friends can appear as Neighbors in supported Titles.
               </p>

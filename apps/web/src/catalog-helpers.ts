@@ -26,12 +26,45 @@ export function filterCatalogTitles(
 }
 
 export function featuredTitle(titles: readonly CatalogTitleSummary[], selectedSlug?: string) {
-  const online = (t: CatalogTitleSummary) =>
-    t.effectiveAvailability === "Online" && canPlayerLaunchTitle(t);
+  const online = (t: CatalogTitleSummary) => t.effectiveAvailability === "Online" && canPlayerLaunchTitle(t);
   return (
     titles.find((t) => t.slug === selectedSlug) ??
     titles.find((t) => online(t) && t.deliveryChannels.includes("Web")) ??
     titles.find(online) ??
     titles[0]
   );
+}
+
+const PORTRAIT_COLUMNS = 4;
+export const ROSTER_SIZE = PORTRAIT_COLUMNS * 2;
+
+export function cabinetNumber(index: number) {
+  return String(index + 1).padStart(2, "0");
+}
+
+// Keep the roster, rail and catalog on the same stable numbering, even on a partial last page.
+export function rosterPosition(index: number, count: number) {
+  const slot = index % ROSTER_SIZE;
+  const start = index - slot;
+  return {
+    start,
+    end: Math.min(count, start + ROSTER_SIZE),
+    column: slot % PORTRAIT_COLUMNS,
+    row: Math.floor(slot / PORTRAIT_COLUMNS),
+  };
+}
+
+// Arrow keys stay in the current column unless the last row has fewer portraits.
+export function verticalStep(index: number, count: number, down: boolean) {
+  const { row, end } = rosterPosition(index, count);
+  if (down) return row === 0 ? Math.min(PORTRAIT_COLUMNS, end - 1 - index) : 0;
+  return row === 1 ? -PORTRAIT_COLUMNS : 0;
+}
+
+export function swipeStep(dx: number, dy: number, velocity: number) {
+  if (Math.abs(dx) < Math.max(12, Math.abs(dy) * 1.5)) return 0;
+  // A quick reversal just before lifting cancels a long swipe.
+  const speed = velocity * Math.sign(dx);
+  if (speed < -0.5 || (Math.abs(dx) < 48 && speed < 0.5)) return 0;
+  return dx < 0 ? 1 : -1;
 }

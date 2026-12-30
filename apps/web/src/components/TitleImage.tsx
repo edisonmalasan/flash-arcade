@@ -1,0 +1,31 @@
+import { useState, type ReactNode } from "react";
+import { titleArtwork } from "../artwork.js";
+
+// A failed wide shot can still fall back to the verified cover. Never substitute unrelated art.
+export function TitleImage({
+  slug,
+  large = false,
+  priority = false,
+  fallback = null,
+}: {
+  slug: string;
+  large?: boolean;
+  priority?: boolean;
+  fallback?: ReactNode;
+}) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const shot = titleArtwork(slug, large);
+  const art = shot?.scene && failed.includes(shot.src) ? titleArtwork(slug) : shot;
+  if (!art || failed.includes(art.src)) return fallback;
+  return (
+    <img
+      alt=""
+      draggable={false}
+      src={art.src}
+      data-scene={art.scene}
+      fetchPriority={priority ? "high" : large ? "low" : "auto"}
+      style={{ maxWidth: Math.floor(art.width / 2), maxHeight: Math.floor(art.height / 2) }}
+      onError={() => setFailed((prev) => [...prev, art.src])}
+    />
+  );
+}

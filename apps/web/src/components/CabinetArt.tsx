@@ -1,4 +1,5 @@
 import { DEFAULT_TITLE_CATALOG } from "@flash-arcade/shared";
+import { cabinetNumber } from "../catalog-helpers.js";
 
 // Two seven-segment digits on the cabinet selector. These are controls, independent of the artwork.
 const segments = [
@@ -20,7 +21,7 @@ export function CabinetArt({
   index?: number;
 }) {
   if (index < 0) return null;
-  const number = String(index + 1).padStart(2, "0");
+  const number = cabinetNumber(index);
   return (
     <svg
       className="dial"

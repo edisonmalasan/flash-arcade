@@ -13,8 +13,27 @@ form {
   gap: 8px;
 }
 header {
-  padding: 16px 0;
-  border-bottom: 1px solid var(--line);
+  min-height: 68px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+}
+header .plate {
+  font: 700 0.9375rem/1.1 var(--brand);
+  text-transform: uppercase;
+}
+.ticket-check {
+  margin-top: 8px;
+  border-top: 0;
+}
+.ticket-check .arena-pattern {
+  margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) var(--inset);
+  padding: var(--inset);
+  border-bottom: 5px solid var(--ink);
+}
+.ticket-check h1 {
+  text-shadow: 0.06em 0.065em var(--ink);
+  -webkit-text-stroke: 0.065em var(--ink);
+  paint-order: stroke fill;
 }
 section {
   margin-top: 32px;
@@ -33,12 +52,19 @@ footer {
 form input {
   font: 0.9375rem var(--mono);
 }
+form {
+  gap: 16px;
+}
 form button {
   min-height: 44px;
   flex: none;
 }
 .receipt h2 {
   margin: 8px 0 4px;
+}
+.receipt {
+  margin-top: 24px;
+  background: var(--well);
 }
 .stub details {
   width: 100%;
@@ -47,8 +73,7 @@ form button {
 pre {
   margin-top: 8px;
   padding: 12px;
-  background: var(--well);
-  border-radius: var(--radius-sm);
+  background: var(--ink);
   white-space: pre-wrap;
 }
 h2 .number {
@@ -59,8 +84,7 @@ table {
   width: 100%;
   border-spacing: 0;
   font-size: 0.9375rem;
-  background: var(--surface);
-  border-radius: var(--radius);
+  background: var(--well);
   border: 1px solid var(--line);
   overflow: hidden;
 }
@@ -71,12 +95,20 @@ th {
 }
 thead th {
   color: var(--muted);
-  background: var(--raised);
+  background: var(--surface);
   font-weight: 500;
   font-size: var(--small);
 }
 tbody :is(td, th) {
   border-top: 1px solid var(--line);
+}
+th .number {
+  margin-right: 16px;
+}
+tbody tr[aria-current="true"] {
+  background: var(--selected);
+  box-shadow: inset 5px 0 var(--accent);
+  --muted: var(--text);
 }
 td {
   color: var(--muted);
@@ -85,7 +117,7 @@ td code {
   font-size: 0.8125rem;
 }
 @media (hover: hover) and (pointer: fine) {
-  tbody tr:hover {
+  tbody tr:not([aria-current]):hover {
     background: var(--raised);
   }
 }
@@ -95,6 +127,12 @@ td code {
   }
 }
 @media (max-width: 640px) {
+  header .plate {
+    font-size: 0.75rem;
+  }
+  .ticket-check h1 {
+    font-size: clamp(1.75rem, 7vw, 2.5rem);
+  }
   form {
     align-items: stretch;
     flex-direction: column;
@@ -127,5 +165,6 @@ td code {
   }
   td {
     font-size: 0.875rem;
+    padding-left: 32px;
   }
 }

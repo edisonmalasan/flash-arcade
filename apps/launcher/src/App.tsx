@@ -27,10 +27,12 @@ export function LauncherApp() {
           Flash <span>Arcade</span>
         </span>
 
-        <span className="muted small">Desktop Launcher</span>
+        <span className="plate">Desktop Launcher</span>
       </header>
-      <section className="ticket-check">
-        <h1>Check a Launch Ticket</h1>
+      <section className="ticket-check panel">
+        <div className="arena-pattern">
+          <h1>Check a Launch Ticket</h1>
+        </div>
         <p className="muted">
           Open Desktop Titles from the Arcade Floor. To check a link without redeeming its Launch Ticket,
           paste it here.
@@ -95,8 +97,13 @@ export function LauncherApp() {
           </thead>
           <tbody>
             {desktopTitles.map((t) => (
-              <tr key={t.slug}>
-                <th scope="row">{t.name}</th>
+              <tr key={t.slug} aria-current={prepared?.payload.titleSlug === t.slug ? "true" : undefined}>
+                <th scope="row">
+                  <span className="number">
+                    {String(DEFAULT_TITLE_CATALOG.indexOf(t) + 1).padStart(2, "0")}
+                  </span>
+                  {t.name}
+                </th>
                 <td>{t.clientRuntimes.join(" / ")}</td>
                 <td>
                   <code>{t.desktopRunner}</code>

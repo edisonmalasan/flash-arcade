@@ -1,115 +1,131 @@
-/* A single knob moves between positions, even when input reverses mid-travel.
-   Filtering keeps surviving cabinets mounted. Nothing restarts the whole shelf. */
+/* Persistent elements retarget from the current frame, including during a reversal. */
 @media (prefers-reduced-motion: no-preference) {
-  .segments::before,
-  .title-rail::after {
+  .selection-heading h1 {
+    transition:
+      transform var(--settle) var(--ease-out),
+      opacity var(--settle) var(--ease-out);
+    @starting-style {
+      opacity: 0;
+      transform: translateX(-16px);
+    }
+  }
+  /* The outgoing name is hidden immediately to prevent double lettering.
+     Keep its transform live so a quick reversal can be caught mid-slide. */
+  .nameplate span {
+    transition: transform var(--quick) var(--ease-out);
+  }
+  .nameplate span[aria-hidden="true"] {
+    transform: translateX(20px) skew(-10deg) rotate(-3deg);
+  }
+  @starting-style {
+    .nameplate span[aria-hidden="false"] {
+      transform: translateX(20px) skew(-10deg) rotate(-3deg);
+    }
+  }
+  .segment-key,
+  .segment-key > span {
     transition: transform var(--settle) var(--ease-out);
   }
+  .cursor,
+  .title-rail::after,
+  .nameplate {
+    transition: transform var(--quick) var(--ease-out);
+  }
+  .stage-switch button:enabled:active:not(:focus-visible),
+  .hero-actions .launch:not(.primary-btn, :focus-visible):enabled:active {
+    transform: var(--slant) scale(0.97);
+  }
   .title-rail:active::after,
-  .title-rail:focus-within:has(:focus-visible)::after,
-  .segments:has(:focus-visible)::before {
+  .spotlight:has(.title-rail:active) :is(.cursor, .nameplate span, .stage-slide) {
     transition: none;
   }
-  .title-rail span {
-    transition: background-color var(--quick) var(--ease-out);
-  }
-  .title-rail:active span {
-    background-color: var(--subtle);
-  }
-  .cabinet[data-selected="true"]::before {
-    animation: issue var(--quick) var(--ease-out);
-  }
-  .friends h1,
-  .profile h1,
-  .operator-heading h1,
-  .grant-receipt,
-  .feedback.receipt {
-    animation: issue var(--settle) var(--ease-out);
-  }
-  .hud nav button:after {
-    transition:
-      transform var(--quick) var(--ease-out),
-      opacity var(--quick) var(--ease-out);
-  }
+  .portrait::after,
+  .stage-slide,
   .dial path {
     transition: opacity var(--quick) var(--ease-out);
   }
+  .hud nav button::after {
+    transition:
+      transform var(--quick) var(--ease-out),
+      opacity var(--quick) ease;
+  }
   .cabinet,
-  .inspect .icon,
   .player-row,
   .audit-table tbody tr {
-    transition:
-      transform var(--quick) var(--ease-out),
-      color var(--quick) var(--ease-out),
-      border-color var(--quick) var(--ease-out),
-      background-color var(--quick) var(--ease-out);
+    transition: background-color var(--quick) ease;
   }
-  .auth-form,
-  .friends li,
-  .selected-target,
-  .grant-fields,
-  .profile .id-line [role="status"]:not(:empty),
-  .empty,
-  .grant-receipt .balance strong {
-    animation: issue var(--quick) var(--ease-out);
-  }
-  .home:active .brand::before {
-    transform: translateX(2px);
-  }
-  .brand::before {
+  .menu-toggle .icon {
     transition: transform var(--quick) var(--ease-out);
   }
-  /* Native dialogs keep focus, Escape and cancel behavior while the top layer closes. */
-  dialog.panel {
+  .hud:has(:popover-open) .menu-toggle .icon {
+    transform: rotate(-90deg);
+  }
+  /* Native focus, light dismissal and Escape keep working throughout an exit. */
+  dialog.panel,
+  #navigation[popover],
+  dialog::backdrop {
     opacity: 0;
-    transform: translateY(3px) scale(0.985);
+    pointer-events: none;
     transition:
       opacity var(--quick) var(--ease-out),
       transform var(--quick) var(--ease-out),
       display var(--quick) allow-discrete,
       overlay var(--quick) allow-discrete;
   }
-  dialog.panel[open] {
-    opacity: 1;
-    transform: none;
+  dialog.panel {
+    transform: translateY(4px) scale(0.97);
   }
-  dialog::backdrop {
-    opacity: 0;
-    transition:
-      opacity var(--quick) var(--ease-out),
-      display var(--quick) allow-discrete,
-      overlay var(--quick) allow-discrete;
+  #navigation[popover] {
+    transform: translateY(-8px);
   }
+  dialog.panel[open],
+  #navigation:popover-open,
   dialog[open]::backdrop {
     opacity: 1;
+    pointer-events: auto;
+    transform: none;
   }
   @starting-style {
-    dialog.panel[open] {
-      opacity: 0;
-      transform: translateY(3px) scale(0.985);
-    }
+    dialog.panel[open],
+    #navigation:popover-open,
     dialog[open]::backdrop {
       opacity: 0;
+    }
+    dialog.panel[open] {
+      transform: translateY(4px) scale(0.97);
+    }
+    #navigation:popover-open {
+      transform: translateY(-8px);
     }
   }
 }
 @media (hover: hover) and (pointer: fine) {
-  .segments button:hover:enabled {
-    color: var(--text);
+  .hud nav button:hover,
+  .player-pill:hover {
+    color: var(--accent);
   }
-  .cabinet:has(.marquee:hover, .inspect:hover) {
-    border-color: var(--edge);
-    background-color: #1e2023;
+  .hud nav button:hover::after {
+    transform: scaleX(1) skewX(-14deg);
+    opacity: 1;
   }
-  .cabinet:has(.marquee:hover, .inspect:hover) .inspect .icon {
+  .portrait:enabled:hover {
+    border-color: var(--text);
+  }
+  .banks button[aria-pressed="false"]:enabled:hover,
+  .segments button[aria-pressed="false"]:enabled:hover {
     color: var(--text);
+    background: var(--hover);
+  }
+  .cabinet[data-selected="false"]:has(.marquee:hover) {
+    background: var(--surface);
+  }
+  .marquee:hover .listing-title {
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .cabinet:has(.marquee:hover, .inspect:hover) .inspect .icon {
-      transform: translateX(2px);
-    }
-    .cabinet:has(.launch:hover:enabled) {
-      transform: translateY(-2px);
+    .portrait:hover:enabled:not(:active, [aria-pressed="true"]) {
+      transform: translateY(-3px);
     }
   }
 }

@@ -10,48 +10,50 @@
   font-weight: 700;
   font-display: swap;
 }
+/* Use the proposal's native Impact where present, with an offline condensed face elsewhere. */
 @font-face {
-  font-family: Silkscreen;
-  src: url("./fonts/silkscreen.woff2") format("woff2");
+  font-family: Anton;
+  src: url("./fonts/anton.woff2") format("woff2");
+  font-weight: 400;
   font-display: swap;
 }
 
 :root {
   color-scheme: dark;
-  --bg: #111214;
-  --well: #0d0e10;
-  --surface: #1a1b1e;
-  --raised: #25272b;
-  --hover: #313338;
-  --line: #34363b;
-  --edge: #494c52;
-  --text: #f7f7f6;
-  --muted: #b8bbc3;
-  --subtle: #a2a6b0;
-  --accent: #ffce42;
-  --highlight: #ffda72;
-  --ink: #1a160b;
-  --ok: #75d9a4;
-  --warn: #edc175;
-  --off: #ff9e99;
+  --bg: #181619;
+  --ink: #101115;
+  --well: #201e25;
+  --surface: #302932;
+  --raised: #3a323b;
+  --hover: #4a3e49;
+  --line: #554b53;
+  --edge: #94888d;
+  --text: #fff7df;
+  --muted: #d7cdd2;
+  --subtle: #c3b7bc;
+  --accent: #ffdf49;
+  --highlight: #ffed89;
+  --red: #e52637;
+  --selected: #a4192b;
+  --ok: #75e6ad;
+  --warn: #ffca75;
+  --off: #ffa6a2;
   --ui: "Space Grotesk", "Segoe UI", sans-serif;
-  --display: "Chakra Petch", "Arial Black", sans-serif;
-  --plate: Silkscreen, Consolas, monospace;
+  --brand: "Chakra Petch", "Arial Black", sans-serif;
+  --display: Impact, Anton, "Arial Black", var(--brand);
   --mono: "Cascadia Mono", Consolas, monospace;
   --small: 0.8125rem;
   --body: 1rem;
-  --heading: 1.375rem;
-  --title: clamp(2rem, 3.4vw, 3rem);
+  --heading: clamp(1.5rem, 3vw, 2rem);
+  --title: clamp(2.375rem, 5vw, 3.5rem);
   --unit: 4px;
   --gap: calc(4 * var(--unit));
   --inset: calc(6 * var(--unit));
-  --radius-sm: 8px;
-  --radius: 12px;
-  --radius-lg: 16px;
+  --slant: skewX(-9deg);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --quick: 160ms;
   --settle: 240ms;
-  --surface-shadow: inset 0 1px #ffffff08, 0 2px 4px #0002;
+  --base-depth: 4px;
 }
 
 /* Cabinet trim belongs to the physical casing, never to text or status LEDs. */

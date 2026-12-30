@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { hubApi, type TitleGrantCapabilitiesResponse } from "../api.js";
 
 import { Icon } from "./Icon.js";
-import { Segmented } from "./Segmented.js";
+import { AvailabilityBoard } from "./AvailabilityBoard.js";
 
 function Balance({ grant }: { grant: AdminGrantAuditRecord }) {
   if (grant.beforeBalance === null || grant.afterBalance === null) return <>—</>;
@@ -87,6 +87,12 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     } finally {
       if (current === playerRequest.current) setSearchingPlayers(false);
     }
+  }
+
+  function filterHistory(slug: string) {
+    setAuditFilterSlug(slug);
+    setAuditRows([]);
+    void loadAuditHistory(slug);
   }
 
   async function loadAuditHistory(slugFilter = selectedAuditFilter.current) {
@@ -429,7 +435,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                         aria-label="Grant Reason"
                         value={reason}
                         onChange={(e) => setReason(e.target.value)}
-                        placeholder="Why are you issuing this Admin Grant?"
+                        placeholder="Reason for this grant"
                         minLength={3}
                         maxLength={280}
                         required
@@ -513,11 +519,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
             <select
               aria-label="Filter Audit by Title"
               value={auditFilterSlug}
-              onChange={(e) => {
-                setAuditFilterSlug(e.target.value);
-                setAuditRows([]);
-                void loadAuditHistory(e.target.value);
-              }}
+              onChange={(e) => filterHistory(e.target.value)}
             >
               <option value="">All Titles</option>
               {titles.map((t) => (
@@ -606,69 +608,13 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
         </div>
       </section>
 
-      <section className="admin-section" id="availability" aria-label="Title Availability Controls">
-        <div className="toolbar">
-          <h2>Title availability</h2>
-          <button type="button" onClick={onTitlesChanged}>
-            <Icon name="reset" /> Refresh status
-          </button>
-        </div>
-        <div className="table-wrap">
-          <table className="audit-table switchboard">
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th>Tier / wave</th>
-                <th>Health probe</th>
-                <th>Effective</th>
-                <th>Desired availability</th>
-              </tr>
-            </thead>
-            <tbody>
-              {titles.map((t) => (
-                <tr key={t.slug}>
-                  <td data-label="Title">
-                    <strong>{t.name}</strong>
-                    <div className="muted small">{t.slug}</div>
-                  </td>
-                  <td data-label="Tier / wave">
-                    Tier {t.tier} · {t.wave}
-                  </td>
-                  <td data-label="Health probe">
-                    <span
-                      className={`led status-${t.healthStatus === "ok" ? "online" : t.healthStatus === "degraded" ? "offline" : "maintenance"}`}
-                    >
-                      {t.healthStatus}
-                    </span>
-                    <time className="small muted">
-                      {t.lastHealthCheckAt
-                        ? new Date(t.lastHealthCheckAt).toLocaleString()
-                        : "No probe yet"}
-                    </time>
-                  </td>
-                  <td data-label="Effective">
-                    <span className={`pill status-${t.effectiveAvailability.toLowerCase()}`}>
-                      {t.effectiveAvailability}
-                    </span>
-                    {t.desiredAvailability !== t.effectiveAvailability && (
-                      <span className="muted small">Requested {t.desiredAvailability}</span>
-                    )}
-                  </td>
-                  <td data-label="Desired availability">
-                    <Segmented
-                      label={`Desired availability for ${t.name}`}
-                      value={t.desiredAvailability}
-                      options={["Online", "Maintenance", "Offline"] as const}
-                      disabled={updating}
-                      onChange={(state) => void handleAvailabilityChange(t.slug, state)}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <AvailabilityBoard
+        titles={titles}
+        updating={updating}
+        onChange={handleAvailabilityChange}
+        onRefresh={onTitlesChanged}
+        onHistory={filterHistory}
+      />
     </main>
   );
 }
