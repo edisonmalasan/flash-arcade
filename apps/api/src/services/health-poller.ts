@@ -64,9 +64,13 @@ export class HealthPollerService {
 
   start(): void {
     if (this.timer) return;
-    void this.pollAll();
+    void this.pollAll().catch((err) => {
+      console.error("[health-poller] Initial poll failed:", err);
+    });
     this.timer = setInterval(() => {
-      void this.pollAll();
+      void this.pollAll().catch((err) => {
+        console.error("[health-poller] Periodic poll failed:", err);
+      });
     }, this.config.healthPollIntervalMs);
     this.timer.unref();
   }

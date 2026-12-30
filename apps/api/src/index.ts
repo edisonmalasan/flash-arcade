@@ -1,7 +1,9 @@
 import { buildApp } from "./app.js";
 
 async function main() {
-  const { app, config, dataStore, authService } = buildApp({ startHealthPoller: true });
+  const { app, config, dataStore, authService, healthPoller } = buildApp({
+    startHealthPoller: false,
+  });
 
   if (dataStore.ensureSchema) {
     await dataStore.ensureSchema();
@@ -17,6 +19,8 @@ async function main() {
   if (seededPlayer) {
     console.log(`Seeded verified demo Player '${seededPlayer.username}' (${seededPlayer.id}).`);
   }
+
+  healthPoller.start();
 
   await app.listen({ port: config.port, host: "0.0.0.0" });
   console.log(

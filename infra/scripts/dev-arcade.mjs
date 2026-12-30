@@ -117,22 +117,36 @@ function startCorePostgres() {
   const windows = process.platform === "win32";
   let pgBin = process.env.FA_CORE_PG_BIN ? path.resolve(process.env.FA_CORE_PG_BIN) : "";
   if (!pgBin && windows && process.arch === "x64") {
-    pgBin = path.join(toolsDir, "node_modules/@embedded-postgres/windows-x64/native/bin");
-    if (!existsSync(path.join(pgBin, "pg_ctl.exe"))) {
-      console.log("[core-pg] Installing portable PostgreSQL 17 (@embedded-postgres/windows-x64)...");
-      mkdirSync(toolsDir, { recursive: true });
-      runNpm(
-        [
-          "install",
-          "--prefix",
+    const sharedRcBin = path.join(
+      DATA_ROOT,
+      "restaurant-city",
+      "tools",
+      "node_modules/@embedded-postgres/windows-x64/native/bin",
+    );
+    const localCoreBin = path.join(
+      toolsDir,
+      "node_modules/@embedded-postgres/windows-x64/native/bin",
+    );
+    if (existsSync(path.join(sharedRcBin, "pg_ctl.exe"))) {
+      pgBin = sharedRcBin;
+    } else {
+      pgBin = localCoreBin;
+      if (!existsSync(path.join(pgBin, "pg_ctl.exe"))) {
+        console.log("[core-pg] Installing portable PostgreSQL 17 (@embedded-postgres/windows-x64)...");
+        mkdirSync(toolsDir, { recursive: true });
+        runNpm(
+          [
+            "install",
+            "--prefix",
+            toolsDir,
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            "@embedded-postgres/windows-x64@17.12.0-beta.19",
+          ],
           toolsDir,
-          "--ignore-scripts",
-          "--no-audit",
-          "--no-fund",
-          "@embedded-postgres/windows-x64@17.12.0-beta.19",
-        ],
-        toolsDir,
-      );
+        );
+      }
     }
   }
 
@@ -308,7 +322,7 @@ function buildTitleLaunchSpecs() {
     {
       slug: "social-empires",
       port: 5051,
-      readyToBoot: allTitlesFlag || Boolean(requestedTitles?.includes("social-empires")),
+      readyToBoot: true,
       reason: "Python Waitress + locked atomic JSON",
       command: "python",
       args: ["titles/social-empires/run_local.py"],
@@ -355,7 +369,7 @@ function buildTitleLaunchSpecs() {
     {
       slug: "pet-society",
       port: 5055,
-      readyToBoot: allTitlesFlag || Boolean(requestedTitles?.includes("pet-society")),
+      readyToBoot: existsSync(path.join(ASSET_CACHE, "pet-society", "static", "loader.swf")) || allTitlesFlag || Boolean(requestedTitles?.includes("pet-society")),
       reason: "Python Waitress + binary profile.pet",
       command: "python",
       args: ["titles/pet-society/run_local.py"],
