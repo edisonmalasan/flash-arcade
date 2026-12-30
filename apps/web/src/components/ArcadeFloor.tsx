@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { CatalogTitleSummary as Title, DeliveryChannel, PlayerPublic } from "@flash-arcade/shared";
 import { useHub } from "../HubContext.js";
+import type { AppTarget } from "../routes.js";
 import { TitleImage } from "./TitleImage.js";
 import { TitleSelector } from "./TitleSelector.js";
 import {
@@ -56,7 +57,8 @@ function LaunchControls({
   launch: (title: Title, channel: DeliveryChannel) => void;
 }) {
   const preferred = selectPreferredChannel(title, preferredChannel);
-  if (!canPlayerLaunchTitle(title, player?.role)) {
+  const pcOnly = preferredChannel === "Android" && !title.deliveryChannels.includes("Android");
+  if (pcOnly || !canPlayerLaunchTitle(title, player?.role)) {
     const reason =
       title.wave === "deferred"
         ? "Deferred"
@@ -67,21 +69,23 @@ function LaunchControls({
             : "Title offline";
     return (
       <button className="locked" disabled>
-        {reason}
+        {pcOnly && title.wave !== "deferred" ? "PC Desktop Only" : reason}
       </button>
     );
   }
   return (
     <>
-      {[preferred, ...title.deliveryChannels.filter((c) => c !== preferred)].map((channel) => (
+      {[preferred, ...title.deliveryChannels.filter((c) => c !== preferred)]
+      .filter((c) => preferredChannel === "Web" || (preferredChannel === "Android" ? c === "Android" : c !== "Android"))
+      .map((channel) => (
         <button
           key={channel}
           className={!compact && channel === preferred ? "primary-btn launch" : "launch"}
           disabled={busy}
           onClick={() => launch(title, channel)}
           title={
-            channel === "Desktop" && preferredChannel === "Web"
-              ? "Open in Flash Arcade Desktop Launcher"
+            channel !== "Web" && preferredChannel === "Web"
+              ? `Download or open Flash Arcade for ${channel}`
               : undefined
           }
         >
@@ -108,12 +112,13 @@ interface FloorProps {
   selectedSlug?: string;
   onSelect: (slug: string) => void;
   onSignIn: (message: string) => void;
+  onGetApp: (target: AppTarget) => void;
 }
 
-export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }: FloorProps) {
-  const { api: hubApi, launcher } = useHub();
-  const preferredChannel: DeliveryChannel = launcher ? "Desktop" : "Web";
-  const [channel, setChannel] = useState<"All" | DeliveryChannel>("All");
+export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, onGetApp }: FloorProps) {
+  const { api: hubApi, hostMode, bridge } = useHub();
+  const preferredChannel: DeliveryChannel = hostMode === "android" ? "Android" : hostMode === "desktop" ? "Desktop" : "Web";
+  const [channel, setChannel] = useState<"All" | DeliveryChannel>(hostMode === "android" ? "Android" : "All");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -150,31 +155,33 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
 
   async function launch(title: Title, channel: DeliveryChannel) {
     inspect(title, false);
+    if (hostMode === "web" && channel !== "Web") {
+      onGetApp({ slug: title.slug, channel });
+      return;
+    }
     if (!player) {
-      onSignIn(
-        `Sign in to launch ${title.name} on ${channel}.${channel === "Desktop" && !launcher ? " You'll need the Desktop Launcher installed." : ""}`,
-      );
+      onSignIn(`Sign in to launch ${title.name} on ${channel}.`);
+      return;
+    }
+    if (channel !== "Web" && !bridge) {
+      setFeedback({ error: true, message: "The app can’t launch Titles on this device." });
       return;
     }
     setBusy(true);
     setFeedback({ message: `Requesting a ${channel} Launch Ticket for ${title.name}…` });
     try {
       const result = await hubApi.launchTitle(title.slug, channel);
-      if (channel === "Desktop" && launcher) {
-        const message = await launcher.launch(title, result);
+      if (channel !== "Web" && bridge) {
+        const message = await bridge.launch(title, result);
         setFeedback({ channel, message, origin: result.titleOrigin });
         return;
       }
       setFeedback({
         channel: result.channel,
-        message:
-          channel === "Desktop"
-            ? "Allow your browser to open the Flash Arcade Desktop Launcher. If nothing happens, check that it’s installed."
-            : "If the Title didn’t open, allow pop-ups for this site.",
+        message: "If the Title didn’t open, allow pop-ups for this site.",
         origin: result.titleOrigin,
       });
-      if (channel === "Desktop") window.location.href = result.launchUrl;
-      else window.open(result.launchUrl, "_blank", "noopener,noreferrer");
+      window.open(result.launchUrl, "_blank", "noopener,noreferrer");
     } catch (err) {
       setFeedback({ error: true, message: err instanceof Error ? err.message : "Launch failed." });
     } finally {
@@ -274,7 +281,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
                 )}
                 <span>{featured.clientRuntimes.join(" / ")}</span>
               </div>
-              {desktopOnly && !launcher && (
+              {desktopOnly && hostMode === "web" && (
                 <p className="small muted requirement">Requires the Flash Arcade Desktop Launcher</p>
               )}
             </div>
@@ -367,7 +374,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
           <div className="filters">
             <Segmented
               label="Delivery Channel"
-              options={["All", "Web", "Desktop", "Android"] as const}
+              options={hostMode === "android" ? ["All", "Android"] : hostMode === "desktop" ? ["All", "Web", "Desktop"] : ["All", "Web", "Desktop", "Android"]}
               value={channel}
               onChange={setChannel}
             />

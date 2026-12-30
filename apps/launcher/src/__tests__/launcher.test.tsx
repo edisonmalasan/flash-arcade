@@ -21,6 +21,8 @@ it("keeps the Web Hub navigation and adds launcher tools without exposing Admin 
     expect(html).not.toContain(">Admin</button>");
   }
   expect(web).not.toContain(">Launcher</button>");
+  expect(web).toContain(">Get Apps</button>");
+  expect(launcher).not.toContain(">Get Apps</button>");
   expect(launcher).toContain(">Launcher</button>");
 });
 
@@ -32,7 +34,7 @@ it("opens the same verification form when a launcher link contains a token", () 
   expect(html).toContain('value="verification-code"');
 });
 
-it("uses the Web Hub cookie through the same-origin proxy without requesting a desktop token", async () => {
+it("identifies the launcher in the login body even through the same-origin cookie proxy", async () => {
   vi.stubGlobal("location", new URL("http://localhost:1420/"));
   const request = vi.fn<typeof fetch>(async () => Response.json({ player: { username: "Alex" } }));
   const api = createLauncherApi(location.origin, request);
@@ -41,7 +43,7 @@ it("uses the Web Hub cookie through the same-origin proxy without requesting a d
     "http://localhost:1420/api/auth/login",
     expect.objectContaining({
       credentials: "include",
-      body: JSON.stringify({ identifier: "Alex", password: "test-password" }),
+      body: JSON.stringify({ identifier: "Alex", password: "test-password", clientMode: "desktop-launcher" }),
     }),
   );
 });

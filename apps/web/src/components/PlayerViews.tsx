@@ -1,5 +1,6 @@
 import { DEFAULT_TRUSTED_EMAIL_DOMAINS, type FriendsOverview, type PlayerPublic } from "@flash-arcade/shared";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Turnstile } from "./Turnstile.js";
 import { useHub } from "../HubContext.js";
 import { Icon } from "./Icon.js";
 
@@ -8,17 +9,27 @@ export type AuthMode = "login" | "signup" | "verify";
 interface CheckInProps {
   mode: AuthMode;
   token: string;
+  turnstileSiteKey: string | null | undefined;
   setMode: (mode: AuthMode) => void;
   onLogin: (player: PlayerPublic) => void;
 }
 
-export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
-  const { api: hubApi, launcher } = useHub();
+export function CheckIn({ mode, token, setMode, onLogin, turnstileSiteKey }: CheckInProps) {
+  const { api: hubApi, bridge } = useHub();
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [attempts, setAttempts] = useState(0);
+  const waitingForCheck = mode === "signup" && (turnstileSiteKey === undefined || (!!turnstileSiteKey && !turnstileToken));
   const [identifier, setIdentifier] = useState("");
   const [verifyToken, setVerifyToken] = useState(token);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setVerifyToken(token);
+  }, [token]);
+  useEffect(() => {
+    if (mode !== "signup") setTurnstileToken("");
+  }, [mode]);
 
   function switchMode(next: AuthMode, note = "") {
     setError("");
@@ -28,6 +39,7 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (waitingForCheck || busy) return;
     const fields = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
@@ -41,7 +53,7 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
           username: String(fields.get("username")),
           email: String(fields.get("email")),
           password: String(fields.get("password")),
-          turnstileToken: "dev-turnstile-token",
+          turnstileToken: turnstileSiteKey ? turnstileToken : "dev-turnstile-token",
         });
         setVerifyToken(result.devVerificationToken ?? "");
         switchMode(
@@ -54,10 +66,13 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
         const { player } = await hubApi.verifyEmail(verifyToken.trim());
         setIdentifier(player.username);
         setVerifyToken("");
-        if (location.pathname === "/verify" || token) history.replaceState(null, "", "/");
         switchMode("login", `Email verified for ${player.username}.`);
       }
     } catch (err) {
+      if (mode === "signup" && turnstileSiteKey) {
+        setTurnstileToken("");
+        setAttempts((n) => n + 1);
+      }
       setError(err instanceof Error ? err.message : "Check-in failed.");
     } finally {
       setBusy(false);
@@ -71,9 +86,9 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
         <span className="plate">Player check-in</span>
         <h1>{labels[mode]}</h1>
       </div>
-      {launcher && (
+      {bridge && (
         <p className="small muted">
-          Web Hub <code>{launcher.hubUrl}</code>
+          Web Hub <code>{bridge.hubUrl}</code>
         </p>
       )}
       {message && (
@@ -140,7 +155,10 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
             {mode === "signup" && <span className="muted small">At least 8 characters</span>}
           </label>
         )}
-        <button className="primary-btn" disabled={busy}>
+        {mode === "signup" && turnstileSiteKey && (
+          <Turnstile siteKey={turnstileSiteKey} onToken={setTurnstileToken} attempts={attempts} />
+        )}
+        <button className="primary-btn" disabled={busy || waitingForCheck}>
           {busy ? "Working…" : labels[mode]}
         </button>
       </form>

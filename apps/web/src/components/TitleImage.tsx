@@ -6,7 +6,7 @@ export function TitleImage({
   slug,
   large = false,
   priority = false,
-  fallback = null,
+  fallback,
 }: {
   slug: string;
   large?: boolean;
@@ -16,7 +16,10 @@ export function TitleImage({
   const [failed, setFailed] = useState<string[]>([]);
   const shot = titleArtwork(slug, large);
   const art = shot?.scene && failed.includes(shot.src) ? titleArtwork(slug) : shot;
-  if (!art || failed.includes(art.src)) return fallback;
+  if (!art || failed.includes(art.src)) {
+    const initials = slug.split("-").slice(0, 3).map((word) => word[0]).join("").toUpperCase();
+    return fallback ?? <span aria-hidden="true" className="title-monogram"><b>{initials}</b></span>;
+  }
   return (
     <img
       alt=""

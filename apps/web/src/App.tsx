@@ -11,15 +11,10 @@ import { ArcadeFloor } from "./components/ArcadeFloor.js";
 import { Icon } from "./components/Icon.js";
 import { CheckIn, Friends, Profile, type AuthMode } from "./components/PlayerViews.js";
 
-type Tab = keyof typeof tabs | "auth";
+import type { PublicConfigResponse } from "./api.js";
+import { Downloads } from "./components/Downloads.js";
+import { readRoute, routePath, tabs, type ReturnTo, type Route, type Tab } from "./routes.js";
 
-const tabs = {
-  floor: "Arcade Floor",
-  friends: "Friends",
-  profile: "Profile",
-  admin: "Admin",
-  launcher: "Launcher",
-} as const;
 const offlineTitles: CatalogTitleSummary[] = DEFAULT_TITLE_CATALOG.map((title) => ({
   ...title,
   desiredAvailability: "Offline",
@@ -31,17 +26,18 @@ const offlineTitles: CatalogTitleSummary[] = DEFAULT_TITLE_CATALOG.map((title) =
 }));
 
 export function App() {
-  const { api: hubApi, launcher } = useHub();
+  const { api: hubApi, hostMode, bridge } = useHub();
+  const [config, setConfig] = useState<PublicConfigResponse | null>();
+  const [sessionReady, setSessionReady] = useState(false);
   const [titles, setTitles] = useState<CatalogTitleSummary[] | null>(null);
   const [offline, setOffline] = useState(false);
   const [selectedSlug, setSelectedSlug] = useState<string>();
   const [player, setPlayer] = useState<PlayerPublic | null>(null);
   const [friends, setFriends] = useState<FriendsOverview | null>(null);
   const [notice, setNotice] = useState<{ message: string; error: boolean } | null>(null);
-  const [token] = useState(() => new URLSearchParams(location.search).get("token") ?? "");
-  const verifying = Boolean(token) || location.pathname === "/verify";
-  const [tab, setTab] = useState<Tab>(verifying ? "auth" : "floor");
-  const [mode, setMode] = useState<AuthMode>(verifying ? "verify" : "login");
+  const currentRoute = () => readRoute(location, hostMode, globalThis.history?.state?.returnTo);
+  const [route, setRoute] = useState<Route>(currentRoute);
+  const { tab } = route;
 
   const page = useRef<HTMLDivElement>(null);
   const navigation = useRef<HTMLDivElement>(null);
@@ -53,27 +49,60 @@ export function App() {
     return () => media.removeEventListener("change", change);
   }, []);
   useEffect(() => {
-    const name =
-      tab === "auth" ? { login: "Sign in", signup: "Register", verify: "Verify email" }[mode] : tabs[tab];
-    document.title = name + (launcher ? " · Flash Arcade Desktop Launcher" : " · Flash Arcade");
-  }, [tab, mode, launcher]);
+    const name = route.tab === "auth" ? { login: "Sign in", signup: "Register", verify: "Verify email" }[route.mode] : tabs[route.tab];
+    document.title = name + (hostMode === "desktop" ? " · Flash Arcade Desktop Launcher" : " · Flash Arcade");
+  }, [route, hostMode]);
+
+  useEffect(() => {
+    function restore() {
+      if (navigation.current?.matches(":popover-open")) navigation.current.hidePopover();
+      setRoute(readRoute(location, hostMode, history.state?.returnTo));
+      setNotice(null);
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, [hostMode]);
 
   function notify(message: string | null, error = false) {
     setNotice(message ? { message, error } : null);
   }
 
-  function navigate(next: Tab) {
+  function navigate(next: Route, replace = false) {
     if (navigation.current?.matches(":popover-open")) navigation.current.hidePopover();
+    const path = routePath(next);
+    const state = next.tab === "auth" ? {returnTo: next.returnTo} : null;
+    if (location.protocol !== "about:" && location.protocol !== "file:") {
+      if (replace || path === location.pathname + location.search + location.hash) history.replaceState(state, "", path);
+      else history.pushState(state, "", path);
+    }
+    setRoute(next);
     notify(null);
-    setTab(next);
     page.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
 
-  function checkIn(mode: AuthMode, message?: string) {
-    setMode(mode);
-    navigate("auth");
+  function checkIn(mode: AuthMode, message?: string, returnTo?: ReturnTo) {
+    const destination = returnTo ?? (route.tab === "auth" ? route.returnTo : route.tab === "downloads" ? { tab: "downloads", target: route.target } as const : undefined);
+    navigate({ tab: "auth", mode, returnTo: destination }, route.tab === "auth" && route.mode === "verify" && mode === "login");
     if (message) notify(message);
+  }
+
+  function visit(next: Tab) {
+    if ((next === "profile" || next === "admin") && !player) {
+      checkIn("login", next === "profile" ? "Sign in to view your Player profile." : "Sign in to access Admin operations.", { tab: next });
+    } else navigate({ tab: next });
+  }
+
+  function signedIn(player: PlayerPublic) {
+    setPlayer(player);
+    const next = route.tab === "auth" ? route.returnTo : undefined;
+    if (next?.tab === "downloads" && hostMode === "web") {
+      // Only an explicit installed-app action can resume a launch. Reloading the receipt never replays it.
+      navigate({ tab: "downloads", target: next.target, resume: next.open }, true);
+    } else if (next && (next.tab === "profile" || next.tab === "friends" || (next.tab === "admin" && player.role === "Admin"))) {
+      navigate({ tab: next.tab }, true);
+    } else navigate({ tab: "floor" }, true);
+    void refreshTitles();
   }
 
   async function refreshTitles() {
@@ -91,14 +120,19 @@ export function App() {
   useEffect(() => {
     let current = true;
     void refreshTitles();
+    hubApi.getPublicConfig().then(
+      (value) => { if (current) setConfig(value); },
+      () => { if (current) setConfig(null); },
+    );
     hubApi
       .getMe()
       .then((res) => {
-        if (current) setPlayer(res.player);
+        if (current) setPlayer((player) => player ?? res.player);
       })
       .catch(() => {
         /* Signed out */
-      });
+      })
+      .finally(() => {if (current) setSessionReady(true)});
     return () => {
       current = false;
     };
@@ -120,13 +154,19 @@ export function App() {
     };
   }, [player, hubApi]);
 
+  useEffect(() => {
+    if (sessionReady && !player && (tab === "profile" || tab === "admin")) {
+      navigate({ tab: "auth", mode: "login", returnTo: { tab } }, true);
+    }
+  }, [sessionReady, player, tab]);
+
   async function logout() {
     try {
       await hubApi.logout();
       setPlayer(null);
       setFriends(null);
       setSelectedSlug(undefined);
-      navigate("floor");
+      navigate({ tab: "floor" }, true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Sign out failed.", true);
     }
@@ -136,12 +176,12 @@ export function App() {
     <>
       <header className="topbar">
         <div className="shell hud">
-          <button className="home" aria-label="Flash Arcade home" onClick={() => navigate("floor")}>
+          <button className="home" aria-label="Flash Arcade home" onClick={() => visit("floor")}>
             <span className="brand">
               Flash <span>Arcade</span>
             </span>
           </button>
-          {launcher && compact && !player && (
+          {hostMode !== "web" && compact && !player && (
             <button className="compact-login ghost" onClick={() => checkIn("login")}>
               Sign in
             </button>
@@ -152,15 +192,11 @@ export function App() {
           <div id="navigation" ref={navigation} popover={compact ? "auto" : undefined}>
             <nav aria-label="Main">
               {(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) =>
-                (key === "admin" && player?.role !== "Admin") || (key === "launcher" && !launcher) ? null : (
+                (key === "admin" && player?.role !== "Admin") || (key === "launcher" && !bridge?.tools) || (key === "downloads" && hostMode !== "web") ? null : (
                   <button
                     key={key}
                     aria-current={tab === key ? "page" : undefined}
-                    onClick={() =>
-                      key === "profile" && !player
-                        ? checkIn("login", "Sign in to view your Player profile.")
-                        : navigate(key)
-                    }
+                    onClick={() => visit(key)}
                   >
                     {tabs[key]}
                     {key === "friends" && !!friends?.incomingRequests.length && (
@@ -176,7 +212,7 @@ export function App() {
                   <button
                     className="player-pill"
                     title={player.username + " · " + player.role}
-                    onClick={() => navigate("profile")}
+                    onClick={() => visit("profile")}
                   >
                     <i aria-hidden="true">1P</i>
                     <span>{player.username}</span>
@@ -227,22 +263,30 @@ export function App() {
               onSelect={setSelectedSlug}
               player={player}
               onSignIn={(message) => checkIn("login", message)}
+              onGetApp={(target) => navigate({ tab: "downloads", target })}
             />
           ) : (
             <main className="panel" role="status">
               Loading Titles…
             </main>
           ))}
-        {tab === "auth" && (
+        {route.tab === "downloads" && hostMode === "web" && (
+          <Downloads
+            player={player}
+            titles={titles}
+            config={config}
+            target={route.target}
+            resume={route.resume}
+            onSignIn={(open) => checkIn("login", "Sign in to open this Title.", { tab: "downloads", target: route.target, open })}
+          />
+        )}
+        {route.tab === "auth" && (
           <CheckIn
-            mode={mode}
-            token={token}
+            mode={route.mode}
+            token={route.token ?? ""}
+            turnstileSiteKey={config === undefined ? undefined : config?.turnstileSiteKey ?? null}
             setMode={(mode) => checkIn(mode)}
-            onLogin={(player) => {
-              setPlayer(player);
-              navigate("floor");
-              void refreshTitles();
-            }}
+            onLogin={signedIn}
           />
         )}
         {tab === "friends" &&
@@ -256,15 +300,17 @@ export function App() {
               <p className="muted">
                 Sign in to manage requests. Mutual Friends can appear as Neighbors in supported Titles.
               </p>
-              <button className="primary-btn" onClick={() => checkIn("login")}>
+              <button className="primary-btn" onClick={() => checkIn("login", undefined, {tab:"friends"})}>
                 Sign in
               </button>
             </main>
           ))}
         {tab === "profile" && player && (
-          <Profile player={player} count={friends?.friends.length} onFriends={() => navigate("friends")} />
+          <Profile player={player} count={friends?.friends.length} onFriends={() => visit("friends")} />
         )}
-        {tab === "launcher" && launcher?.tools(refreshTitles)}
+        {tab === "launcher" && (bridge?.tools?.(refreshTitles) ?? <main className="panel">Launcher tools are unavailable on this device.</main>)}
+        {(tab === "profile" || tab === "admin") && !sessionReady && <main className="panel" role="status">Checking Player session…</main>}
+        {tab === "admin" && player && player.role !== "Admin" && <main className="panel"><h1>Admin access required</h1></main>}
         {tab === "admin" && player?.role === "Admin" && titles && !offline && (
           <AdminPanel
             titles={titles}
@@ -275,7 +321,7 @@ export function App() {
         )}
       </div>
       <footer className="shell">
-        <span>{launcher ? "Flash Arcade Desktop Launcher" : "Flash Arcade"}</span> Non-commercial preservation
+        <span>{hostMode === "desktop" ? "Flash Arcade Desktop Launcher" : "Flash Arcade"}</span> Non-commercial preservation
       </footer>
     </>
   );

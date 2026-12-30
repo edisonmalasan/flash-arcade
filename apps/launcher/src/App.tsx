@@ -70,7 +70,7 @@ export function LauncherApp() {
   };
   // Changing Hubs must also discard the previous Player's views and private ticket data.
   return (
-    <HubContext.Provider key={hubUrl} value={{ api, launcher }}>
+    <HubContext.Provider key={hubUrl} value={{ api, launcher, hostMode: "desktop" }}>
       <App />
     </HubContext.Provider>
   );

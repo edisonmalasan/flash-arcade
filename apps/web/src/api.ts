@@ -17,16 +17,38 @@ export interface TitleGrantCapabilitiesResponse {
   adminGrants: TitleAdminGrantsConfig;
 }
 
+export interface PublicAppDownload {
+  available: boolean;
+  filename: string;
+  version: string;
+  url: string | null;
+  sha256: string | null;
+  notes: string;
+}
+
+export interface PublicConfigResponse {
+  domain: string;
+  publicUrl: string;
+  playSubdomainSuffix: string;
+  turnstileSiteKey: string | null;
+  downloads: {
+    windows: PublicAppDownload;
+    android: PublicAppDownload;
+    androidAirRunners: Record<string, PublicAppDownload>;
+  };
+}
+
 interface HubOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
+  clientMode?: "desktop-launcher" | "android-app";
   desktopSession?: {
     getToken(): string | null;
     setToken(token: string | null): void;
   };
 }
 
-export function createHubApi({ baseUrl = "", fetchImpl, desktopSession }: HubOptions = {}) {
+export function createHubApi({ baseUrl = "", fetchImpl, desktopSession, clientMode }: HubOptions = {}) {
   async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
     const token = desktopSession?.getToken();
     const res = await (fetchImpl ?? fetch)(baseUrl + path, {
@@ -49,6 +71,7 @@ export function createHubApi({ baseUrl = "", fetchImpl, desktopSession }: HubOpt
   }
 
   return {
+    getPublicConfig: () => apiRequest<PublicConfigResponse>("/api/config/public"),
     health: () => apiRequest<{ status: string; service: string; storageBackend?: string }>("/api/health"),
     getTitles: () => apiRequest<{ titles: CatalogTitleSummary[] }>("/api/titles"),
     getMe: () => apiRequest<{ player: PlayerPublic }>("/api/auth/me"),
@@ -74,7 +97,7 @@ export function createHubApi({ baseUrl = "", fetchImpl, desktopSession }: HubOpt
           body: JSON.stringify({
             identifier,
             password,
-            clientMode: desktopSession ? "desktop-launcher" : undefined,
+            clientMode,
           }),
         },
       );
@@ -145,6 +168,11 @@ export function createHubApi({ baseUrl = "", fetchImpl, desktopSession }: HubOpt
         method: "POST",
         body: JSON.stringify(payload),
       }),
+    revokePlayerTitleSession: (playerId: string, titleSlug: string) =>
+      apiRequest<{ ok: true; revoked: boolean }>(
+        `/api/admin/players/${encodeURIComponent(playerId)}/titles/${encodeURIComponent(titleSlug)}/revoke-session`,
+        { method: "POST", body: "{}" },
+      ),
     listAdminGrants: (filter?: { targetPlayerId?: string; titleSlug?: string; limit?: number }) => {
       const qs = new URLSearchParams();
       if (filter?.targetPlayerId) qs.set("targetPlayerId", filter.targetPlayerId);
@@ -157,3 +185,4 @@ export function createHubApi({ baseUrl = "", fetchImpl, desktopSession }: HubOpt
 }
 
 export const hubApi = createHubApi();
+export type HubApi = typeof hubApi;

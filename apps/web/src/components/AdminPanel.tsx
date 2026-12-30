@@ -63,6 +63,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     if (receipt) receiptRef.current?.scrollIntoView({ block: "nearest" });
   }, [receipt]);
   const [submittingGrant, setSubmittingGrant] = useState(false);
+  const [clearingSession, setClearingSession] = useState(false);
 
   // Audit log state
   const [auditFilterSlug, setAuditFilterSlug] = useState("");
@@ -242,6 +243,21 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
   );
 
   const policy = capabilities?.titleSlug === selectedSlug ? capabilities.adminGrants : null;
+
+  async function clearStaleSession() {
+    if (!selectedPlayer || policy?.activeSessionPolicy !== "reject_if_active" || clearingSession || submittingGrant) return;
+    const subject = `${selectedPlayer.username} in ${capabilities?.titleName ?? selectedSlug}`;
+    setClearingSession(true);
+    onStatus(null);
+    try {
+      const { revoked } = await hubApi.revokePlayerTitleSession(selectedPlayer.id, selectedSlug);
+      onStatus(revoked ? `Cleared the stale Title Session for ${subject}.` : `No active Title Session for ${subject}.`);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Couldn’t clear the Title Session.");
+    } finally {
+      setClearingSession(false);
+    }
+  }
   return (
     <main className="admin-view">
       <div className="toolbar operator-heading">
@@ -288,7 +304,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                   <button
                     type="button"
                     aria-pressed={selectedPlayer?.id === p.id}
-                    disabled={submittingGrant}
+                    disabled={submittingGrant || clearingSession}
                     onClick={() => setSelectedPlayer(p)}
                   >
                     {selectedPlayer?.id === p.id ? (
@@ -316,7 +332,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
           <div className="grant">
             <h3>Grant details</h3>
             <form onSubmit={handleGrantSubmit}>
-              <fieldset disabled={submittingGrant}>
+              <fieldset disabled={submittingGrant || clearingSession}>
                 <label>
                   Title
                   <select
@@ -335,6 +351,14 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                   <p role="status" className="small muted">
                     Loading grant limits…
                   </p>
+                )}
+                {policy?.activeSessionPolicy === "reject_if_active" && selectedPlayer && (
+                  <div className="session-action">
+                    <p className="small muted">If <strong>{selectedPlayer.username}</strong> has closed {capabilities?.titleName} and the grant is still blocked, clear the stale Title Session.</p>
+                    <button type="button" onClick={clearStaleSession}>
+                      {clearingSession ? "Clearing Title Session…" : "Clear Stale Title Session"}
+                    </button>
+                  </div>
                 )}
                 {policy && !policy.supported && (
                   <div className="banner err">

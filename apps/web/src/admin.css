@@ -144,6 +144,18 @@
 .limits .number {
   color: var(--text);
 }
+.session-action {
+  padding: 16px;
+  background: var(--well);
+  border-left: 4px solid var(--warn);
+}
+.session-action strong {
+  color: var(--text);
+}
+.session-action button {
+  margin-top: 12px;
+  color: var(--warn);
+}
 .safety {
   padding: 12px 16px;
   background: var(--well);

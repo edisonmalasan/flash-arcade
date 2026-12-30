@@ -57,6 +57,7 @@ export function createLauncherApi(hubUrl: string, fetchImpl?: typeof fetch) {
   const api = createHubApi({
     baseUrl,
     fetchImpl,
+    clientMode: "desktop-launcher",
     desktopSession:
       baseUrl === globalThis.location?.origin
         ? undefined
