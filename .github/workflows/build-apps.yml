@@ -117,6 +117,11 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Setup Gradle 8.10
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
@@ -125,9 +130,11 @@ jobs:
           pnpm --filter @flash-arcade/shared build
           pnpm --filter @flash-arcade/android build
 
-      - name: Sync Capacitor Android project
+      - name: Install Capacitor 6 Android bridge and sync web assets
         working-directory: apps/android
-        run: npx cap sync android
+        run: |
+          pnpm add @capacitor/core@6 @capacitor/android@6 @capacitor/cli@6 --no-frozen-lockfile
+          npx cap sync android
 
       - name: Build Android APK (signed release or debug-key fallback)
         working-directory: apps/android/android
@@ -137,18 +144,14 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          chmod +x ./gradlew
           mkdir -p ../../../dist-artifacts
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
-            ./gradlew assembleRelease \
-              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
-              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
-              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            export ANDROID_KEYSTORE_PATH="$(pwd)/app/release.keystore"
+            gradle assembleRelease --no-daemon
             cp app/build/outputs/apk/release/app-release.apk ../../../dist-artifacts/FlashArcade.apk
           else
-            ./gradlew assembleRelease
+            gradle assembleRelease --no-daemon
             if [ -f app/build/outputs/apk/release/app-release.apk ]; then
               cp app/build/outputs/apk/release/app-release.apk ../../../dist-artifacts/FlashArcade.apk
             elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
