@@ -22,6 +22,7 @@ function sampleTitle(overrides: Partial<CatalogTitleSummary> = {}): CatalogTitle
     clientRuntimes: ["Ruffle WASM", "Flash Player 32"],
     deliveryChannels: ["Web", "Desktop"],
     desktopRunner: "ppapi-kiosk",
+    androidRunner: "none",
     socialProjectionMode: "friend_filtered",
     desiredAvailability: "Online",
     effectiveAvailability: "Online",

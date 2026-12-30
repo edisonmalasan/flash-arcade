@@ -191,12 +191,46 @@ export function createAndroidApi(
       requestJson<HubHealthResponse>(hubUrl, "/api/health", { method: "GET" }, fetchImpl),
     getPublicConfig: async () => {
       try {
-        return await requestJson<PublicHubConfig>(
-          hubUrl,
-          "/api/config/public",
-          { method: "GET" },
-          fetchImpl,
-        );
+        const raw = await requestJson<
+          PublicHubConfig & {
+            domain?: string;
+            downloads?: {
+              android?: { url?: string | null; sha256?: string | null };
+              androidAirRunners?: Record<
+                string,
+                { filename?: string; version?: string; url?: string | null; sha256?: string | null }
+              >;
+            };
+          }
+        >(hubUrl, "/api/config/public", { method: "GET" }, fetchImpl);
+        const mappedCompanions: Record<string, CompanionRuntimeDownload> = {
+          ...(raw.airCompanions ?? {}),
+        };
+        if (raw.downloads?.androidAirRunners) {
+          for (const [slug, item] of Object.entries(raw.downloads.androidAirRunners)) {
+            if (item?.url && !mappedCompanions[slug]) {
+              mappedCompanions[slug] = {
+                titleSlug: slug,
+                packageName:
+                  slug === "ninja-saga"
+                    ? "org.flasharcade.air.ninjasaga"
+                    : slug === "backyard-monsters"
+                      ? "org.flasharcade.air.bym"
+                      : `org.flasharcade.air.${slug.replace(/[^a-z0-9]/gi, "")}`,
+                version: item.version ?? "0.1.0",
+                downloadUrl: item.url,
+                sha256: item.sha256 ?? "",
+              };
+            }
+          }
+        }
+        return {
+          ...raw,
+          turnstileSiteKey: raw.turnstileSiteKey ?? undefined,
+          androidApkUrl: raw.androidApkUrl ?? raw.downloads?.android?.url ?? undefined,
+          androidApkSha256: raw.androidApkSha256 ?? raw.downloads?.android?.sha256 ?? undefined,
+          ...(Object.keys(mappedCompanions).length > 0 ? { airCompanions: mappedCompanions } : {}),
+        };
       } catch (err) {
         if (err instanceof AndroidApiError && err.status === 404) {
           return {};

@@ -15,7 +15,7 @@ Per **ADR 0003**, no `.apk`, `.swf`, `.air`, `.keystore`, `.jks`, or `.jar` bina
 2. Install Capacitor 6 dependencies in a clean build step (or CI workspace) and sync web assets into `android/`:
    ```bash
    cd apps/android
-   npm install --no-save @capacitor/core@6 @capacitor/android@6 @capacitor/cli@6
+   pnpm add @capacitor/core@6 @capacitor/android@6 @capacitor/cli@6 --no-frozen-lockfile
    npx cap sync android
    ```
 3. Build the release APK with Gradle (JDK 17 + Android SDK 35):

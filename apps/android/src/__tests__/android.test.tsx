@@ -131,6 +131,7 @@ describe("@flash-arcade/android playability gating", () => {
         clientRuntimes: ["Ruffle WASM"],
         deliveryChannels: ["Web", "Desktop"],
         desktopRunner: "ppapi-kiosk",
+        androidRunner: "ruffle-webview",
         socialProjectionMode: "friend_filtered",
         desiredAvailability: "Online",
         effectiveAvailability: "Online",

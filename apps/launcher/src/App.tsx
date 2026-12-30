@@ -32,6 +32,46 @@ export function LauncherApp() {
   const api = useMemo(() => createLauncherApi(hubUrl), [hubUrl]);
   const suffix = import.meta.env.VITE_FA_PLAY_SUBDOMAIN_SUFFIX || derivePlaySubdomainSuffix(hubUrl);
 
+  useEffect(() => {
+    const tauriEvents = (
+      globalThis.window as
+        | (Window & {
+            __TAURI__?: {
+              event?: {
+                listen: (
+                  name: string,
+                  cb: (ev: { payload: string }) => void,
+                ) => Promise<() => void>;
+              };
+            };
+          })
+        | undefined
+    )?.__TAURI__?.event;
+    const host = nativeHost();
+    if (!tauriEvents || !host) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void tauriEvents
+      .listen("fa://deep-link", ({ payload }) => {
+        if (!active || typeof payload !== "string") return;
+        try {
+          const playSubdomainSuffix = resolveSuffix(suffix, payload);
+          prepareDesktopLaunch(payload, playSubdomainSuffix);
+          void host.invoke("launch_desktop_title", { deepLink: payload, playSubdomainSuffix });
+        } catch {
+          // Reject malformed or untrusted deep links silently
+        }
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [suffix]);
+
   async function launch(title: CatalogTitleSummary, ticket: LaunchResponse) {
     const playSubdomainSuffix = resolveSuffix(suffix, ticket.launchUrl);
     const plan = validateIssuedLaunch(title, ticket, playSubdomainSuffix);
