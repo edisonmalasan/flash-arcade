@@ -934,8 +934,11 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     const launcherLogin = await rlApp.inject({
       method: "POST",
       url: "/api/auth/login",
-      headers: { "x-fa-client-mode": "desktop-launcher" },
-      payload: { identifier: "seeded_player", password: "Password123!" },
+      payload: {
+        identifier: "seeded_player",
+        password: "Password123!",
+        clientMode: "desktop-launcher",
+      },
     });
     expect(launcherLogin.statusCode).toBe(200);
     const bearer = launcherLogin.json().sessionToken as string;

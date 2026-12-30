@@ -273,6 +273,7 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
       maxAge: 60 * 60 * 24 * 14,
     });
     const isDesktopLauncher =
+      body.clientMode === "desktop-launcher" ||
       String(request.headers["x-fa-client-mode"] ?? "").toLowerCase() === "desktop-launcher";
     return isDesktopLauncher ? { player, sessionToken: sessionId } : { player };
   });

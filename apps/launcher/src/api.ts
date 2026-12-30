@@ -98,8 +98,7 @@ export function createLauncherApi(hubUrl: string, fetchImpl: typeof fetch = fetc
         "/api/auth/login",
         {
           method: "POST",
-          headers: { "x-fa-client-mode": "desktop-launcher" },
-          body: JSON.stringify({ identifier, password }),
+          body: JSON.stringify({ identifier, password, clientMode: "desktop-launcher" }),
         },
         fetchImpl,
       );

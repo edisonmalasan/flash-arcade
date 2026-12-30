@@ -72,6 +72,7 @@ export type VerifyEmailInput = z.infer<typeof VerifyEmailInputSchema>;
 export const LoginInputSchema = z.object({
   identifier: z.string().trim().min(3),
   password: z.string().min(1),
+  clientMode: z.enum(["web", "desktop-launcher"]).optional(),
 });
 export type LoginInput = z.infer<typeof LoginInputSchema>;
 
