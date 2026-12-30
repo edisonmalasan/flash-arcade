@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { credit } from "./grants.mjs";
 
 export const tokenHash = token => createHash("sha256").update(token).digest("hex");
 
@@ -24,12 +25,24 @@ export class Launches {
     for (const close of live.sockets) close();
   }
 
+  forUpgrade(identity) {
+    if (!this.#pending.has(identity.playerId)) return this.current(identity);
+  }
+
+  exclusive(playerId, callback) {
+    const previous = this.#pending.get(playerId);
+    const operation = (previous ?? Promise.resolve()).catch(() => {})
+      .then(() => callback(this.#active.get(playerId))).finally(() => {
+        if (this.#pending.get(playerId) === operation) this.#pending.delete(playerId);
+      });
+    this.#pending.set(playerId, operation);
+    return operation;
+  }
+
   change(identity, reset = false) {
     const { playerId, sessionId, playerName } = identity;
-    const previous = this.#pending.get(playerId);
-    const operation = (previous ?? Promise.resolve()).catch(() => {}).then(async () => {
+    return this.exclusive(playerId, async old => {
       if (this.#retired.has(sessionId) || (reset && !this.current(identity))) return;
-      const old = this.#active.get(playerId);
       if (old) {
         if (old.sessionId !== sessionId) {
           // Caddy cannot issue fresh signatures for a superseded Title Session.
@@ -49,11 +62,7 @@ export class Launches {
       launch.timer = setTimeout(() => this.#drop(launch), launch.until - Date.now()).unref();
       this.#active.set(playerId, launch);
       return launch;
-    }).finally(() => {
-      if (this.#pending.get(playerId) === operation) this.#pending.delete(playerId);
     });
-    this.#pending.set(playerId, operation);
-    return operation;
   }
 }
 
@@ -65,6 +74,7 @@ export function mongoStore(db, { createProfile, canonicalName }) {
   return {
     async init() {
       await users.createIndex({ playerId: 1 }, { unique: true });
+      await users.createIndex({ "faGrants.grantId": 1 }, { unique: true, sparse: true });
       await sessions.createIndex({ tokenHash: 1 }, { unique: true });
       await sessions.createIndex({ playerId: 1, launchId: 1, owner: 1, createdAt: -1 });
       await sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
@@ -72,9 +82,11 @@ export function mongoStore(db, { createProfile, canonicalName }) {
       await invites.createIndex({ recipient: 1, sender: 1 }, { unique: true });
     },
     ping: () => db.command({ ping: 1 }, { timeoutMS: 1500 }),
+    credit: (grant, resource, connected) => credit(users, grant, resource, connected),
 
     async profile({ playerId, playerName: dname }, reset) {
-      const existing = await users.findOne({ playerId }, { projection: { id: 1, dname: 1 } });
+      const projection = reset ? { faGrants: 1, faLastGrant: 1 } : { id: 1, dname: 1 };
+      const existing = await users.findOne({ playerId }, { projection });
       if (existing && !reset) {
         if (existing.dname !== dname) {
           await users.updateOne({ playerId }, { $set: { dname, usr: dname, dnameCanonical: canonicalName(dname) } });
@@ -89,6 +101,11 @@ export function mongoStore(db, { createProfile, canonicalName }) {
       if (id >= 900_000_000) throw new Error("Reserved bot ID range");
       const profile = createProfile({ id, dname });
       delete profile.passwordHash;
+      // Reset progression, never the durable record of already-applied grants.
+      if (existing?.faGrants) {
+        profile.faGrants = existing.faGrants;
+        profile.faLastGrant = existing.faLastGrant;
+      }
       await users.replaceOne({ playerId }, { ...profile, playerId }, { upsert: true });
       return profile;
     },

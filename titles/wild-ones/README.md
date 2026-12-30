@@ -14,6 +14,39 @@ Caddy redeems Launch Tickets at the Core API and blocks public health probes. It
 * GET `/api/friends` lists only current Friends who have launched this Title. Create a named room in the movie, select a Friend in the page header and choose Invite to room. POST `/api/invites` accepts a recipient Player ID. The adapter gets the room name from the engine's owner ticket. Invitations appear beside the sender in the recipient's menu for the ticket's remaining lifetime (up to ten minutes). Enter that name in the movie's Join dialog. The engine checks Friend membership on named joins and again on game connection. Public quick play, leaderboard lookups and bot.controller.js remain available.
 * Internal GET `/health` checks MongoDB and TCP readiness. Asset delivery needs a separate browser smoke test.
 
+## Progress-safe Admin Grants
+
+Only the two top-level balances in the native MongoDB `users` document qualify. At 94c6a6b, `shared/profile.js` initializes gold to 200 and treats to 15. The lobby purchases in `game/handler.js` and match settlement in `game/slot.js` use these independently of XP. Both ceilings leave room for subsequent rewards within signed AS3 32-bit integers. A grant exceeding a limit fails in full.
+
+| Resource | Per grant | Maximum resulting balance |
+| --- | ---: | ---: |
+| Gold (`gold`) | 1–10,000 | 1,000,000 |
+| Treats (`treats`) | 1–100 | 10,000 |
+
+There is no standalone coins field. Pet gold tracks earnings. Stat points and the compact st field are coupled to stat allocation. The allowlist excludes both, plus XP, level, tutorials, quests, login streak, skills, pets, combat stats, medals, weapons, durability, food, inventory, maps, flags, memberships, promotions, gift timers, match state and transaction history. See `adminGrants.excludedFields` in the Title manifest. No item or character IDs are accepted.
+
+The Core API audits requests and checks the Title Session under `reject_if_active`. Caddy blocks public `/_fa/internal*`. Internal POST `/_fa/internal/admin-grant` verifies the shared Admin Grant HMAC and strict request schema. A missing save returns 404. The adapter also returns 409 while any bridge for the target is open. Closing a tab may leave the Core Title Session active until revoked or expired.
+
+Lobby and game clients cache balances. Disconnect removes clients without an unconditional profile flush, but `persistLobbyPlayer` can start asynchronous whole-profile saves and match settlement has a snapshot fallback. The patch compares the last grant marker on those writes. An old snapshot cannot overwrite a newer credit. Normal purchase debits and match rewards use atomic increments. The adapter queues grants with launches and resets and blocks upgrades during the write.
+
+A single journaled MongoDB update checks the numeric profile ID, prior balance and unused grant ID, increments the currency, appends a receipt and advances the marker. A unique sparse index prevents reuse across Players. Exact retries return the original before/after values even after a reset, which retains receipts. Conflicting retries return 409. Keep one web replica.
+
+## Local Node 26 runner
+
+From the repository root, set `FA_GATEWAY_HMAC_SECRET` to the same development secret as the Core API and run
+
+```sh
+pnpm --filter @flash-arcade/shared build
+node titles/wild-ones/local.mjs
+```
+
+The runner uses Git and npm to stage only the pinned server code and dependencies outside Git. By default it starts a real loopback MongoDB 8.2.1 with persistent WiredTiger storage. The first run downloads the MongoDB distribution unless you set `MONGO_URI` to a dedicated instance. Use a separate database for testing. The local database name defaults to `wild_ones_local` and can be changed with `DB_NAME`.
+
+* `FA_WILD_ONES_DATA_DIR` defaults to `fa-wild-ones-local` under the OS temporary directory. Use an absolute writable path outside the repository. Optionally point `FA_WILD_ONES_UPSTREAM` to a Git checkout containing the pinned commit.
+* HTTP listens on 127.0.0.1 with `FA_WILD_ONES_PORT` defaulting to 5058. The private TCP port is ephemeral unless set with `FA_WILD_ONES_GAME_PORT`. The dev edge defaults to `http://wild-ones.play.localhost:8080`. Set `FA_EDGE_PORT` or `TITLE_ORIGIN` to match your setup. Launch via the hub so the edge signs HTTP and socket requests.
+* With no `FA_WILD_ONES_ASSETS`, the local page explicitly shows a lobby-only diagnostic. It uses a real WebSocket, TCP login and native profile and only permits login and ping. Health confirms storage and TCP connectivity. For gameplay, set `FA_WILD_ONES_ASSETS` to the external tree described below. Without a CDN URL the same directory must also contain `gamewo-v26.swf` and the complete `ruffle/` distribution. Local HTTP uses ws and production HTTPS uses wss.
+* In a second shell with the same local settings, run `node titles/wild-ones/tests/live.mjs` against a disposable runner. It creates a random Player and exercises missing-save handling, native login, socket conflicts, both grants, replay and a fresh login. This directly checks the internal adapter with test signatures. Only the Core API provides administrator authorization and audit logging.
+
 ## Provision and deploy
 
 1. Stage authorized files outside Git at `${FA_ASSET_CDN_BASE_URL}/wild-ones/` using the paths in `assets.manifest.json`. Verify the v26 digest against the manifest. Record and verify the remaining pack digests at provisioning time. PENDING_PROVISION entries have no verified digest yet. Keep the optional legacy movies offline.

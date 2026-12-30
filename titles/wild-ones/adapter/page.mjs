@@ -1,4 +1,4 @@
-export function gamePage({ dname, snum }, origin, cdn) {
+export function gamePage({ dname, snum }, origin, cdn, lobbyOnly = false) {
   const vars = JSON.stringify({ dname, snum, net: "M", cdnversion: "v26", jotscaleroot: origin + "/" })
     .replaceAll("<", "\\u003c");
   return `<!doctype html>
@@ -11,11 +11,11 @@ button,select{font:inherit;padding:.25rem .6rem}main{min-height:0}main>*{width:1
 </style>
 <header><strong id="name"></strong><select id="friends" aria-label="Friends"></select>
 <button id="invite">Invite to room</button><output id="status"></output></header>
-<main></main>
+<main>${lobbyOnly ? "Local lobby check only. Supply FA_WILD_ONES_ASSETS for Ruffle gameplay." : ""}</main>
 <script>
 const parameters = ${vars};
 document.querySelector("#name").textContent = parameters.dname;
-const proxyUrl = "wss://" + location.host + "/socket";
+const proxyUrl = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/socket";
 const socketProxy = ["localhost",location.hostname].flatMap(host =>
   [80,8000,443].map(port => ({host,port,proxyUrl})));
 window.RufflePlayer = {config:{socketProxy, autoplay:"on", scale:"showAll", frameRate:24,
@@ -40,7 +40,7 @@ document.querySelector("#invite").onclick = async () => {
 roster();
 setInterval(roster,30000);
 </script>
-<script src="${cdn}/ruffle/ruffle.js"></script>
+${lobbyOnly ? lobbyCheck : `<script src="${cdn}/ruffle/ruffle.js"></script>
 <script>
 async function play(){
   const player = window.RufflePlayer.newest().createPlayer();
@@ -48,5 +48,35 @@ async function play(){
   await player.load({url:"/gamewo-v26.swf",parameters});
 }
 play().catch(() => {statusText.textContent="Unable to load Wild Ones. Reload to retry."});
-</script></html>`;
+</script>`}</html>`;
 }
+
+// Exercise the real lobby login when local client assets are unavailable.
+const lobbyCheck = String.raw`
+<script>
+friends.hidden = true;
+document.querySelector("#invite").hidden = true;
+const socket = new WebSocket(proxyUrl);
+socket.binaryType = "arraybuffer";
+socket.onopen = () => {
+  const encode = s => new TextEncoder().encode(s);
+  const login = JSON.stringify({command:"logIn", dname:parameters.dname, snum:parameters.snum});
+  socket.send(encode("POST /fa/lobby HTTP/1.1\r\n\r\n" + String(encode(login).length).padStart(6,"0") + login));
+};
+let bytes = new Uint8Array();
+socket.onmessage = event => {
+  const combined = new Uint8Array(bytes.length + event.data.byteLength);
+  combined.set(bytes);
+  combined.set(new Uint8Array(event.data), bytes.length);
+  bytes = combined;
+  const header = new TextDecoder().decode(bytes.subarray(0,256));
+  const start = header.indexOf("\r\n\r\n") + 4;
+  if (start < 4 || bytes.length < start + 6) return;
+  const end = start + 6 + Number(header.slice(start, start+6));
+  if (bytes.length < end) return;
+  const player = JSON.parse(new TextDecoder().decode(bytes.subarray(start+6,end)));
+  statusText.textContent = "Lobby connected · Gold " + player.gold + " · Treats " + player.treats;
+  socket.onmessage = null;
+};
+socket.onclose = () => { statusText.textContent = "Lobby disconnected"; };
+</script>`;

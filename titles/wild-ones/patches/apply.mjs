@@ -31,6 +31,16 @@ edit("game/client/client.lobby.js", [
             this.WOPW.getGame(this.gameId).faOwner === this.fa.playerId)`]
 ]);
 
+// Whole-profile saves can still be in flight after the bridge closes. Keep
+// the marker off the wire and require it on every cached snapshot write.
+for (const scope of ["game", "lobby"]) {
+  edit("game/client/client." + scope + ".js", [
+    ["this.player.id = doc.id;", "this.faLastGrant = doc.faLastGrant ?? null;\n        this.player.id = doc.id;"],
+    ['return this.db.update({"id" : this.player.id}, this.player);',
+     "return this.db.update({ id: this.player.id, faLastGrant: this.faLastGrant }, this.player);"]
+  ]);
+}
+
 edit("game/database.js", [
   ["async createGameSession(userId, gameId)", "async createGameSession(userId, gameId, fa, owner)"],
   ["gameJoinExpiresAt: new Date", "playerId: fa.playerId, launchId: fa.launchId, owner,\n      gameJoinExpiresAt: new Date"],

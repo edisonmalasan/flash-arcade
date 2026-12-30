@@ -25,11 +25,11 @@ FROM node:24-bookworm-slim AS headers
 WORKDIR /build
 COPY packages/shared/src src
 RUN npm install --no-save esbuild@0.25.12 zod@3.25.76 \
- && ./node_modules/.bin/esbuild src/headers-node.ts --bundle --platform=node --format=esm --outfile=headers-node.js
+ && ./node_modules/.bin/esbuild src/headers-node.ts src/admin-grants.ts --bundle --platform=node --format=esm --outdir=dist
 
 FROM node:24-bookworm-slim AS web
 WORKDIR /app
-COPY --from=headers /build/headers-node.js packages/shared/dist/headers-node.js
+COPY --from=headers /build/dist packages/shared/dist
 COPY --from=source /upstream/web/node_modules node_modules
 COPY --from=source /upstream/shared shared
 COPY titles/wild-ones/title.manifest.json titles/wild-ones/

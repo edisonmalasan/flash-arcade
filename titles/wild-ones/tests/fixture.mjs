@@ -21,6 +21,10 @@ export function signed(overrides = {}) {
 // Exercise the production store's filters and projections without a Mongo daemon.
 function matches(doc, query) {
   return Object.entries(query).every(([key, v]) => {
+    if (key === "faGrants.grantId") {
+      const ids = (doc.faGrants ?? []).map(receipt => receipt.grantId);
+      return v?.$ne ? !ids.includes(v.$ne) : ids.includes(v);
+    }
     if (v?.$in) return v.$in.includes(doc[key]) && doc[key] !== v.$ne;
     if (v?.$gt) return doc[key] > v.$gt;
     return doc[key] === v;
@@ -34,7 +38,12 @@ class Collection {
     return { toArray: () => rows.map(doc => projection ?
       Object.fromEntries(Object.entries(doc).filter(([key]) => projection[key])) : doc) };
   }
-  findOne(query, options) { return this.find(query, options).toArray()[0]; }
+  findOne(query, options) {
+    const doc = this.find(query, options).toArray()[0];
+    const match = options?.projection?.faGrants?.$elemMatch;
+    if (doc && match) doc.faGrants = doc.faGrants.filter(item => matches(item, match));
+    return doc;
+  }
   findOneAndUpdate(query, update) {
     const doc = this.findOne(query) ?? this.insertOne({ ...query, value: 0 });
     doc.value += update.$inc.value;
@@ -43,7 +52,14 @@ class Collection {
   insertOne(doc) { this.rows.push(doc); return doc; }
   deleteMany(query) { this.rows = this.rows.filter(doc => !matches(doc, query)); }
   replaceOne(query, doc) { this.deleteMany(query); this.insertOne(doc); }
-  updateOne(query, update) { Object.assign(this.findOne(query) ?? this.insertOne(query), update.$set); }
+  updateOne(query, update, options) {
+    const doc = this.findOne(query) ?? (options?.upsert && this.insertOne(query));
+    if (!doc) return { modifiedCount: 0 };
+    Object.assign(doc, update.$set);
+    for (const [key, value] of Object.entries(update.$inc ?? {})) doc[key] += value;
+    for (const [key, value] of Object.entries(update.$push ?? {})) (doc[key] ??= []).push(value);
+    return { modifiedCount: 1 };
+  }
 }
 
 export async function fixture(t, accept) {
@@ -54,7 +70,8 @@ export async function fixture(t, accept) {
   };
   const store = mongoStore(db, {
     canonicalName: name => name.toLowerCase(),
-    createProfile: ({ id, dname }) => ({ id, dname, serialNumber: randomUUID(), gold: 200,
+    createProfile: ({ id, dname }) => ({ id, dname, serialNumber: randomUUID(), gold: 200, treats: 15,
+      xp: 100, level: 1, statPoints: 50, ownedPets: { "1": { gold: 3 } },
       userWeaponsOwned: { mortar: 99 }, passwordHash: "never sent" })
   });
   const connections = [];
