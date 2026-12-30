@@ -1,0 +1,27 @@
+services:
+  title-tetris-battle:
+    build:
+      # Compose resolves build paths from the first file, infra/docker-compose.yml.
+      context: ..
+      dockerfile: titles/tetris-battle/Dockerfile
+    restart: unless-stopped
+    environment:
+      FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
+    expose: ["5061"]
+    networks: [flash-arcade-internal]
+    volumes:
+      - fa_tetris_battle_data:/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5061/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  fa_tetris_battle_data:
+    name: fa_tetris_battle_data
+
+networks:
+  flash-arcade-internal: !override
+    name: flash-arcade-internal
+    external: true
