@@ -236,3 +236,42 @@ test("Admin Grants stop at the balance cap", async () => {
   assert.equal(result.body.code, "BALANCE_CAP_EXCEEDED");
   assert.equal((await state(alice)).coins, 99_999_900);
 });
+
+test("frame-ancestors CSP defaults to 'none' and strictly validates FA_HUB_ORIGIN", async () => {
+  const cspFor = async (hubOrigin) => {
+    const prev = process.env.FA_HUB_ORIGIN;
+    if (hubOrigin === undefined) delete process.env.FA_HUB_ORIGIN;
+    else process.env.FA_HUB_ORIGIN = hubOrigin;
+    const srv = createAdapter({ secret, dbPath: join(dir, "csp.sqlite"), now: () => clock });
+    try {
+      await new Promise((resolve) => srv.listen(0, "127.0.0.1", resolve));
+      const res = await fetch(`http://127.0.0.1:${srv.address().port}/health`);
+      return res.headers.get("content-security-policy");
+    } finally {
+      if (prev === undefined) delete process.env.FA_HUB_ORIGIN;
+      else process.env.FA_HUB_ORIGIN = prev;
+      srv.closeAllConnections();
+      await new Promise((resolve) => srv.close(resolve));
+    }
+  };
+
+  assert.match(await cspFor(undefined), /frame-ancestors 'none'/);
+  assert.match(await cspFor("https://arcade.example"), /frame-ancestors https:\/\/arcade\.example(?:;|$)/);
+  assert.match(await cspFor("http://localhost:8080"), /frame-ancestors http:\/\/localhost:8080(?:;|$)/);
+  assert.match(await cspFor("http://127.0.0.1:8080"), /frame-ancestors http:\/\/127\.0\.0\.1:8080(?:;|$)/);
+
+  for (const bad of [
+    "",
+    "*",
+    "https://*.arcade.example",
+    "http://arcade.example",
+    "https://arcade.example/",
+    "https://arcade.example/play",
+    "https://arcade.example; script-src *",
+    " https://arcade.example",
+    "https://user:pass@arcade.example",
+    "javascript:alert(1)",
+  ]) {
+    assert.match(await cspFor(bad), /frame-ancestors 'none'/, JSON.stringify(bad));
+  }
+});

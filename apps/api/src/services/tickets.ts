@@ -235,6 +235,25 @@ export class TicketGatewayService {
     );
   }
 
+  async revokeOwnTitleSession(
+    player: PlayerRecord,
+    titleSlug: string,
+  ): Promise<{ ok: true; titleSlug: string; revoked: boolean }> {
+    const resolved = await this.catalog.getTitle(titleSlug);
+    if (!resolved) {
+      throw new DomainError(404, "TITLE_NOT_FOUND", `Unknown Title '${titleSlug}'.`);
+    }
+    const revoked = await this.ephemeralStore.revokeActiveTitleSession(player.id, titleSlug);
+    await this.dataStore.recordAuditLog({
+      actorPlayerId: player.id,
+      action: "title_session.exited_by_player",
+      targetType: "title",
+      targetId: titleSlug,
+      metadata: { playerId: player.id, revoked },
+    });
+    return { ok: true, titleSlug, revoked };
+  }
+
   async requestSaveReset(
     player: PlayerRecord,
     titleSlug: string,

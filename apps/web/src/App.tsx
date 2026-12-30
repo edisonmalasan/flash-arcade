@@ -13,6 +13,7 @@ import { CheckIn, Friends, Profile, type AuthMode } from "./components/PlayerVie
 
 import type { PublicConfigResponse } from "./api.js";
 import { Downloads } from "./components/Downloads.js";
+import { PlayShell } from "./components/PlayShell.js";
 import { readRoute, routePath, tabs, type ReturnTo, type Route, type Tab } from "./routes.js";
 
 const offlineTitles: CatalogTitleSummary[] = DEFAULT_TITLE_CATALOG.map((title) => ({
@@ -50,10 +51,15 @@ export function App() {
   const [route, setRoute] = useState<Route>(currentRoute);
   const { tab } = route;
   const heading =
-    route.tab === "auth" ? authHeadings[route.mode] : route.tab === "floor" ? null : pageHeadings[route.tab];
+    route.tab === "auth"
+      ? authHeadings[route.mode]
+      : route.tab === "floor" || route.tab === "play"
+        ? null
+        : pageHeadings[route.tab];
 
   const page = useRef<HTMLDivElement>(null);
   const navigation = useRef<HTMLDivElement>(null);
+  const playBackGuardRef = useRef<(() => boolean) | null>(null);
   const [compact, setCompact] = useState(() => matchMedia("(max-width: 800px)").matches);
   useEffect(() => {
     const media = matchMedia("(max-width: 800px)");
@@ -62,12 +68,21 @@ export function App() {
     return () => media.removeEventListener("change", change);
   }, []);
   useEffect(() => {
+    const suffix = hostMode === "desktop" ? " · Flash Arcade Desktop Launcher" : " · Flash Arcade";
+    if (route.tab === "play") {
+      const activeTitle = titles?.find((t) => t.slug === route.slug);
+      document.title = (activeTitle?.name ?? route.slug) + suffix;
+      return;
+    }
     const name = route.tab === "auth" ? authHeadings[route.mode] : tabs[route.tab];
-    document.title = name + (hostMode === "desktop" ? " · Flash Arcade Desktop Launcher" : " · Flash Arcade");
-  }, [route, hostMode]);
+    document.title = name + suffix;
+  }, [route, hostMode, titles]);
 
   useEffect(() => {
     function restore() {
+      if (playBackGuardRef.current?.()) {
+        return;
+      }
       if (navigation.current?.matches(":popover-open")) navigation.current.hidePopover();
       setRoute(readRoute(location, hostMode, history.state?.returnTo));
       setNotice(null);
@@ -109,7 +124,11 @@ export function App() {
   function signedIn(player: PlayerPublic) {
     setPlayer(player);
     const next = route.tab === "auth" ? route.returnTo : undefined;
-    if (next?.tab === "downloads" && hostMode === "web") {
+    if (next?.tab === "play" && hostMode === "web") {
+      navigate({ tab: "play", slug: next.slug }, true);
+    } else if (next?.tab === "downloads" && next.open === "Web" && next.target && hostMode === "web") {
+      navigate({ tab: "play", slug: next.target.slug }, true);
+    } else if (next?.tab === "downloads" && hostMode === "web") {
       // Only an explicit installed-app action can resume a launch. Reloading the receipt never replays it.
       navigate({ tab: "downloads", target: next.target, resume: next.open }, true);
     } else if (next && (next.tab === "profile" || next.tab === "friends" || (next.tab === "admin" && player.role === "Admin"))) {
@@ -184,6 +203,22 @@ export function App() {
     } catch (err) {
       notify(err instanceof Error ? err.message : "Sign out failed.", true);
     }
+  }
+
+  if (route.tab === "play" && hostMode === "web") {
+    return (
+      <PlayShell
+        slug={route.slug}
+        titles={titles}
+        offline={offline}
+        player={player}
+        sessionReady={sessionReady}
+        backGuardRef={playBackGuardRef}
+        onExit={() => navigate({ tab: "floor" }, true)}
+        onSignIn={(message) => checkIn("login", message, { tab: "play", slug: route.slug })}
+        onGetApp={(target) => navigate({ tab: "downloads", target })}
+      />
+    );
   }
 
   return (
@@ -283,8 +318,9 @@ export function App() {
               selectedSlug={selectedSlug}
               onSelect={setSelectedSlug}
               player={player}
-              onSignIn={(message) => checkIn("login", message)}
+              onSignIn={(message, returnTo) => checkIn("login", message, returnTo)}
               onGetApp={(target) => navigate({ tab: "downloads", target })}
+              onPlayWeb={(slug) => navigate({ tab: "play", slug })}
             />
           ) : (
             <main className="panel" role="status">
@@ -300,6 +336,7 @@ export function App() {
             target={route.target}
             resume={route.resume}
             onSignIn={(open) => checkIn("login", "Sign in to open this Title.", { tab: "downloads", target: route.target, open })}
+            onPlayWeb={(slug) => navigate({ tab: "play", slug })}
           />
         )}
         {route.tab === "auth" && (

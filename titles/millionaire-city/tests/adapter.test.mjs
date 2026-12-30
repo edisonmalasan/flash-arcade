@@ -136,6 +136,39 @@ test("launcher uses configured origins, escaped Player identity and same-origin 
   assert.equal((await request(data + "..%2f..%2f..%2fsaves.sqlite", signed())).status, 404);
 });
 
+test("launcher CSP frame-ancestors allows only a strictly validated Hub origin", async t => {
+  const cspFor = async options => {
+    const app = await start(t, options);
+    const res = await app.request("/launcher", signed());
+    assert.equal(res.status, 200);
+    return res.headers.get("content-security-policy");
+  };
+  assert.match(await cspFor({}), /(?:^|;\s*)frame-ancestors 'none'(?:;|$)/);
+  assert.match(
+    await cspFor({ hubOrigin: "https://arcade.test" }),
+    /(?:^|;\s*)frame-ancestors https:\/\/arcade\.test(?:;|$)/,
+  );
+  assert.match(
+    await cspFor({ hubOrigin: "http://localhost:8080", local: true }),
+    /(?:^|;\s*)frame-ancestors http:\/\/localhost:8080(?:;|$)/,
+  );
+  for (const invalid of [
+    "*",
+    "https://*",
+    "https://*.arcade.test",
+    "http://arcade.test",
+    "https://arcade.test/",
+    "https://arcade.test/play",
+    "https://arcade.test?x=1",
+    "https://arcade.test#top",
+    "https://user:pass@arcade.test",
+    "not-a-url",
+    "https://arcade.test; script-src 'unsafe-eval'",
+  ]) {
+    assert.match(await cspFor({ hubOrigin: invalid }), /(?:^|;\s*)frame-ancestors 'none'(?:;|$)/, invalid);
+  }
+});
+
 test("form login and nested commands discard hostile identity fields, URL parameters and cookies", async t => {
   const { request, profile } = await start(t);
   const spoof = { uid: bob, token: bob, oauth_token: bob, USERID: bob, user_key: bob, userName: "Mallory" };

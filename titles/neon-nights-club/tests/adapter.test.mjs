@@ -377,3 +377,44 @@ test("local.mjs solo mode is playable on loopback and refuses foreign hosts", as
   });
   assert.equal(status, 401);
 });
+
+test("frame-ancestors CSP defaults to 'none' and strictly validates FA_HUB_ORIGIN", async () => {
+  const dbPath = join(mkdtempSync(join(temp, "csp-")), "club.sqlite");
+  const cspFor = async (hubOrigin) => {
+    const prev = process.env.FA_HUB_ORIGIN;
+    if (hubOrigin === undefined) delete process.env.FA_HUB_ORIGIN;
+    else process.env.FA_HUB_ORIGIN = hubOrigin;
+    const server = createAdapter({ secret, dbPath });
+    try {
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const res = await fetch(`http://127.0.0.1:${server.address().port}/health`);
+      return res.headers.get("content-security-policy");
+    } finally {
+      if (prev === undefined) delete process.env.FA_HUB_ORIGIN;
+      else process.env.FA_HUB_ORIGIN = prev;
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  };
+
+  assert.match(await cspFor(undefined), /frame-ancestors 'none'/);
+  assert.match(await cspFor("https://arcade.example"), /frame-ancestors https:\/\/arcade\.example(?:;|$)/);
+  assert.match(await cspFor("http://localhost:8080"), /frame-ancestors http:\/\/localhost:8080(?:;|$)/);
+  assert.match(await cspFor("http://127.0.0.1:8080"), /frame-ancestors http:\/\/127\.0\.0\.1:8080(?:;|$)/);
+
+  for (const bad of [
+    "",
+    "*",
+    "https://*.arcade.example",
+    "http://arcade.example",
+    "https://arcade.example/",
+    "https://arcade.example/play",
+    "https://arcade.example; script-src *",
+    " https://arcade.example",
+    "https://user:pass@arcade.example",
+    "javascript:alert(1)",
+  ]) {
+    assert.match(await cspFor(bad), /frame-ancestors 'none'/, JSON.stringify(bad));
+  }
+});

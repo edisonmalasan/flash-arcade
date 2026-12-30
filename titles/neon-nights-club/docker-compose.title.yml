@@ -7,6 +7,7 @@ services:
     restart: unless-stopped
     environment:
       FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
+      FA_HUB_ORIGIN: ${FA_PUBLIC_URL:-https://${FA_DOMAIN:-flasharcade.local}}
     expose: ["5062"]
     networks: [flash-arcade-internal]
     volumes:

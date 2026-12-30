@@ -15,6 +15,7 @@ interface DownloadsProps {
   target?: AppTarget;
   resume?: DeliveryChannel;
   onSignIn: (open: DeliveryChannel) => void;
+  onPlayWeb: (slug: string) => void;
 }
 
 const platforms = {
@@ -120,12 +121,13 @@ function LaunchOptions({
   player,
   resume,
   onSignIn,
+  onPlayWeb,
 }: {
   title: Title;
   channel: AppChannel;
   download: PublicAppDownload;
   loading: boolean;
-} & Pick<DownloadsProps, "player" | "resume" | "onSignIn">) {
+} & Pick<DownloadsProps, "player" | "resume" | "onSignIn" | "onPlayWeb">) {
   const { api } = useHub();
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<{
@@ -144,6 +146,10 @@ function LaunchOptions({
   async function launch(choice: DeliveryChannel) {
     if (busy || !playable || !title.deliveryChannels.includes(choice)) return;
     if (!player) return onSignIn(choice);
+    if (choice === "Web") {
+      onPlayWeb(title.slug);
+      return;
+    }
     setBusy(true);
     setReceipt(undefined);
     try {
@@ -152,18 +158,11 @@ function LaunchOptions({
       if (issued.channel !== choice || issued.titleSlug !== title.slug) {
         throw new Error("The Launch Ticket did not match this Title and Delivery Channel.");
       }
-      if (choice === "Web") {
-        window.open(issued.launchUrl, "_blank", "noopener,noreferrer");
-      } else {
-        window.location.href = installedAppUrl(issued);
-      }
+      window.location.href = installedAppUrl(issued);
       setReceipt({
         channel: choice,
         origin: issued.titleOrigin,
-        message:
-          choice === "Web"
-            ? "Allow pop-ups for Flash Arcade if the new tab didn’t open."
-            : "Allow the browser to open the app. If nothing happens, install it and try again.",
+        message: "Allow the browser to open the app. If nothing happens, install it and try again.",
       });
     } catch (err) {
       setReceipt({
@@ -262,7 +261,7 @@ function LaunchOptions({
   );
 }
 
-export function Downloads({ player, titles, config, target, resume, onSignIn }: DownloadsProps) {
+export function Downloads({ player, titles, config, target, resume, onSignIn, onPlayWeb }: DownloadsProps) {
   const loading = config === undefined;
   const downloads = {
     Desktop: release("Desktop", config?.downloads?.windows),
@@ -286,6 +285,7 @@ export function Downloads({ player, titles, config, target, resume, onSignIn }: 
             player={player}
             resume={resume}
             onSignIn={onSignIn}
+            onPlayWeb={onPlayWeb}
           />
         ) : (
           <p className="banner" role="status">

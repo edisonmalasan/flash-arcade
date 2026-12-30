@@ -60,7 +60,31 @@ def patch_page(text, ruffle):
         for marker in ("rteFixAmf0(", "window.location.origin", "'app_url=' + H"):
             if marker not in game:
                 raise ValueError(f"Missing Ruffle hook {marker}")
-        head += '<script src="js/ruffle/ruffle.js"></script>'
+        game = replace(game, "splashScreen: false,", 'splashScreen: false,\n\t\t\t\t\t\t\t\t\t\t\t\t\t\tunmuteOverlay: "hidden",')
+        game = replace(
+            game,
+            'console.info("Ruffle successfully loaded the file");',
+            'console.info("Ruffle successfully loaded the file");\n\t\t\t\t\t\t\t\t\t\t\t\t\t\twindow.__faNotifyReady && window.__faNotifyReady();',
+        )
+        game = replace(
+            game,
+            'console.error(`Ruffle failed to load the file: ${e}`);',
+            'console.error(`Ruffle failed to load the file: ${e}`);\n\t\t\t\t\t\t\t\t\t\t\t\t\t\twindow.__faNotifyReady && window.__faNotifyReady();',
+        )
+        head += (
+            '<script src="js/ruffle/ruffle.js"></script>\n'
+            '<script>(function(){'
+            'if(window.parent===window)return;'
+            r'var m=location.hostname.match(/^[^.]+\.play\.(.+)$/);'
+            'if(!m)return;'
+            'var hub=location.protocol+"//"+m[1]+(location.port?":"+location.port:"");'
+            'var sent=false;'
+            'window.__faNotifyReady=function(){'
+            'if(sent)return;sent=true;'
+            'try{window.parent.postMessage({type:"fa:ready",slug:"empires-and-allies"},hub);}catch(e){}'
+            '};'
+            '})();</script>'
+        )
     return head + """
     <script src="js/empires.js"></script>
     <script>

@@ -73,8 +73,21 @@ function parseMatch(body) {
   return match;
 }
 
-export function createAdapter({ secret, dbPath }) {
+function frameAncestorsDirective(hubOrigin) {
+  if (typeof hubOrigin !== "string" || !hubOrigin || /[\s;*]/.test(hubOrigin)) return "frame-ancestors 'none'";
+  let url;
+  try {
+    url = new URL(hubOrigin);
+  } catch {
+    return "frame-ancestors 'none'";
+  }
+  const allowedProtocol = url.protocol === "https:" || (url.protocol === "http:" && /^(?:localhost|127\.0\.0\.1)$/.test(url.hostname));
+  return allowedProtocol && url.origin === hubOrigin ? `frame-ancestors ${url.origin}` : "frame-ancestors 'none'";
+}
+
+export function createAdapter({ secret, dbPath, hubOrigin = process.env.FA_HUB_ORIGIN }) {
   if (!secret?.trim()) throw new Error("Set FA_GATEWAY_HMAC_SECRET");
+  const frameAncestors = frameAncestorsDirective(hubOrigin);
   const store = new Store(dbPath);
 
   async function handle(req, res) {
@@ -84,7 +97,7 @@ export function createAdapter({ secret, dbPath }) {
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Content-Security-Policy", "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader("Content-Security-Policy", `default-src 'self'; base-uri 'none'; ${frameAncestors}; form-action 'self'`);
     const [path, query = ""] = req.url.split("?", 2);
     const get = req.method === "GET";
     const post = req.method === "POST";

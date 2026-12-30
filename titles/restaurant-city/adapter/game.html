@@ -11,6 +11,18 @@
 </style>
 <main>Opening your restaurant…</main>
 <script>
+(function(){
+  if (!window.parent || window.parent === window || typeof location === "undefined") return;
+  var m = location.hostname.match(/^[^.]+\.play\.(.+)$/);
+  if (!m) return;
+  var hub = location.protocol + "//" + m[1] + (location.port ? ":" + location.port : "");
+  var sent = false;
+  window.__faNotifyReady = function() {
+    if (sent) return;
+    sent = true;
+    try { window.parent.postMessage({ type: "fa:ready", slug: "restaurant-city" }, hub); } catch (e) {}
+  };
+})();
 async function launch() {
   const stage = document.querySelector("main");
   const claim = "/__api/game/claim";
@@ -36,8 +48,9 @@ async function launch() {
       });
       const player = window.RufflePlayer.newest().createPlayer();
       stage.appendChild(player);
-      await player.ruffle().load({ url, parameters: { fa_tab: tab }, autoplay: "on", unmuteOverlay: "hidden", scale: "showAll" });
+      await player.ruffle().load({ url, parameters: { fa_tab: tab }, autoplay: "on", unmuteOverlay: "hidden", splashScreen: false, scale: "showAll" });
     }
+    window.__faNotifyReady && window.__faNotifyReady();
     const timer = setInterval(async () => {
       const check = await fetch(claim, { headers: { "X-RC-Tab": tab }, redirect: "manual" }).catch(() => null);
       if (check && !check.ok) {
@@ -47,6 +60,7 @@ async function launch() {
     }, 10000);
   } catch {
     stage.textContent = "Couldn’t open your restaurant. Please launch again from Flash Arcade.";
+    window.__faNotifyReady && window.__faNotifyReady();
   }
 }
 launch();

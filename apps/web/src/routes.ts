@@ -19,15 +19,18 @@ export interface AppTarget {
 }
 export type ReturnTo =
   | { tab: "profile" | "friends" | "admin" }
-  | { tab: "downloads"; target?: AppTarget; open?: DeliveryChannel };
+  | { tab: "downloads"; target?: AppTarget; open?: DeliveryChannel }
+  | { tab: "play"; slug: string };
 
 export type Route =
   | { tab: Exclude<Tab, "downloads"> }
   | { tab: "downloads"; target?: AppTarget; resume?: DeliveryChannel }
+  | { tab: "play"; slug: string }
   | { tab: "auth"; mode: AuthMode; token?: string; returnTo?: ReturnTo };
 
 export function routePath(route: Route) {
   if (route.tab === "floor") return "/";
+  if (route.tab === "play") return "/play/" + encodeURIComponent(route.slug);
   if (route.tab === "auth") return route.mode === "signup" ? "/register" : "/" + route.mode;
   if (route.tab === "downloads" && route.target) {
     const { slug, channel } = route.target;
@@ -52,6 +55,18 @@ export function readRoute(
   if (path === "/profile") return { tab: "profile" };
   if (path === "/admin") return { tab: "admin" };
   if (path === "/launcher") return { tab: hostMode === "web" ? "downloads" : "launcher" };
+  if (hostMode === "web" && path.startsWith("/play/")) {
+    const rawSlug = path.slice("/play/".length);
+    if (rawSlug && !rawSlug.includes("/")) {
+      try {
+        const slug = decodeURIComponent(rawSlug).trim();
+        if (slug) return { tab: "play", slug };
+      } catch {
+        return { tab: "floor" };
+      }
+    }
+    return { tab: "floor" };
+  }
   if (path === "/downloads" && hostMode === "web") {
     const slug = params.get("title");
     const channel = params.get("channel");

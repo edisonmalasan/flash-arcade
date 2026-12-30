@@ -1,0 +1,8 @@
+{
+  "type": "placeholder",
+  "src": "",
+  "loop": true,
+  "minDurationMs": 1500,
+  "fallbackTimeoutMs": 12000,
+  "background": "var(--ink)"
+}

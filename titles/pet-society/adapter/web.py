@@ -50,12 +50,48 @@ class Adapter:
   #stage embed,#stage ruffle-embed,#stage ruffle-player{{width:100%!important;height:100%!important;display:block}}
 </style>
 <script>
+(function(){{
+  if (window.parent === window) return;
+  var m = location.hostname.match(/^[^.]+\\.play\\.(.+)$/);
+  if (!m) return;
+  var hub = location.protocol + "//" + m[1] + (location.port ? ":" + location.port : "");
+  var sent = false;
+  window.__faNotifyReady = function() {{
+    if (sent) return;
+    sent = true;
+    try {{ window.parent.postMessage({{ type: "fa:ready", slug: "pet-society" }}, hub); }} catch (e) {{}}
+  }};
+  var bound = new WeakSet();
+  function watch(el) {{
+    if (!el || bound.has(el)) return;
+    bound.add(el);
+    if (el.readyState >= 1) {{ window.__faNotifyReady(); return; }}
+    el.addEventListener("loadedmetadata", window.__faNotifyReady, {{ once: true }});
+    el.addEventListener("loadeddata", window.__faNotifyReady, {{ once: true }});
+  }}
+  function scan() {{
+    var nodes = document.querySelectorAll("ruffle-embed, ruffle-object, ruffle-player");
+    for (var i = 0; i < nodes.length; i++) watch(nodes[i]);
+  }}
+  function start() {{
+    scan();
+    if (!document.body || !window.MutationObserver) return;
+    var obs = new MutationObserver(function() {{
+      if (sent) {{ obs.disconnect(); return; }}
+      scan();
+    }});
+    obs.observe(document.body, {{ childList: true, subtree: true }});
+  }}
+  if (document.body) start();
+  else document.addEventListener("DOMContentLoaded", start, {{ once: true }});
+}})();
 if (!(navigator.mimeTypes && navigator.mimeTypes["application/x-shockwave-flash"] && navigator.mimeTypes["application/x-shockwave-flash"].enabledPlugin)) {{
   window.RufflePlayer = window.RufflePlayer || {{}};
   window.RufflePlayer.config = {{
     publicPath: "/_fa/ruffle/",
     autoplay: "on",
     unmuteOverlay: "hidden",
+    splashScreen: false,
     allowScriptAccess: true,
     letterbox: "on",
     scale: "showAll"

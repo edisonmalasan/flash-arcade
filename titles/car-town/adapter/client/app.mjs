@@ -732,6 +732,16 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+let readyNotified = false;
+function notifyHubReady() {
+  if (readyNotified || window.parent === window) return;
+  const m = location.hostname.match(/^[^.]+\.play\.(.+)$/);
+  if (!m) return;
+  readyNotified = true;
+  const hubOrigin = `${location.protocol}//${m[1]}${location.port ? ":" + location.port : ""}`;
+  try { window.parent.postMessage({ type: "fa:ready", slug: location.hostname.split(".")[0] }, hubOrigin); } catch {}
+}
+
 async function boot() {
   try {
     await api("/api/state");
@@ -739,6 +749,9 @@ async function boot() {
   } catch (error) {
     $("hint").textContent = error.message;
   }
-  requestAnimationFrame(frame);
+  requestAnimationFrame((now) => {
+    frame(now);
+    notifyHubReady();
+  });
 }
 boot();

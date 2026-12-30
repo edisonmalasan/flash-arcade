@@ -9,6 +9,7 @@ services:
       FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
       FA_DOMAIN: ${FA_DOMAIN:-flasharcade.local}
       FA_ASSET_CDN_BASE_URL: ${FA_ASSET_CDN_BASE_URL:?Set the asset CDN URL}
+      FA_HUB_ORIGIN: ${FA_PUBLIC_URL:-https://${FA_DOMAIN:-flasharcade.local}}
     expose: ["5057"]
     networks: [flash-arcade-internal]
     volumes:

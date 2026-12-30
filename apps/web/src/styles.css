@@ -3,6 +3,7 @@
 @import "./cabinets.css";
 @import "./admin.css";
 @import "./motion.css";
+@import "./play-shell.css";
 
 :root {
   --header: 68px;

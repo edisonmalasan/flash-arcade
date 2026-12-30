@@ -55,8 +55,21 @@ function send(res, status, value) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" }).end(JSON.stringify(value));
 }
 
-export function createAdapter({ secret, dbPath, now = Date.now }) {
+function frameAncestorsDirective(hubOrigin) {
+  if (typeof hubOrigin !== "string" || !hubOrigin || /[\s;*]/.test(hubOrigin)) return "frame-ancestors 'none'";
+  let url;
+  try {
+    url = new URL(hubOrigin);
+  } catch {
+    return "frame-ancestors 'none'";
+  }
+  const allowedProtocol = url.protocol === "https:" || (url.protocol === "http:" && /^(?:localhost|127\.0\.0\.1)$/.test(url.hostname));
+  return allowedProtocol && url.origin === hubOrigin ? `frame-ancestors ${url.origin}` : "frame-ancestors 'none'";
+}
+
+export function createAdapter({ secret, dbPath, now = Date.now, hubOrigin = process.env.FA_HUB_ORIGIN }) {
   if (!secret?.trim()) throw new Error("Set FA_GATEWAY_HMAC_SECRET.");
+  const frameAncestors = frameAncestorsDirective(hubOrigin);
   const store = openStore(dbPath);
   const today = () => new Date(now()).toISOString().slice(0, 10);
 
@@ -96,7 +109,7 @@ export function createAdapter({ secret, dbPath, now = Date.now }) {
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader("Content-Security-Policy", `default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; ${frameAncestors}; form-action 'self'`);
     const path = req.url.split("?", 1)[0];
     const { method } = req;
 

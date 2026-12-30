@@ -64,6 +64,8 @@ const icons = {
   close: <path d="m5 5 14 14M19 5 5 19" />,
   reset: <path d="M3 10a9 9 0 1 1 2 8M3 4v6h6" />,
   logout: <path d="M10 3H4v18h6m-1-9h13m-5-5 5 5-5 5" />,
+  fullscreen: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
+  fullscreenExit: <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />,
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof icons; size?: number }) {

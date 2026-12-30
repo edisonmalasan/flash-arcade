@@ -59,13 +59,29 @@ function facebook(res, path, { playerId, playerName }, origin) {
   throw new RequestError(404);
 }
 
-function launcher(res, game, files, origin, { playerId, playerName }, cityName) {
+function resolveFrameAncestors(hubOrigin, localHttp) {
+  if (typeof hubOrigin !== "string" || !hubOrigin) return "'none'";
+  let url;
+  try {
+    url = new URL(hubOrigin);
+  } catch {
+    return "'none'";
+  }
+  const allowedProtocol = url.protocol === "https:" || (localHttp && url.protocol === "http:");
+  if (!allowedProtocol || url.username || url.password || url.search || url.hash
+      || url.origin !== hubOrigin || url.hostname.includes("*")) {
+    return "'none'";
+  }
+  return hubOrigin;
+}
+
+function launcher(res, game, files, origin, { playerId, playerName }, cityName, frameAncestors) {
   const cdn = files.cdnOrigin;
   res.setHeader("Content-Security-Policy", [
     "default-src 'self'", "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'", "object-src 'self'",
     "style-src 'self' 'unsafe-inline' " + cdn, "img-src 'self' data: " + cdn,
     "connect-src 'self' https://graph.facebook.com https://api.facebook.com",
-    "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
+    "base-uri 'none'", "frame-ancestors " + frameAncestors, "form-action 'self'",
   ].join("; "));
   let html = game.renderLauncherHtml({
     appUrl: origin, serverBaseUrl: origin, assetsBaseUrl: files.assetsBaseUrl,
@@ -75,12 +91,48 @@ function launcher(res, game, files, origin, { playerId, playerName }, cityName) 
   });
   const ruffleSnippet = `<style>#flash,ruffle-object,ruffle-embed{width:760px!important;height:600px!important;display:block!important}</style>
 <script>
+(function(){
+  if (window.parent === window) return;
+  var m = location.hostname.match(/^[^.]+\\.play\\.(.+)$/);
+  if (!m) return;
+  var hub = location.protocol + "//" + m[1] + (location.port ? ":" + location.port : "");
+  var sent = false;
+  window.__faNotifyReady = function() {
+    if (sent) return;
+    sent = true;
+    try { window.parent.postMessage({ type: "fa:ready", slug: "millionaire-city" }, hub); } catch (e) {}
+  };
+  var bound = new WeakSet();
+  function watch(el) {
+    if (!el || bound.has(el)) return;
+    bound.add(el);
+    if (el.readyState >= 1) { window.__faNotifyReady(); return; }
+    el.addEventListener("loadedmetadata", window.__faNotifyReady, { once: true });
+    el.addEventListener("loadeddata", window.__faNotifyReady, { once: true });
+  }
+  function scan() {
+    var nodes = document.querySelectorAll("ruffle-embed, ruffle-object, ruffle-player");
+    for (var i = 0; i < nodes.length; i++) watch(nodes[i]);
+  }
+  function start() {
+    scan();
+    if (!document.body || !window.MutationObserver) return;
+    var obs = new MutationObserver(function() {
+      if (sent) { obs.disconnect(); return; }
+      scan();
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.body) start();
+  else document.addEventListener("DOMContentLoaded", start, { once: true });
+})();
 if (!(navigator.mimeTypes && navigator.mimeTypes["application/x-shockwave-flash"] && navigator.mimeTypes["application/x-shockwave-flash"].enabledPlugin)) {
   window.RufflePlayer = window.RufflePlayer || {};
   window.RufflePlayer.config = {
     publicPath: "/_fa/ruffle/",
     autoplay: "on",
     unmuteOverlay: "hidden",
+    splashScreen: false,
     allowScriptAccess: true,
     maxExecutionDuration: 60,
     urlRewriteRules: [
@@ -98,11 +150,12 @@ if (!(navigator.mimeTypes && navigator.mimeTypes["application/x-shockwave-flash"
 }
 
 const userData = "/mcity/0.501/Datas/userData/";
-export function createAdapter({ game, secret, domain, dbPath, assetRoot, cdn, local = false, publicUrl = null }) {
+export function createAdapter({ game, secret, domain, dbPath, assetRoot, cdn, local = false, publicUrl = null, hubOrigin = null }) {
   if (!secret?.trim() || !domain || !/^[a-z0-9.-]+(?::\d+)?$/i.test(domain)) {
     throw new Error("Set FA_GATEWAY_HMAC_SECRET and FA_DOMAIN");
   }
   const origin = local && publicUrl ? new URL(publicUrl).origin : new URL(`https://${slug}.play.${domain}`).origin;
+  const frameAncestors = resolveFrameAncestors(hubOrigin, local);
   const saves = new Saves(dbPath);
   const files = assets(game, assetRoot, cdn, { local, localOrigin: local ? origin : null });
   // Core revokes the session before dispatch. Reject writes that already passed
@@ -168,7 +221,7 @@ export function createAdapter({ game, secret, domain, dbPath, assetRoot, cdn, lo
     if ((get || post) && path.startsWith("/_fb_shim/")) return facebook(res, path, player, origin);
     if (get && path === "/launcher") {
       if (!files.ready()) throw new RequestError(503);
-      return launcher(res, game, files, origin, player, withSave((_, profile) => profile.cityname));
+      return launcher(res, game, files, origin, player, withSave((_, profile) => profile.cityname), frameAncestors);
     }
     if (post && path === "/Game") {
       const request = parseGameRequest(await playerBody(req, player.playerId, true), player.playerId, game);

@@ -124,6 +124,14 @@ export function createHubApi({ baseUrl = "", fetchImpl, desktopSession, clientMo
         method: "POST",
         body: JSON.stringify({ channel }),
       }),
+    revokeOwnTitleSession: (slug: string) =>
+      apiRequest<{ ok: true; titleSlug: string; revoked: boolean }>(
+        `/api/titles/${encodeURIComponent(slug)}/session/revoke`,
+        {
+          method: "POST",
+          body: "{}",
+        },
+      ),
     resetGameSave: (slug: string) =>
       apiRequest<{ titleSlug: string; resetApproved: true; nextAllowedResetAt: string }>(
         `/api/titles/${encodeURIComponent(slug)}/save/reset`,

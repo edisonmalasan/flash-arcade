@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import type { CatalogTitleSummary as Title, DeliveryChannel, PlayerPublic } from "@flash-arcade/shared";
 import { useHub } from "../HubContext.js";
 import { appRuntime } from "../app-launch.js";
-import type { AppTarget } from "../routes.js";
+import type { AppTarget, ReturnTo } from "../routes.js";
 import { TitleImage } from "./TitleImage.js";
 import { TitleSelector } from "./TitleSelector.js";
 import {
@@ -150,11 +150,20 @@ interface FloorProps {
   player: PlayerPublic | null;
   selectedSlug?: string;
   onSelect: (slug: string) => void;
-  onSignIn: (message: string) => void;
+  onSignIn: (message: string, returnTo?: ReturnTo) => void;
   onGetApp: (target: AppTarget) => void;
+  onPlayWeb: (slug: string) => void;
 }
 
-export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, onGetApp }: FloorProps) {
+export function ArcadeFloor({
+  titles,
+  player,
+  selectedSlug,
+  onSelect,
+  onSignIn,
+  onGetApp,
+  onPlayWeb,
+}: FloorProps) {
   const { api: hubApi, hostMode, bridge } = useHub();
   const preferredChannel: DeliveryChannel =
     hostMode === "android" ? "Android" : hostMode === "desktop" ? "Desktop" : "Web";
@@ -213,6 +222,14 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, 
     inspect(title, false);
     if (hostMode === "web" && channel !== "Web") {
       onGetApp({ slug: title.slug, channel });
+      return;
+    }
+    if (hostMode === "web" && channel === "Web") {
+      if (!player) {
+        onSignIn(`Sign in to launch ${title.name} on Web.`, { tab: "play", slug: title.slug });
+        return;
+      }
+      onPlayWeb(title.slug);
       return;
     }
     if (!player) {

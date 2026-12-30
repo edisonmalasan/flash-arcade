@@ -367,6 +367,11 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     return gatewayService.issueLaunchTicket(player, request.params.slug, body.channel);
   });
 
+  app.post<{ Params: { slug: string } }>("/api/titles/:slug/session/revoke", async (request) => {
+    const player = await requirePlayer(request);
+    return gatewayService.revokeOwnTitleSession(player, request.params.slug);
+  });
+
   app.post<{ Params: { slug: string } }>("/api/titles/:slug/save/reset", async (request) => {
     const player = await requirePlayer(request);
     const body = z.object({ confirmed: z.boolean() }).parse(request.body ?? {});
@@ -392,10 +397,21 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
       expectedTitleSlug,
     });
 
+    const isSecureContext =
+      config.nodeEnv === "production" ||
+      config.publicUrl.startsWith("https://") ||
+      config.domain === "localhost" ||
+      config.playSubdomainSuffix.endsWith("localhost");
+
     reply.setCookie(config.titleCookieName, redeemed.sessionId, {
       httpOnly: true,
-      sameSite: "lax",
-      secure: config.nodeEnv === "production",
+      // Titles load inside the Hub Play Shell (/play/:slug) iframe. Browsers treat
+      // localhost as a public suffix (cross-site from *.play.localhost), so SameSite=None;
+      // Secure; Partitioned (CHIPS) lets the Title iframe send its host-only cookie while
+      // double-keying it strictly to the Hub top-level site.
+      sameSite: isSecureContext ? "none" : "lax",
+      secure: isSecureContext,
+      ...(isSecureContext ? { partitioned: true } : {}),
       path: "/",
       maxAge: 60 * 60 * 12,
     });

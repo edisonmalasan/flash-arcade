@@ -5,3 +5,4 @@ services:
       FA_DOMAIN: localhost
       PUBLIC_URL: http://millionaire-city.play.localhost:8080
       FA_ASSET_CDN_BASE_URL: http://assets.localhost:8080
+      FA_HUB_ORIGIN: http://localhost:8080

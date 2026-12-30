@@ -13,12 +13,24 @@ button,select{font:inherit;padding:.25rem .6rem}main{min-height:0}main>*{width:1
 <button id="invite">Invite to room</button><output id="status"></output></header>
 <main>${lobbyOnly ? "Local lobby check only. Supply FA_WILD_ONES_ASSETS for Ruffle gameplay." : ""}</main>
 <script>
+(function(){
+  if (window.parent === window) return;
+  var m = location.hostname.match(/^[^.]+\\.play\\.(.+)$/);
+  if (!m) return;
+  var hub = location.protocol + "//" + m[1] + (location.port ? ":" + location.port : "");
+  var sent = false;
+  window.__faNotifyReady = function() {
+    if (sent) return;
+    sent = true;
+    try { window.parent.postMessage({ type: "fa:ready", slug: "wild-ones" }, hub); } catch (e) {}
+  };
+})();
 const parameters = ${vars};
 document.querySelector("#name").textContent = parameters.dname;
 const proxyUrl = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/socket";
 const socketProxy = ["localhost",location.hostname].flatMap(host =>
   [80,8000,443].map(port => ({host,port,proxyUrl})));
-window.RufflePlayer = {config:{socketProxy, autoplay:"on", scale:"showAll", frameRate:24,
+window.RufflePlayer = {config:{socketProxy, autoplay:"on", splashScreen:false, unmuteOverlay:"hidden", scale:"showAll", frameRate:24,
   publicPath:${JSON.stringify(cdn + "/ruffle/")}}};
 const friends = document.querySelector("#friends");
 const statusText = document.querySelector("#status");
@@ -46,14 +58,16 @@ async function play(){
   const player = window.RufflePlayer.newest().createPlayer();
   document.querySelector("main").append(player);
   await player.load({url:"/gamewo-v26.swf",parameters});
+  window.__faNotifyReady && window.__faNotifyReady();
 }
-play().catch(() => {statusText.textContent="Unable to load Wild Ones. Reload to retry."});
+play().catch(() => {statusText.textContent="Unable to load Wild Ones. Reload to retry."; window.__faNotifyReady && window.__faNotifyReady();});
 </script>`}</html>`;
 }
 
 // Exercise the real lobby login when local client assets are unavailable.
 const lobbyCheck = String.raw`
 <script>
+window.__faNotifyReady && window.__faNotifyReady();
 friends.hidden = true;
 document.querySelector("#invite").hidden = true;
 const socket = new WebSocket(proxyUrl);

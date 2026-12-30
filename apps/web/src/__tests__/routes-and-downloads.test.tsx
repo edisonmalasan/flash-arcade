@@ -72,6 +72,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
         config={sampleConfig}
         target={{ slug: "social-empires", channel: "Desktop" }}
         onSignIn={() => {}}
+        onPlayWeb={() => {}}
       />,
     );
     expect(html).toContain("Social Empires");
@@ -89,7 +90,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
 
   it("keeps both release links equal when no Title was selected", () => {
     const html = renderToStaticMarkup(
-      <Downloads player={null} titles={sampleTitles} config={sampleConfig} onSignIn={() => {}} />,
+      <Downloads player={null} titles={sampleTitles} config={sampleConfig} onSignIn={() => {}} onPlayWeb={() => {}} />,
     );
     expect(html).not.toContain("primary-btn");
     expect(html.match(/class="download-link"/g)).toHaveLength(2);
@@ -98,7 +99,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
   it("keeps the app information usable when an older Hub has no downloads", () => {
     for (const config of [null, { turnstileSiteKey: null } as PublicConfigResponse]) {
       const html = renderToStaticMarkup(
-        <Downloads player={null} titles={sampleTitles} config={config} onSignIn={() => {}} />,
+        <Downloads player={null} titles={sampleTitles} config={config} onSignIn={() => {}} onPlayWeb={() => {}} />,
       );
       expect(html).toContain("Release pending upload");
       expect(html).toContain("build-apps.yml");
@@ -117,6 +118,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
           config={sampleConfig}
           target={{ slug, channel: "Android" }}
           onSignIn={() => {}}
+          onPlayWeb={() => {}}
         />,
       );
     const web = render("wild-ones");
@@ -195,6 +197,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
         onSelect={() => {}}
         onSignIn={() => {}}
         onGetApp={() => {}}
+        onPlayWeb={() => {}}
       />,
     );
     expect(html).toContain("Title offline");
@@ -220,6 +223,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
         onSelect={() => {}}
         onSignIn={() => {}}
         onGetApp={() => {}}
+        onPlayWeb={() => {}}
       />,
     );
     expect(html.match(/class="cabinet-screen"/g)).toHaveLength(sampleTitles.length);
@@ -241,6 +245,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
           onSelect={() => {}}
           onSignIn={() => {}}
           onGetApp={() => {}}
+          onPlayWeb={() => {}}
         />
       </HubContext.Provider>,
     );

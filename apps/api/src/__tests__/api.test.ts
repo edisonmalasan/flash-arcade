@@ -1145,4 +1145,133 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
 
     await app.close();
   });
+
+  it("allows an authenticated Player to revoke their own active Title Session", async () => {
+    const emailDelivery = new InMemoryEmailDelivery();
+    const manifests = new Map<string, TitleManifest>([
+      ["empires-and-allies", makeEmpiresManifest()],
+    ]);
+    const { app, dataStore } = buildApp({
+      emailDelivery,
+      initialManifests: manifests,
+    });
+
+    // Unauthenticated revocation returns 401
+    const unauth = await app.inject({
+      method: "POST",
+      url: "/api/titles/empires-and-allies/session/revoke",
+      payload: {},
+    });
+    expect(unauth.statusCode).toBe(401);
+
+    await app.inject({
+      method: "POST",
+      url: "/api/auth/signup",
+      payload: {
+        username: "exit_player",
+        email: "exit_player@gmail.com",
+        password: "Password123!",
+        turnstileToken: "ok",
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/api/auth/verify-email",
+      payload: { token: emailDelivery.sent[0]!.token },
+    });
+    const loginRes = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { identifier: "exit_player", password: "Password123!" },
+    });
+    const playerId = loginRes.json().player.id as string;
+    const cookie = extractCookie(loginRes.headers["set-cookie"], "fa_session");
+
+    // Unknown title returns 404
+    const unknown = await app.inject({
+      method: "POST",
+      url: "/api/titles/does-not-exist/session/revoke",
+      headers: { cookie: `fa_session=${cookie}` },
+      payload: {},
+    });
+    expect(unknown.statusCode).toBe(404);
+
+    // Mint & redeem a Web Launch Ticket
+    const launchRes = await app.inject({
+      method: "POST",
+      url: "/api/titles/empires-and-allies/launch",
+      headers: { cookie: `fa_session=${cookie}` },
+      payload: { channel: "Web" },
+    });
+    expect(launchRes.statusCode).toBe(200);
+    const redeemRes = await app.inject({
+      method: "GET",
+      url: `/_fa/redeem?ticket=${launchRes.json().ticket}`,
+      headers: { "x-fa-title-slug": "empires-and-allies" },
+    });
+    expect(redeemRes.statusCode).toBe(302);
+    const titleCookie = extractCookie(redeemRes.headers["set-cookie"], "fa_title_session");
+
+    // Session is valid before revoke
+    const fwdBefore = await app.inject({
+      method: "GET",
+      url: "/api/gateway/forward-auth",
+      headers: {
+        cookie: `fa_title_session=${titleCookie}`,
+        "x-fa-title-slug": "empires-and-allies",
+      },
+    });
+    expect(fwdBefore.statusCode).toBe(200);
+
+    // Player revokes own active session
+    const revokeRes = await app.inject({
+      method: "POST",
+      url: "/api/titles/empires-and-allies/session/revoke",
+      headers: { cookie: `fa_session=${cookie}` },
+      payload: {},
+    });
+    expect(revokeRes.statusCode).toBe(200);
+    expect(revokeRes.json()).toEqual({
+      ok: true,
+      titleSlug: "empires-and-allies",
+      revoked: true,
+    });
+
+    // Forward-auth now rejects the revoked session cookie with 401
+    const fwdAfter = await app.inject({
+      method: "GET",
+      url: "/api/gateway/forward-auth",
+      headers: {
+        cookie: `fa_title_session=${titleCookie}`,
+        "x-fa-title-slug": "empires-and-allies",
+      },
+    });
+    expect(fwdAfter.statusCode).toBe(401);
+
+    // Revoking again succeeds idempotently with revoked: false
+    const revokeAgain = await app.inject({
+      method: "POST",
+      url: "/api/titles/empires-and-allies/session/revoke",
+      headers: { cookie: `fa_session=${cookie}` },
+      payload: {},
+    });
+    expect(revokeAgain.statusCode).toBe(200);
+    expect(revokeAgain.json()).toEqual({
+      ok: true,
+      titleSlug: "empires-and-allies",
+      revoked: false,
+    });
+
+    // Audit log recorded
+    const logs = await dataStore.listAuditLogs();
+    const exited = logs.find(
+      (entry) =>
+        entry.action === "title_session.exited_by_player" &&
+        entry.actorPlayerId === playerId &&
+        entry.targetId === "empires-and-allies",
+    );
+    expect(exited).toBeTruthy();
+
+    await app.close();
+  });
 });

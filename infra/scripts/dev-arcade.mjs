@@ -404,6 +404,7 @@ function buildTitleLaunchSpecs() {
       env: {
         FA_CAR_TOWN_PORT: "5063",
         PORT: "5063",
+        FA_HUB_ORIGIN: `http://localhost:${EDGE_PORT}`,
         FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
         FA_CAR_TOWN_DATA_DIR: path.join(DATA_ROOT, "car-town"),
       },
@@ -418,6 +419,7 @@ function buildTitleLaunchSpecs() {
       env: {
         FA_TETRIS_BATTLE_PORT: "5064",
         PORT: "5064",
+        FA_HUB_ORIGIN: `http://localhost:${EDGE_PORT}`,
         FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
         FA_TETRIS_BATTLE_DATA_DIR: path.join(DATA_ROOT, "tetris-battle"),
       },
@@ -432,6 +434,7 @@ function buildTitleLaunchSpecs() {
       env: {
         FA_NEON_NIGHTS_CLUB_PORT: "5062",
         PORT: "5062",
+        FA_HUB_ORIGIN: `http://localhost:${EDGE_PORT}`,
         FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
         FA_NEON_NIGHTS_CLUB_DATA_DIR: path.join(DATA_ROOT, "neon-nights-club"),
       },

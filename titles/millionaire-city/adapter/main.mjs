@@ -12,4 +12,5 @@ createAdapter({
   cdn: process.env.FA_ASSET_CDN_BASE_URL,
   local,
   publicUrl: local ? process.env.PUBLIC_URL || null : null,
+  hubOrigin: process.env.FA_HUB_ORIGIN || null,
 }).listen(5057, "0.0.0.0");
