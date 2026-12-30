@@ -15,6 +15,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { discoverTitleComposeSpecs } from "./compose-merge.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..");
@@ -36,8 +37,13 @@ export function buildLocalDockerEnv(assetsRoot = defaultAssetsRoot()) {
     FA_PLAY_SUBDOMAIN_SUFFIX: "play.localhost",
     FA_ASSET_CDN_BASE_URL: "http://assets.localhost:8080",
     FA_GATEWAY_HMAC_SECRET: hmac,
+    CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN || "local-unused",
     FA_LOCAL_ASSETS_ROOT: assetsRoot,
     FA_EA_ASSET_DIR: process.env.FA_EA_ASSET_DIR || path.join(assetsRoot, "empires-and-allies"),
+    FA_SOCIAL_EMPIRES_ASSETS:
+      process.env.FA_SOCIAL_EMPIRES_ASSETS || path.join(assetsRoot, "social-empires", "assets"),
+    FA_SOCIAL_WARS_ASSETS:
+      process.env.FA_SOCIAL_WARS_ASSETS || path.join(assetsRoot, "social-wars"),
     FA_WILD_ONES_ASSETS: process.env.FA_WILD_ONES_ASSETS || path.join(assetsRoot, "wild-ones"),
     FA_PET_SOCIETY_STATIC_DIR:
       process.env.FA_PET_SOCIETY_STATIC_DIR || path.join(assetsRoot, "pet-society", "static"),
@@ -61,14 +67,44 @@ export function detectProvisionedLocalTitles(assetsRoot = defaultAssetsRoot()) {
   if (existsSync(path.join(assetsRoot, "empires-and-allies", "assets", "ZGame.109338_ruffle.swf"))) {
     ready.push("empires-and-allies");
   }
+  if (existsSync(path.join(assetsRoot, "social-empires", "assets", "flash", "SELoader.swf"))) {
+    ready.push("social-empires");
+  }
+  if (existsSync(path.join(assetsRoot, "social-wars", "flash", "SWLoader.swf"))) {
+    ready.push("social-wars");
+  }
+  if (existsSync(path.join(assetsRoot, "farmville", "patched", "FV_Preloader_mod.swf"))) {
+    ready.push("farmville");
+  }
+  if (existsSync(path.join(repoRoot, "titles", "backyard-monsters", "docker-compose.title.yml"))) {
+    ready.push("backyard-monsters");
+  }
+  if (existsSync(path.join(assetsRoot, "pet-society", "static", "loader.swf"))) {
+    ready.push("pet-society");
+  }
+  if (existsSync(path.join(assetsRoot, "restaurant-city", "public", "swf", "game.swf"))) {
+    ready.push("restaurant-city");
+  }
+  if (existsSync(path.join(assetsRoot, "millionaire-city", "client", "Dollars.private.swf"))) {
+    ready.push("millionaire-city");
+  }
   if (existsSync(path.join(assetsRoot, "wild-ones", "gamewo-v26.swf"))) {
     ready.push("wild-ones");
+  }
+  if (existsSync(path.join(repoRoot, "titles", "ninja-saga", "docker-compose.title.yml"))) {
+    ready.push("ninja-saga");
+  }
+  for (const html5Slug of ["car-town", "tetris-battle", "neon-nights-club"]) {
+    if (existsSync(path.join(repoRoot, "titles", html5Slug, "docker-compose.title.yml"))) {
+      ready.push(html5Slug);
+    }
   }
   return ready;
 }
 
 export function buildLocalDockerPlan({ titles, build = true }) {
   const upArgs = build ? ["up", "-d", "--build"] : ["up", "-d"];
+  const specsBySlug = new Map(discoverTitleComposeSpecs(repoRoot).map((s) => [s.slug, s]));
   const steps = [
     {
       name: "core",
@@ -84,47 +120,24 @@ export function buildLocalDockerPlan({ titles, build = true }) {
   ];
 
   for (const slug of titles) {
-    if (slug === "empires-and-allies") {
-      steps.push({
-        name: slug,
-        args: [
-          "compose",
-          "--project-directory",
-          "infra",
-          "-p",
-          `fa-${slug}`,
-          "-f",
-          `titles/${slug}/docker-compose.title.yml`,
-          ...upArgs,
-        ],
-      });
-    } else if (slug === "wild-ones") {
-      steps.push({
-        name: slug,
-        args: [
-          "compose",
-          "-p",
-          `fa-${slug}`,
-          "-f",
-          `titles/${slug}/docker-compose.title.yml`,
-          "-f",
-          "infra/docker-compose.wild-ones.local.yml",
-          ...upArgs,
-        ],
-      });
-    } else if (existsSync(path.join(repoRoot, "titles", slug, "docker-compose.title.yml"))) {
-      steps.push({
-        name: slug,
-        args: [
-          "compose",
-          "-p",
-          `fa-${slug}`,
-          "-f",
-          `titles/${slug}/docker-compose.title.yml`,
-          ...upArgs,
-        ],
-      });
+    const composePath = `titles/${slug}/docker-compose.title.yml`;
+    if (!existsSync(path.join(repoRoot, composePath))) continue;
+    const spec = specsBySlug.get(slug);
+    const args = ["compose"];
+    if (spec?.rawContext === "..") {
+      args.push("--project-directory", "infra");
     }
+    args.push("-p", `fa-${slug}`, "-f", composePath);
+    if (slug === "wild-ones") {
+      args.push("-f", "infra/docker-compose.wild-ones.local.yml");
+    } else {
+      const overrideRel = `infra/local-overrides/${slug}.yml`;
+      if (existsSync(path.join(repoRoot, overrideRel))) {
+        args.push("-f", overrideRel);
+      }
+    }
+    args.push(...upArgs);
+    steps.push({ name: slug, args });
   }
   return steps;
 }

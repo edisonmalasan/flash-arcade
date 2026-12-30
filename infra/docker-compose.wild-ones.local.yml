@@ -2,5 +2,6 @@
 services:
   title-wild-ones:
     environment:
+      FA_LOCAL_HTTP: "true"
       TITLE_ORIGIN: http://wild-ones.play.localhost:8080
       FA_ASSET_CDN_BASE_URL: http://assets.localhost:8080

@@ -1,0 +1,6 @@
+services:
+  title-pet-society:
+    environment:
+      FA_LOCAL_HTTP: "true"
+      PUBLIC_URL: http://pet-society.play.localhost:8080
+      FA_ASSET_CDN_BASE_URL: http://pet-society.play.localhost:8080

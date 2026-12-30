@@ -1,0 +1,7 @@
+services:
+  title-social-wars:
+    environment:
+      PUBLIC_URL: http://social-wars.play.localhost:8080
+      FA_SOCIAL_WARS_ASSETS: /app/assets
+    volumes:
+      - ${FA_SOCIAL_WARS_ASSETS}:/app/assets:ro

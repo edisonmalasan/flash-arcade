@@ -33,10 +33,13 @@ class _LocalWarcResolver:
 
     PREFIX = "/farmville/assets/hashed/assets/"
 
-    def __init__(self, root: Path, cdx_dir: Path):
+    def __init__(self, root: Path, cdx_dir: Path, cache_root: Path | None = None):
         self.root = root
         self.cdx_dir = cdx_dir
-        self.db_path = cdx_dir / "cdx-index.sqlite"
+        self.cache_root = cache_root.resolve() if cache_root else root
+        self.db_path = (cdx_dir / "cdx-index.sqlite")
+        if not self.db_path.is_file() and cache_root:
+            self.db_path = self.cache_root / "cdx-index.sqlite"
         self._lock = threading.Lock()
         self._ready = False
 
@@ -47,6 +50,7 @@ class _LocalWarcResolver:
             if self._ready:
                 return
             if not self.db_path.is_file() or self.db_path.stat().st_size == 0:
+                self.db_path.parent.mkdir(parents=True, exist_ok=True)
                 tmp = self.db_path.with_suffix(".sqlite.tmp")
                 if tmp.exists():
                     tmp.unlink()
@@ -87,11 +91,13 @@ class _LocalWarcResolver:
             self._ready = True
 
     def fetch(self, key: str):
-        cached = (self.root / key).resolve()
-        if not cached.is_relative_to(self.root):
+        for base in (self.root, self.cache_root):
+            candidate = (base / key).resolve()
+            if candidate.is_relative_to(base) and candidate.is_file():
+                return candidate.read_bytes()
+        cached = (self.cache_root / key).resolve()
+        if not cached.is_relative_to(self.cache_root):
             return None
-        if cached.is_file():
-            return cached.read_bytes()
         self._ensure_index()
         rel = key.removeprefix("assets/")
         conn = sqlite3.connect(f"file:{self.db_path}?mode=ro", uri=True)
@@ -137,15 +143,18 @@ class _LocalWarcResolver:
                 body = body[:int(m.group(1))]
         if len(body) > MAX_ASSET:
             return None
-        cached.parent.mkdir(parents=True, exist_ok=True)
-        tmp = cached.with_suffix(cached.suffix + ".tmp")
-        tmp.write_bytes(body)
-        tmp.replace(cached)
+        try:
+            cached.parent.mkdir(parents=True, exist_ok=True)
+            tmp = cached.with_suffix(cached.suffix + ".tmp")
+            tmp.write_bytes(body)
+            tmp.replace(cached)
+        except OSError:
+            pass
         return body
 
 
 class Assets:
-    def __init__(self, root, cdn, *, local_warc_cdx=None):
+    def __init__(self, root, cdn, *, local_warc_cdx=None, warc_cache_dir=None):
         self.root = Path(root).resolve()
         self.cdn = None
         self.local_warc = None
@@ -160,7 +169,8 @@ class Assets:
         if local_warc_cdx:
             cdx_path = Path(local_warc_cdx).resolve()
             if cdx_path.is_dir() and any(cdx_path.glob("*.cdx.gz")):
-                self.local_warc = _LocalWarcResolver(self.root, cdx_path)
+                cache_root = Path(warc_cache_dir).resolve() if warc_cache_dir else self.root
+                self.local_warc = _LocalWarcResolver(self.root, cdx_path, cache_root=cache_root)
 
     def ready(self):
         try:

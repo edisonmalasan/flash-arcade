@@ -1,0 +1,5 @@
+services:
+  title-ninja-saga:
+    environment:
+      APP_URL: http://ninja-saga.play.localhost:8080
+      FA_ASSET_CDN_BASE_URL: https://assets.flasharcade.local

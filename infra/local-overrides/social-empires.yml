@@ -1,0 +1,8 @@
+services:
+  title-social-empires:
+    environment:
+      FA_TITLE_ORIGIN: http://social-empires.play.localhost:8080
+      FA_ASSET_CDN_BASE_URL: https://assets.localhost
+      FA_SOCIAL_EMPIRES_ASSETS: /app/assets
+    volumes:
+      - ${FA_SOCIAL_EMPIRES_ASSETS}:/app/assets:ro

@@ -1,0 +1,4 @@
+services:
+  title-restaurant-city:
+    environment:
+      RC_SEED_STARTER_FRIENDS: "true"

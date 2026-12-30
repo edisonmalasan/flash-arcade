@@ -24,7 +24,7 @@ export function assets(game, root, baseUrl, { local = false, localOrigin = null 
   const isLocalHttp =
     local &&
     cdn?.protocol === "http:" &&
-    ["127.0.0.1", "localhost", "millionaire-city.play.localhost"].includes(cdn.hostname);
+    ["127.0.0.1", "localhost", "assets.localhost", "millionaire-city.play.localhost"].includes(cdn.hostname);
   const valid =
     ((cdn?.protocol === "https:" || isLocalHttp) && !cdn.username && !cdn.password && !cdn.search && !cdn.hash) ||
     (local && Boolean(localOrigin));

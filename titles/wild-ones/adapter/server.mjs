@@ -46,7 +46,8 @@ export function adapter({ secret, store, game, accept, origin, cdnBase, local })
     throw new Error("Missing gateway secret or invalid Title origin");
   }
   const base = local && !cdnBase ? null : new URL(cdnBase);
-  if (base && (base.protocol !== "https:" || base.search || base.hash || base.username || base.password)) {
+  const localCdn = local && base && base.protocol === "http:" && /^(?:127\.0\.0\.1|(?:[\w-]+\.)*localhost)$/.test(base.hostname);
+  if (base && ((!localCdn && base.protocol !== "https:") || base.search || base.hash || base.username || base.password)) {
     throw new Error("Expected HTTPS CDN base URL");
   }
   const cdn = base ? base.href.replace(/\/$/, "") + "/wild-ones" : origin;

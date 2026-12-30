@@ -1,0 +1,5 @@
+services:
+  title-backyard-monsters:
+    environment:
+      BASE_URL: http://backyard-monsters.play.localhost:8080
+      CHAT_WS_HOST: backyard-monsters.play.localhost:8080/chat

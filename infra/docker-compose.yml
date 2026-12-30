@@ -97,6 +97,7 @@ services:
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ../titles:/etc/caddy/titles:ro
+      - ${FA_LOCAL_ASSETS_ROOT:-../.local-empty-assets}:/srv/assets:ro
       - fa_caddy_data:/data
       - fa_caddy_config:/config
     depends_on:

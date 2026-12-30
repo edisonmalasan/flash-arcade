@@ -30,6 +30,7 @@ services:
       FA_SEED_PLAYER_USERNAME: player_one
       FA_SEED_PLAYER_EMAIL: playerone@gmail.com
       FA_SEED_PLAYER_PASSWORD: Password123!
+      FA_HEALTH_POLL_INTERVAL_MS: "10000"
 
   caddy:
     build: !reset null

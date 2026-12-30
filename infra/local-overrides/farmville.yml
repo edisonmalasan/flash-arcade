@@ -1,0 +1,7 @@
+services:
+  title-farmville:
+    environment:
+      FA_LOCAL_HTTP: "true"
+      PUBLIC_URL: http://farmville.play.localhost:8080
+      FA_FARMVILLE_ASSETS: /app/pack
+      FA_FARMVILLE_CDX_DIR: /app/pack/cdx

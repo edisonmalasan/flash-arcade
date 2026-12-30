@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.vite
+apps/launcher/src-tauri/target
+apps/android/android/build
+apps/android/android/app/build
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env

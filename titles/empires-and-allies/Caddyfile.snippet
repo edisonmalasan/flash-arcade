@@ -18,6 +18,8 @@ empires-and-allies.play.{$FA_DOMAIN} {
   handle {
     route {
       request_header -X-FA-*
+      # Caddy skips empty copy_headers values. Seed the signed empty Friend list.
+      request_header X-FA-Friend-Ids ""
       forward_auth api:4000 {
         uri /api/gateway/forward-auth
         header_up X-FA-Title-Slug empires-and-allies

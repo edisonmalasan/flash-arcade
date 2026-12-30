@@ -21,15 +21,19 @@ social-wars.play.{$FA_DOMAIN} {
   }
 
   handle {
-    request_header -X-FA-*
-    forward_auth api:4000 {
-      uri /api/gateway/forward-auth
-      header_up X-FA-Title-Slug social-wars
-      copy_headers X-FA-Player-Id X-FA-Player-Name X-FA-Player-Role X-FA-Title-Slug X-FA-Session-Id X-FA-Friend-Ids X-FA-Timestamp X-FA-Signature
-    }
-    reverse_proxy title-social-wars:5052 {
-      header_up -Cookie
-      header_up -Authorization
+    route {
+      request_header -X-FA-*
+      # Caddy skips empty copy_headers values. Seed the signed empty Friend list.
+      request_header X-FA-Friend-Ids ""
+      forward_auth api:4000 {
+        uri /api/gateway/forward-auth
+        header_up X-FA-Title-Slug social-wars
+        copy_headers X-FA-Player-Id X-FA-Player-Name X-FA-Player-Role X-FA-Title-Slug X-FA-Session-Id X-FA-Friend-Ids X-FA-Timestamp X-FA-Signature
+      }
+      reverse_proxy title-social-wars:5052 {
+        header_up -Cookie
+        header_up -Authorization
+      }
     }
   }
 }

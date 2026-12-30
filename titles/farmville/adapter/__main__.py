@@ -66,9 +66,10 @@ def main(host="0.0.0.0", port=5053):
 
     pack_root = Path(os.getenv("FA_FARMVILLE_ASSETS", "pack"))
     cdx_dir = os.getenv("FA_FARMVILLE_CDX_DIR")
-    if not cdx_dir and host == "127.0.0.1" and (pack_root / "cdx").is_dir():
+    if not cdx_dir and (host == "127.0.0.1" or os.getenv("FA_LOCAL_HTTP") == "true") and (pack_root / "cdx").is_dir():
         cdx_dir = str(pack_root / "cdx")
-    assets = Assets(pack_root, os.getenv("FA_ASSET_CDN_BASE_URL", ""), local_warc_cdx=cdx_dir)
+    warc_cache = Path(os.getenv("FA_DATA_DIR", "saves")) / "warc-cache" if os.getenv("FA_LOCAL_HTTP") == "true" else None
+    assets = Assets(pack_root, os.getenv("FA_ASSET_CDN_BASE_URL", ""), local_warc_cdx=cdx_dir, warc_cache_dir=warc_cache)
     runtime = farms = None
     try:
         if assets.ready() or host == "127.0.0.1":
