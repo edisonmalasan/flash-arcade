@@ -22,7 +22,8 @@ export function build(output, source = process.env.FA_MCITY_UPSTREAM) {
     const files = git("ls-tree", "-r", pin, "--", "LICENSE", "NOTICE.md", "packages/shared/src",
       "apps/server/src/commandHandlers", "apps/server/src/commandHandlers.ts",
       "apps/server/src/saveDefaults", "apps/server/src/saveDefaults.ts", "apps/server/src/rules.ts",
-      "apps/server/src/saveTree.ts", "apps/server/src/launcherHtml.ts", "apps/server/src/serverApp.ts")
+      "apps/server/src/saveTree.ts", "apps/server/src/launcherHtml.ts", "apps/server/src/serverApp.ts",
+      "apps/server/src/repository.ts")
       .trim().split("\n").map(line => {
         const [, , hash, file] = line.split(/\s+/);
         return { hash, file };
@@ -58,6 +59,14 @@ function section(code, start, end) {
 }
 
 function overlay(file, code) {
+  if (file.endsWith("/repository.ts")) {
+    // Keep the compatibility checks without the singleton's automatic reset logic.
+    return [
+      section(code, "function isLegacyBrokenUniverse", "function usesLegacyMutedGameConfig"),
+      section(code, "function getProfileContainer", "function getPlayerCompanyContainer"),
+      "export { isLegacyBrokenUniverse, isLegacyBrokenGameConfig };",
+    ].join("\n");
+  }
   if (file.endsWith("/serverApp.ts")) {
     // Keep pure asset and offline payment helpers only. No Express or local server.
     return [

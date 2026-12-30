@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { request as httpRequest } from "node:http";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +9,9 @@ import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { Script } from "node:vm";
 import { AdapterHealthResponseSchema, AssetManifestSchema } from "../../../packages/shared/dist/index.js";
-import { signGatewayHeaders } from "../../../packages/shared/dist/headers-node.js";
+import { signGatewayHeaders, signAdminGrantHeaders } from "../../../packages/shared/dist/headers-node.js";
+import { InternalAdminGrantResponseSchema } from "../../../packages/shared/dist/admin-grants.js";
+import manifest from "../title.manifest.json" with { type: "json" };
 import { parseRunnerArgs, rewriteFacebookShimRequest } from "../../../apps/launcher/runners/ppapi-kiosk/src/security.mjs";
 import { build, pin } from "../patches/build.mjs";
 import { loadEmulator } from "../adapter/game.mjs";
@@ -33,9 +37,10 @@ before(async () => {
   writeFileSync(join(assetRoot, data, "rules/fbcredits.xml"),
     '<Definition item_id="test" gold="5" freeGold="1"/>');
   for (const path of ["client/Dollars.private.swf", data + "splash.swf",
-    ...["settings", "itemDefinitions", "TutorialHQPositions"].map(f => data + "rules/" + f + ".xml")]) {
+    ...["itemDefinitions", "TutorialHQPositions"].map(f => data + "rules/" + f + ".xml")]) {
     writeFileSync(join(assetRoot, path), "<fixture/>");
   }
+  writeFileSync(join(assetRoot, data, "rules/settings.xml"), '<Definition cashToCoins="65000"/>');
   process.env.FA_MCITY_ASSETS = assetRoot;
   build(engine);
   game = await loadEmulator(engine);
@@ -50,7 +55,7 @@ function signed(playerId = alice, overrides = {}) {
 }
 
 async function start(t, options = {}) {
-  const dbPath = join(mkdtempSync(join(temp, "save-")), "city.sqlite");
+  const dbPath = options.dbPath ?? join(mkdtempSync(join(temp, "save-")), "city.sqlite");
   const server = createAdapter({ game, secret, domain, cdn, assetRoot, dbPath, ...options });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -69,7 +74,7 @@ async function start(t, options = {}) {
   };
   const profile = async (id, targetUserId = 1) =>
     game.getUniverseProfile((await batch(id, world(targetUserId))).list[0]._dat);
-  return { request, post, batch, profile, close, dbPath };
+  return { request, post, batch, profile, close, dbPath, server, url };
 }
 
 const world = targetUserId => ({ _cmd: "get_world", _dat: { targetUserId } });
@@ -277,6 +282,209 @@ test("asset manifest is external, no prohibited files or public ports, no single
   assert.ok(manifest.assets.every(x => x.sourceUrl.startsWith("${FA_ASSET_CDN_BASE_URL}/millionaire-city/")));
   assert.deepEqual(readdirSync(title, { recursive: true }).filter(f => /\.(swf|warc(\.gz)?|dll|exe|msi|apk|air)$/i.test(f)), []);
   assert.doesNotMatch(read("docker-compose.title.yml"), /^\s*ports:/m);
+  assert.match(read("Caddyfile.snippet"), /handle \/_fa\/internal\*\s*\{\s*respond "Not Found" 404/);
   assert.doesNotMatch(readFileSync(join(engine, "apps/server/src/commandHandlers.js"), "utf8"),
     /getOptionalDocument|ensureDefaultUser|DEFAULT_USER_ID/);
+});
+
+const grants = manifest.adminGrants;
+const adminPlayerId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+function credit(fields = {}) {
+  return { grantId: randomUUID(), titleSlug: slug, targetPlayerId: alice, adminPlayerId,
+    resourceKey: "coins", amount: 10, reason: "Restore missing reward", ...fields };
+}
+
+async function submit(app, body, expected = 200, headers = signAdminGrantHeaders(body, secret)) {
+  const response = await app.request(grants.endpoint, { ...headers, "content-type": "application/json" },
+    JSON.stringify(body));
+  const result = InternalAdminGrantResponseSchema.parse(await response.json());
+  assert.equal(response.status, expected, JSON.stringify(result));
+  assert.equal(result.ok, expected === 200);
+  return result;
+}
+
+function inspect(app, action) {
+  const db = new DatabaseSync(app.dbPath);
+  try {
+    return action(db);
+  } finally {
+    db.close();
+  }
+}
+
+function snapshot(app) {
+  return inspect(app, db => ({
+    cities: db.prepare("SELECT * FROM saves ORDER BY player_id").all(),
+    receipts: db.prepare("SELECT * FROM grant_receipts ORDER BY grant_id").all(),
+  }));
+}
+
+test("Admin Grants require distinct signed headers, fresh timestamps and matching request fields", async t => {
+  const app = await start(t);
+  await app.profile(alice);
+  const initial = snapshot(app);
+  const body = credit();
+  const signature = signAdminGrantHeaders(body, secret);
+  assert.equal((await app.request(grants.endpoint, {}, "{")).status, 401);
+  for (const headers of [{}, signed(), signAdminGrantHeaders(body, "wrong"),
+    { ...signature, "X-FA-Admin-Actor-Id": bob }, { ...signature, "X-FA-Admin-Grant-Id": randomUUID() },
+    ...[-600, 600].map(delta => signAdminGrantHeaders({ ...body, timestamp: Math.floor(Date.now() / 1000) + delta }, secret))]) {
+    await submit(app, body, 401, headers);
+  }
+  await submit(app, { ...body, titleSlug: "social-wars" }, 403);
+  for (const changed of [{ amount: 9 }, { targetPlayerId: bob }, { resourceKey: "gold" },
+    { characterId: "1" }, { itemId: "2" }, { grantId: randomUUID() }, { adminPlayerId: bob }]) {
+    await submit(app, { ...body, ...changed }, 401, signature);
+  }
+  assert.deepEqual(snapshot(app), initial);
+});
+
+test("coins and free gold preserve sync, paid gold, progress, world and every other Player", async t => {
+  const app = await start(t);
+  assert.equal(grants.activeSessionPolicy, "revoke_before_grant");
+  assert.deepEqual(grants.resources.map(r => r.key), ["coins", "gold"]);
+  await app.batch(alice, rename("Harbor"));
+  await app.post("/Game", { cmd: "payments", data: { type: "gold", sku: "test" } });
+  await app.batch(bob, rename("Inland"));
+  for (const resource of grants.resources) {
+    const [city, other] = snapshot(app).cities;
+    const expected = JSON.parse(city.documents);
+    const profile = game.getUniverseProfile(expected.universe);
+    const isGold = resource.key === "gold";
+    const key = isGold ? "DCCash" : "DCCoins";
+    const before = Number(profile[key]);
+    const body = credit({ resourceKey: resource.key, amount: resource.maxAmount, itemId: null, characterId: null });
+    const result = await submit(app, body);
+    assert.equal(result.grantId, body.grantId);
+    assert.equal(result.targetPlayerId, alice);
+    assert.equal(result.beforeBalance, before);
+    assert.equal(result.amountApplied, body.amount);
+    assert.equal(result.afterBalance, before + body.amount);
+    assert.equal(result.idempotentReplay, false);
+    profile[key] = String(result.afterBalance);
+    profile.companyValue = String(Number(profile.companyValue) + body.amount * (isGold ? 65000 : 1));
+    const [updated, untouched] = snapshot(app).cities;
+    assert.deepEqual(untouched, other);
+    assert.equal(updated.sync, city.sync);
+    assert.deepEqual(JSON.parse(updated.documents), expected);
+    assert.equal((await app.profile(alice))[key], profile[key]);
+    assert.equal((await app.profile(alice)).DCCashPaid, "5");
+  }
+});
+
+test("durable receipts survive restart, deletion and reseeding, with conflicting IDs rejected", async t => {
+  const first = await start(t);
+  await first.profile(alice);
+  const body = credit();
+  const applied = await submit(first, body);
+  const replay = { ...applied, idempotentReplay: true };
+  await first.close();
+  const next = await start(t, { dbPath: first.dbPath });
+  assert.deepEqual(await submit(next, body), replay);
+  assert.equal((await next.profile(alice)).DCCoins, "380010");
+  for (const changed of [{ targetPlayerId: bob }, { amount: 20 }, { adminPlayerId: bob }, { resourceKey: "gold" }]) {
+    assert.equal((await submit(next, { ...body, ...changed }, 409)).code, "GRANT_ID_CONFLICT");
+  }
+  assert.equal((await next.post("/_fa/reset", { confirm: "RESET" })).status, 204);
+  assert.deepEqual(await submit(next, body), replay);
+  assert.equal(snapshot(next).cities.length, 0);
+  await next.profile(alice);
+  assert.deepEqual(await submit(next, body), replay);
+  assert.equal((await next.profile(alice)).DCCoins, "380000");
+  assert.equal(snapshot(next).receipts.length, 1);
+});
+
+test("unknown, excluded, malformed and excessive grants cannot mutate saves or receipts", async t => {
+  const app = await start(t);
+  await app.profile(alice);
+  const initial = snapshot(app);
+  for (const key of [...grants.excludedFields, "unknown", "DCCash", "DCCoins", "__proto__"]) {
+    assert.equal((await submit(app, credit({ resourceKey: key }), 400)).code, "UNKNOWN_RESOURCE");
+  }
+  for (const fields of [{ itemId: "1" }, { characterId: "2" }, { reason: "" }, { xp: 3 }, { grantId: "bad" }]) {
+    await submit(app, credit(fields), 400);
+  }
+  for (const r of grants.resources) {
+    for (const amount of [r.minAmount - 1, -1, 1.5, "3", r.maxAmount + 1, 2 ** 32]) {
+      assert.equal((await submit(app, credit({ resourceKey: r.key, amount }), 400)).code, "AMOUNT_OUT_OF_BOUNDS");
+    }
+  }
+  assert.deepEqual(snapshot(app), initial);
+  for (const r of grants.resources) {
+    const key = r.key === "coins" ? "DCCoins" : "DCCash";
+    await app.batch(alice, { _cmd: "update_money", _dat: { [key]: r.maxTotalBalance - 1 } });
+    const request = credit({ resourceKey: r.key, amount: 1 });
+    assert.equal((await submit(app, request)).afterBalance, r.maxTotalBalance);
+    const full = snapshot(app);
+    assert.equal((await submit(app, credit({ resourceKey: r.key, amount: 1 }), 409)).code, "BALANCE_CAP_EXCEEDED");
+    assert.deepEqual(snapshot(app), full);
+  }
+  await app.batch(alice, { _cmd: "update_money", _dat: { DCCash: 0, DCCoins: 0, companyValue: 1999999999 } });
+  const high = snapshot(app);
+  for (const resourceKey of ["coins", "gold"]) {
+    assert.equal((await submit(app, credit({ resourceKey }), 409)).code, "BALANCE_CAP_EXCEEDED");
+  }
+  assert.deepEqual(snapshot(app), high);
+});
+
+test("missing, corrupt or misowned cities return GAME_SAVE_NOT_FOUND without automatic repair", async t => {
+  const app = await start(t);
+  assert.equal((await submit(app, credit(), 404)).code, "GAME_SAVE_NOT_FOUND");
+  assert.equal(snapshot(app).cities.length, 0);
+  await app.profile(alice);
+  const original = snapshot(app).cities[0].documents;
+  for (const patch of [null, {}, { DCCash: "-1" }, { DCCoins: "1.5" }, { companyValue: "NaN" },
+    { DCCashPaid: "1" }, { extId: bob }, { Profile: [] }, { DCCoins: "2147483648" }]) {
+    const docs = JSON.parse(original);
+    if (patch === null) delete docs.universe;
+    else if (!Object.keys(patch).length) docs.universe.universe.pop();
+    else Object.assign(game.getUniverseProfile(docs.universe), patch);
+    inspect(app, db => db.prepare("UPDATE saves SET documents = ? WHERE player_id = ?").run(JSON.stringify(docs), alice));
+    const bad = snapshot(app);
+    assert.equal((await submit(app, credit(), 404)).code, "GAME_SAVE_NOT_FOUND");
+    assert.deepEqual(snapshot(app), bad);
+  }
+});
+
+test("receipt insertion failure rolls back credit, concurrent retries and gameplay serialize", async t => {
+  const app = await start(t);
+  await app.profile(alice);
+  const initial = snapshot(app);
+  const body = credit();
+  inspect(app, db => db.exec("CREATE TRIGGER fail_receipt BEFORE INSERT ON grant_receipts BEGIN SELECT RAISE(ABORT,'full'); END"));
+  const logged = t.mock.method(console, "error", () => {});
+  assert.equal((await submit(app, body, 503)).code, "STORAGE_ERROR");
+  assert.equal(logged.mock.callCount(), 1);
+  logged.mock.restore();
+  assert.deepEqual(snapshot(app), initial);
+  inspect(app, db => db.exec("DROP TRIGGER fail_receipt"));
+  const [results] = await Promise.all([
+    Promise.all(Array.from({ length: 10 }, () => submit(app, body))),
+    Promise.all(Array.from({ length: 10 }, () => submit(app, credit({ amount: 1 })))),
+    app.batch(bob, rename("Unaffected")),
+  ]);
+  assert.equal(results.filter(r => !r.idempotentReplay).length, 1);
+  assert.equal(snapshot(app).receipts.length, 11);
+  assert.equal((await app.profile(alice)).DCCoins, "380020");
+  assert.equal((await app.profile(bob)).cityname, "Unaffected");
+});
+
+test("a pre-revocation Flash write still streaming when a grant commits cannot overwrite it", async t => {
+  const app = await start(t);
+  await app.profile(alice);
+  const arrived = once(app.server, "request");
+  const stale = httpRequest(app.url + "/Game", {
+    method: "POST", headers: { ...signed(), "content-type": "application/json" },
+  });
+  t.after(() => stale.destroy());
+  const response = once(stale, "response");
+  stale.write('{"cmd":"cmdList",');
+  await arrived;
+  await submit(app, credit());
+  stale.end('"data":{"_cmdList":[{"_cmd":"update_money","_dat":{"DCCoins":0}}]}}');
+  const [res] = await response;
+  res.resume();
+  assert.equal(res.statusCode, 401);
+  assert.equal((await app.profile(alice)).DCCoins, "380010");
 });
