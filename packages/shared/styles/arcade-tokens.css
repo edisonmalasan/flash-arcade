@@ -1,0 +1,90 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("./fonts/space-grotesk.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("./fonts/chakra-petch.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Silkscreen;
+  src: url("./fonts/silkscreen.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #101115;
+  --well: #0b0c10;
+  --surface: #1a1c22;
+  --raised: #252830;
+  --hover: #343841;
+  --line: #353841;
+  --edge: #515562;
+  --text: #faf9f5;
+  --muted: #b3b8c6;
+  --accent: #ffce42;
+  --highlight: #ffe283;
+  --ink: #17150c;
+  --ok: #64efaf;
+  --warn: #ffca77;
+  --off: #ff9393;
+  --ui: "Space Grotesk", "Segoe UI", sans-serif;
+  --display: "Chakra Petch", "Arial Black", sans-serif;
+  --plate: Silkscreen, Consolas, monospace;
+  --mono: "Cascadia Mono", Consolas, monospace;
+  --small: 0.8125rem;
+  --body: 1rem;
+  --heading: 1.5rem;
+  --title: clamp(2rem, 4vw, 3.5rem);
+  --unit: 4px;
+  --gap: calc(4 * var(--unit));
+  --inset: calc(6 * var(--unit));
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+}
+
+[data-title="empires-and-allies"] {
+  --trim: #ffb54b;
+}
+[data-title="social-empires"] {
+  --trim: #b99bff;
+}
+[data-title="social-wars"] {
+  --trim: #59dafa;
+}
+[data-title="farmville"] {
+  --trim: #a3e55e;
+}
+[data-title="backyard-monsters"] {
+  --trim: #e1ed5b;
+}
+[data-title="pet-society"] {
+  --trim: #ff9dbb;
+}
+[data-title="restaurant-city"] {
+  --trim: #ff805e;
+}
+[data-title="millionaire-city"] {
+  --trim: #44e6be;
+}
+[data-title="wild-ones"] {
+  --trim: #ff9044;
+}
+[data-title="ninja-saga"] {
+  --trim: #ff6168;
+}
+[data-title="car-town"] {
+  --trim: #77adff;
+}
+[data-title="tetris-battle"] {
+  --trim: #5ce5db;
+}
+[data-title="neon-nights-club"] {
+  --trim: #fc79ed;
+}

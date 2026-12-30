@@ -22,11 +22,11 @@ export interface TitleGrantCapabilitiesResponse {
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
+    ...init,
     headers: {
-      "content-type": "application/json",
+      ...(init?.body != null ? { "content-type": "application/json" } : {}),
       ...(init?.headers ?? {}),
     },
-    ...init,
   });
   const data = (await res.json().catch(() => ({}))) as {
     error?: { code?: string; message?: string };

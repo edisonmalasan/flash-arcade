@@ -1,0 +1,97 @@
+@import "@flash-arcade/shared/styles/arcade.css";
+
+main {
+  max-width: 1040px;
+  margin: auto;
+  padding: 0 var(--inset) 40px;
+}
+header,
+form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+header {
+  padding-block: var(--gap);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--inset);
+}
+h1,
+.panel h2 {
+  margin-bottom: 8px;
+}
+section {
+  margin-top: var(--inset);
+}
+form,
+.banner,
+ul {
+  margin-top: var(--gap);
+}
+form button {
+  min-height: 44px;
+  flex: none;
+}
+summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--accent);
+}
+pre {
+  padding: 12px;
+  background: var(--well);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+}
+.number {
+  color: var(--accent);
+  font-size: 1rem;
+}
+ul {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+li {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--trim, var(--accent));
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: grid;
+  gap: 4px;
+}
+li strong {
+  font: 700 1.25rem var(--display);
+}
+li code {
+  color: var(--trim, var(--text));
+}
+@media (max-width: 640px) {
+  form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .banner,
+  details[open] pre {
+    animation: reveal 0.2s ease-out;
+  }
+  li {
+    transition:
+      transform 0.14s,
+      background-color 0.14s;
+  }
+  li:hover {
+    transform: translateY(-2px);
+    background: var(--raised);
+  }
+}
+@keyframes reveal {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+}

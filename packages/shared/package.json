@@ -6,6 +6,8 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
+    "./styles/arcade-tokens.css": "./styles/arcade-tokens.css",
+    "./styles/arcade.css": "./styles/arcade.css",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
