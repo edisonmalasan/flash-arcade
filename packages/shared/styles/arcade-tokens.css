@@ -18,37 +18,43 @@
 
 :root {
   color-scheme: dark;
-  --bg: #101115;
-  --well: #0b0c10;
-  --surface: #1a1c22;
-  --raised: #252830;
-  --hover: #343841;
-  --line: #353841;
-  --edge: #515562;
-  --text: #faf9f5;
-  --muted: #b3b8c6;
+  --bg: #111214;
+  --well: #0d0e10;
+  --surface: #1a1b1e;
+  --raised: #25272b;
+  --hover: #313338;
+  --line: #34363b;
+  --edge: #494c52;
+  --text: #f7f7f6;
+  --muted: #b8bbc3;
+  --subtle: #a2a6b0;
   --accent: #ffce42;
-  --highlight: #ffe283;
-  --ink: #17150c;
-  --ok: #64efaf;
-  --warn: #ffca77;
-  --off: #ff9393;
+  --highlight: #ffda72;
+  --ink: #1a160b;
+  --ok: #75d9a4;
+  --warn: #edc175;
+  --off: #ff9e99;
   --ui: "Space Grotesk", "Segoe UI", sans-serif;
   --display: "Chakra Petch", "Arial Black", sans-serif;
   --plate: Silkscreen, Consolas, monospace;
   --mono: "Cascadia Mono", Consolas, monospace;
   --small: 0.8125rem;
   --body: 1rem;
-  --heading: 1.5rem;
-  --title: clamp(2rem, 4vw, 3.5rem);
+  --heading: 1.375rem;
+  --title: clamp(2rem, 3.4vw, 3rem);
   --unit: 4px;
   --gap: calc(4 * var(--unit));
   --inset: calc(6 * var(--unit));
-  --radius-sm: 6px;
-  --radius: 10px;
+  --radius-sm: 8px;
+  --radius: 12px;
   --radius-lg: 16px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --quick: 160ms;
+  --settle: 240ms;
+  --surface-shadow: inset 0 1px #ffffff08, 0 2px 4px #0002;
 }
 
+/* Cabinet trim belongs to the physical casing, never to text or status LEDs. */
 [data-title="empires-and-allies"] {
   --trim: #ffb54b;
 }

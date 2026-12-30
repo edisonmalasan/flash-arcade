@@ -4,7 +4,7 @@ import {
   type FriendsOverview,
   type PlayerPublic,
 } from "@flash-arcade/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { hubApi } from "./api.js";
 import { AdminPanel } from "./components/AdminPanel.js";
 import { ArcadeFloor } from "./components/ArcadeFloor.js";
@@ -13,6 +13,7 @@ import { CheckIn, Friends, Profile, type AuthMode } from "./components/PlayerVie
 
 type Tab = "floor" | "friends" | "profile" | "admin" | "auth";
 
+const tabs = { floor: "Arcade Floor", friends: "Friends", profile: "Profile", admin: "Admin" } as const;
 const offlineTitles: CatalogTitleSummary[] = DEFAULT_TITLE_CATALOG.map((title) => ({
   ...title,
   desiredAvailability: "Offline",
@@ -35,6 +36,13 @@ export function App() {
   const [tab, setTab] = useState<Tab>(verifying ? "auth" : "floor");
   const [mode, setMode] = useState<AuthMode>(verifying ? "verify" : "login");
 
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const name =
+      tab === "auth" ? { login: "Sign in", signup: "Register", verify: "Verify email" }[mode] : tabs[tab];
+    document.title = name + " · Flash Arcade";
+  }, [tab, mode]);
+
   function notify(message: string | null, error = false) {
     setNotice(message ? { message, error } : null);
   }
@@ -42,6 +50,7 @@ export function App() {
   function navigate(next: Tab) {
     notify(null);
     setTab(next);
+    page.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
 
@@ -107,7 +116,6 @@ export function App() {
     }
   }
 
-  const tabs = { floor: "Arcade Floor", friends: "Friends", profile: "Profile", admin: "Admin" } as const;
   return (
     <>
       <header className="topbar">
@@ -141,7 +149,11 @@ export function App() {
           <div className="identity">
             {player ? (
               <>
-                <button className="player-pill" onClick={() => navigate("profile")}>
+                <button
+                  className="player-pill"
+                  title={player.username + " · " + player.role}
+                  onClick={() => navigate("profile")}
+                >
                   <span>{player.username}</span>
                   <b>{player.role}</b>
                 </button>
@@ -163,10 +175,10 @@ export function App() {
           </div>
         </div>
       </header>
-      <div className="shell content">
+      <div className="shell content" ref={page} tabIndex={-1}>
         {notice && (
           <div
-            className={`banner feedback ${tab === "admin" ? "admin-message" : ""} ${notice.error ? "err" : "ok"}`}
+            className={`banner feedback ${tab === "admin" ? "admin-message" : "page-message"} ${notice.error ? "err" : "ok"}`}
             role={notice.error ? "alert" : "status"}
           >
             <div>{notice.message}</div>
@@ -177,7 +189,7 @@ export function App() {
         )}
         {offline && (tab === "floor" || tab === "admin") && (
           <div className="banner feedback" role="alert">
-            Live catalog unavailable. Showing the built-in catalog with launches offline.
+            The live catalog is unavailable. Launches are paused.
             <button onClick={refreshTitles}>Retry</button>
           </div>
         )}
@@ -204,7 +216,6 @@ export function App() {
             onLogin={(player) => {
               setPlayer(player);
               navigate("floor");
-              notify(`Welcome back, ${player.username}.`);
               void refreshTitles();
             }}
           />
@@ -214,11 +225,10 @@ export function App() {
             <Friends friends={friends} onUpdate={setFriends} />
           ) : (
             <main className="panel check-in">
-              <span className="plate">Player check-in</span>
+              <span className="plate">Friends</span>
               <h1>Cross-Title Friends</h1>
               <p className="muted">
-                Sign in to manage Friend requests and see which Friends can appear as Neighbors in supported
-                Titles.
+                Sign in to manage requests. Mutual Friends can appear as Neighbors in supported Titles.
               </p>
               <button className="primary-btn" onClick={() => checkIn("login")}>
                 Sign in

@@ -26,18 +26,14 @@ export function LauncherApp() {
         <span className="brand">
           Flash <span>Arcade</span>
         </span>
-        <span className="plate">Tauri v2</span>
-      </header>
-      <h1>Desktop Launcher</h1>
-      <p className="muted">
-        Open Desktop Titles from the Arcade Floor. The launcher handles <code>flasharcade://</code> Launch
-        Tickets and manages SHA-256-verified Client Runtimes.
-      </p>
 
-      <section className="panel">
-        <h2>Deep Link Test Harness</h2>
-        <p className="small muted">
-          Check a link’s format and Title origin locally without redeeming the Launch Ticket.
+        <span className="muted small">Desktop Launcher</span>
+      </header>
+      <section className="ticket-check">
+        <h1>Check a Launch Ticket</h1>
+        <p className="muted">
+          Open Desktop Titles from the Arcade Floor. To check a link without redeeming its Launch Ticket,
+          paste it here.
         </p>
         <form
           onSubmit={(e) => {
@@ -66,33 +62,51 @@ export function LauncherApp() {
           </p>
         )}
         {prepared && (
-          <div className="banner ok" role="status">
-            <strong>Link validated · {prepared.payload.titleSlug}</strong>
-            <p>
-              <code>{prepared.payload.origin}</code>
+          <div className="receipt" role="status">
+            <span className="plate">Link validated</span>
+            <h2>
+              {desktopTitles.find((t) => t.slug === prepared.payload.titleSlug)?.name ??
+                prepared.payload.titleSlug}
+            </h2>
+            <p className="muted small">
+              Title origin <code>{prepared.payload.origin}</code>
             </p>
-            <details>
-              <summary>Show private launch data</summary>
-              <pre>{JSON.stringify(prepared, null, 2)}</pre>
-            </details>
+            <div className="stub">
+              <details>
+                <summary>Show private launch data</summary>
+                <pre>{JSON.stringify(prepared, null, 2)}</pre>
+              </details>
+            </div>
           </div>
         )}
       </section>
 
-      <section>
+      <section className="runners">
         <h2>
           Desktop Titles <span className="number">{desktopTitles.length}</span>
         </h2>
-        <ul>
-          {desktopTitles.map((t) => (
-            <li key={t.slug} data-title={t.slug}>
-              <strong>{t.name}</strong>
-              <span className="small muted">{t.clientRuntimes.join(" / ")}</span>
-              <code>{t.desktopRunner}</code>
-            </li>
-          ))}
-        </ul>
+        <table>
+          <thead>
+            <tr>
+              <th>Title</th>
+              <th>Client Runtime</th>
+              <th>Runner</th>
+            </tr>
+          </thead>
+          <tbody>
+            {desktopTitles.map((t) => (
+              <tr key={t.slug}>
+                <th scope="row">{t.name}</th>
+                <td>{t.clientRuntimes.join(" / ")}</td>
+                <td>
+                  <code>{t.desktopRunner}</code>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </section>
+      <footer className="small muted">Tauri v2 · Client Runtime verification with SHA-256</footer>
     </main>
   );
 }

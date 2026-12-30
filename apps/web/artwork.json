@@ -1,0 +1,159 @@
+{
+  "empires-and-allies": {
+    "cover": {
+      "source": "https://www.igdb.com/games/empires-and-allies--1",
+      "url": "https://image.jeuxvideo.com/medias/143090/1430904824-1670-jaquette-avant.jpg",
+      "sha256": "10c0d2d7e916f80dc6623d35296551ff16341b4271a0acfc7832664f49ac2658",
+      "width": 1024,
+      "height": 953
+    },
+    "scene": {
+      "source": "https://www.lemonde.fr/technologies/article/2012/02/15/jeux-facebook-l-explosion-des-couts-plombe-les-benefices-de-zynga_1643470_651865.html",
+      "url": "https://img.lemde.fr/2011/06/01/0/0/1920/960/1920/960/95/0/ill_1530289_d398_empires___allies_screen_shot_-_empire.jpg",
+      "sha256": "77e9a1b10248eb387e86e9ac736d9530417ac2b6b99ad37b5c33d1a265c2a250",
+      "width": 1920,
+      "height": 960
+    }
+  },
+  "social-empires": {
+    "cover": {
+      "source": "https://paulojoseslima.blogspot.com/2012/06/sobre-o-social-empires.html",
+      "url": "https://2.bp.blogspot.com/-GapPQ_p4piU/T98bMUjPlPI/AAAAAAAAADc/kQYvchI75SE/s1600/Social-Empire-Logo.jpg",
+      "sha256": "d660806c977dd69fece5c7331c1fa1e9318019551b00c07b3daeb985b9ed743a",
+      "width": 755,
+      "height": 498
+    },
+    "scene": {
+      "source": "https://www.igdb.com/games/social-empires",
+      "url": "https://images.igdb.com/igdb/image/upload/t_original/scdt51.webp",
+      "sha256": "9bdcbf246e3b234c55a053ca00d9a8e0f681ea72fc26451e940fc59f8b004c54",
+      "width": 1200,
+      "height": 675
+    }
+  },
+  "social-wars": {
+    "cover": {
+      "source": "https://facebookgamesapps.blogspot.com/2012/06/social-wars-new-facebook-game-review.html",
+      "url": "https://3.bp.blogspot.com/-1Dl8QWzoqhU/T8zrzalIg4I/AAAAAAAAAiQ/rwki9GmycIU/s1600/social%2Bwars%2Bfacebook%2Bgame%2Blaoding.jpg",
+      "sha256": "260d4153395658c657e38e6c847dfa30dc31314aa92ee44ae98d2a0864e2ff54",
+      "width": 783,
+      "height": 599
+    },
+    "scene": {
+      "source": "https://www.igdb.com/games/social-wars",
+      "url": "https://images.igdb.com/igdb/image/upload/t_original/scdt50.webp",
+      "sha256": "c421adfafb559d9420d947ca2056e29748cfe60f2cc29d91dac79273df9c91fa",
+      "width": 1280,
+      "height": 720
+    }
+  },
+  "farmville": {
+    "cover": {
+      "source": "https://backloggd.com/games/farmville/",
+      "url": "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co78yd.jpg",
+      "sha256": "312f7004ce823ef20e66daefb020d63953b946330ff4d26f4feae0e83bde826f",
+      "width": 528,
+      "height": 704
+    },
+    "scene": {
+      "source": "https://www.zynga.com/about/our-story/",
+      "url": "https://www.zynga.com/storage/2021/12/farmville1.jpg",
+      "sha256": "bec39f4a815030b4fec480aa24cc75e6c01c2b2405561ac991ac3a403a793cc8",
+      "width": 913,
+      "height": 519
+    }
+  },
+  "backyard-monsters": {
+    "cover": {
+      "source": "https://www.imdb.com/title/tt11585502/",
+      "url": "https://m.media-amazon.com/images/M/MV5BOGNlMTE2ODYtODJjMy00YjFlLTg4ZGQtM2JlMjhkMTJmNTIyXkEyXkFqcGc%40._V1_FMjpg_UX1000_.jpg",
+      "sha256": "4122b5741e1480b93e5e8298afa39b4521ab4c88162211708808035832066a34",
+      "width": 1000,
+      "height": 1000
+    },
+    "scene": {
+      "source": "https://www.gamestar.de/videos/backyard-monsters-spielszenen-aus-dem-facebook-spiel%2C18132.html",
+      "url": "https://images.cgames.de/images/gamestar/293/backyard-monsters-trailer_2221021.jpg",
+      "sha256": "bfb3203750f99d6e7f7f130a0026c67a7cf549365117baaa9a1f33bf85e654ba",
+      "width": 1000,
+      "height": 522
+    }
+  },
+  "pet-society": {
+    "cover": {
+      "source": "https://keeptrackofmygames.com/games/411079-a/pet-society",
+      "url": "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co48zq.jpg",
+      "sha256": "1f3dc9e8006564c93462b5fbd80808dc863f9cf6893554e08effa48e7bf7f7cb",
+      "width": 528,
+      "height": 704
+    },
+    "scene": {
+      "source": "https://www.tportal.hr/tehno/clanak/pet-society-prodaje-90-milijuna-virtualnih-predmeta-dnevno-20101208",
+      "url": "https://www.tportal.hr/media/thumbnail/w1000/441589.jpeg",
+      "sha256": "bf81304f42dc3a21e39663ef56e9df89db610256ad08a8722de4a6fc10a340c3",
+      "width": 1000,
+      "height": 783
+    }
+  },
+  "restaurant-city": {
+    "cover": {
+      "source": "https://www.wanuxi.com/【返老玩童】梦想的餐馆就此结业！童年经典网页/",
+      "url": "https://wanuxi-storage.sgp1.cdn.digitaloceanspaces.com/2022/04/restaurant-city-5.webp",
+      "sha256": "23a2a4e7b6b1f961e5a13adc79260f6c975ab2beebc5cec3d3cb92bd0ef21796",
+      "width": 1200,
+      "height": 742
+    }
+  },
+  "millionaire-city": {
+    "cover": {
+      "source": "https://kotaku.com/games/millionaire-city",
+      "url": "https://images.igdb.com/igdb/image/upload/t_original/sc66yg.jpg",
+      "sha256": "28c0bbba690f2db181c9645a61855586d9a616192c1ef525fcfc4814fc11caae",
+      "width": 720,
+      "height": 454
+    }
+  },
+  "wild-ones": {
+    "cover": {
+      "source": "https://www.igdb.com/games/wild-ones",
+      "url": "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co9knz.jpg",
+      "sha256": "bd628029fa083b022cc1ac81a29f6aabb697a18d2d2f98916bc2c4437b720528",
+      "width": 528,
+      "height": 704
+    }
+  },
+  "ninja-saga": {
+    "cover": {
+      "source": "https://backloggd.com/games/ninja-saga/",
+      "url": "https://images.igdb.com/igdb/image/upload/t_original/scgp73.jpg",
+      "sha256": "d198db5f5f5107f2f72a9616005dbcb52ba341f6ed3a5760204b9b41716c18d5",
+      "width": 850,
+      "height": 315
+    }
+  },
+  "car-town": {
+    "cover": {
+      "source": "https://backloggd.com/games/car-town/",
+      "url": "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co4og8.jpg",
+      "sha256": "847cbaed6572b33e61e0ed44d4ec20ec46c947396c9c555ae4d1ad2ac4c6ae31",
+      "width": 528,
+      "height": 702
+    },
+    "scene": {
+      "source": "https://x.com/cartown",
+      "url": "https://pbs.twimg.com/profile_images/1825916329/Car-Town-Key-Art.jpg",
+      "sha256": "59d3e7b32e8c2128fc6fb00904473cb0033784368c91b5cfe9cd3ea43fd70695",
+      "width": 500,
+      "height": 386
+    }
+  },
+  "tetris-battle": {
+    "cover": {
+      "source": "https://x.com/tetrisbattle",
+      "url": "https://pbs.twimg.com/profile_images/1827607712/TBLogo_106x106_400x400.png",
+      "sha256": "0a86f201df66129eb42058668ab361170d8d8de07b266143c0275b8e7cf5f962",
+      "width": 400,
+      "height": 400
+    }
+  }
+}

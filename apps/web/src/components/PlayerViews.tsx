@@ -50,15 +50,15 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
         switchMode(
           "verify",
           result.devVerificationToken
-            ? "Local development token filled in. Select Verify email to continue."
-            : "Check your inbox for a verification link before signing in.",
+            ? "Your local verification token is ready. Select Verify email."
+            : "Open the link in your email or paste the token below.",
         );
       } else {
         const { player } = await hubApi.verifyEmail(verifyToken.trim());
         setIdentifier(player.username);
         setVerifyToken("");
         if (location.pathname === "/verify" || token) history.replaceState(null, "", "/");
-        switchMode("login", `Email verified for ${player.username}. You can now sign in.`);
+        switchMode("login", `Email verified for ${player.username}.`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Check-in failed.");
@@ -70,10 +70,7 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
   const labels = { login: "Sign in", signup: "Register", verify: "Verify email" };
   return (
     <main className="panel check-in">
-      <span className="plate">
-        <Icon name="floor" />
-        Player check-in
-      </span>
+      <span className="plate">Player check-in</span>
       <h1>{labels[mode]}</h1>
       {message && (
         <p className="banner ok" role="status">
@@ -99,15 +96,14 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
                 type="email"
                 name="email"
                 autoComplete="email"
-                placeholder="player@gmail.com"
+                aria-describedby="email-help"
                 required
               />
             </label>
-            <div className="inset small muted">
-              <strong>Trusted email domains</strong>
-              <br />
-              {DEFAULT_TRUSTED_EMAIL_DOMAINS.join(", ")}
-            </div>
+            <details className="domains small muted">
+              <summary id="email-help">Trusted email domains</summary>
+              <p>{DEFAULT_TRUSTED_EMAIL_DOMAINS.join(", ")}</p>
+            </details>
           </>
         )}
         {mode === "login" && (
@@ -147,20 +143,20 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
           </label>
         )}
         <button className="primary-btn" disabled={busy}>
-          {busy ? "Please wait…" : labels[mode]}
+          {busy ? "Working…" : labels[mode]}
         </button>
       </form>
-      <div className="row">
+      <div className="auth-links">
         <button
-          className="link"
+          className="ghost"
           disabled={busy}
           onClick={() => switchMode(mode === "login" ? "signup" : "login")}
         >
           {mode === "login" ? "Register" : "Sign in"}
         </button>
         {mode !== "verify" && (
-          <button className="link" disabled={busy} onClick={() => switchMode("verify")}>
-            Have a verification token?
+          <button className="ghost" disabled={busy} onClick={() => switchMode("verify")}>
+            Enter verification token
           </button>
         )}
       </div>
@@ -177,41 +173,64 @@ export function Profile({
   count?: number;
   onFriends: () => void;
 }) {
+  const [copyStatus, setCopyStatus] = useState("");
+  async function copyId() {
+    try {
+      await navigator.clipboard.writeText(player.id);
+      setCopyStatus("Copied");
+    } catch {
+      setCopyStatus("Select the Player ID to copy it manually");
+    }
+  }
   return (
-    <main className="profile panel">
-      <div className="toolbar">
-        <span className="plate">
-          <Icon name="profile" />
-          Player ID
-        </span>
-        <strong>{player.role}</strong>
-      </div>
-      <h1>{player.username}</h1>
-      <dl>
-        <dt>Canonical Player ID</dt>
-        <dd>
-          <code>{player.id}</code>
-        </dd>
-        <dt>Email</dt>
-        <dd>
-          {player.email}{" "}
-          <span className={`pill ${player.emailVerified ? "status-online" : "status-maintenance"}`}>
-            {player.emailVerified ? "Verified" : "Unverified"}
-          </span>
-        </dd>
-        <dt>Member since</dt>
-        <dd>
-          <time>{new Date(player.createdAt).toLocaleDateString()}</time>
-        </dd>
-      </dl>
-      <button onClick={onFriends}>
-        <Icon name="friends" />
-        Mutual Friends <span className="number">{count ?? "—"}</span>
-      </button>
+    <main className="profile">
+      <h1>Profile</h1>
+      <section className="receipt">
+        <div className="toolbar">
+          <span className="plate">Player ID</span>
+          <span className="role">{player.role}</span>
+        </div>
+        <h2>{player.username}</h2>
+        <dl>
+          <div className="id-line">
+            <dt>Canonical Player ID</dt>
+            <dd>
+              <code>{player.id}</code>
+              <button className="ghost" aria-label="Copy Player ID" onClick={copyId}>
+                <Icon name={copyStatus === "Copied" ? "check" : "copy"} />
+                Copy
+              </button>
+              <span className="small muted" role="status">
+                {copyStatus}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Email</dt>
+            <dd>
+              {player.email}
+              <span className={`led ${player.emailVerified ? "status-online" : "status-maintenance"}`}>
+                {player.emailVerified ? "Verified" : "Unverified"}
+              </span>
+            </dd>
+          </div>
+          <div>
+            <dt>Member since</dt>
+            <dd>
+              <time>{new Date(player.createdAt).toLocaleDateString()}</time>
+            </dd>
+          </div>
+        </dl>
+        <div className="stub">
+          <button className="ghost" onClick={onFriends}>
+            <Icon name="friends" /> Mutual Friends <span className="number">{count ?? "—"}</span>
+            <Icon name="next" />
+          </button>
+        </div>
+      </section>
     </main>
   );
 }
-
 interface FriendsProps {
   friends: FriendsOverview | null;
   onUpdate: (friends: FriendsOverview) => void;
@@ -243,12 +262,12 @@ export function Friends({ friends, onUpdate }: FriendsProps) {
       <div className="toolbar">
         <h1>Cross-Title Friends</h1>
         <button disabled={busy} onClick={() => update()}>
-          <Icon name="reset" size={16} />
+          <Icon name="reset" />
           Refresh
         </button>
       </div>
       <form
-        className="panel inline-form"
+        className="inline-form"
         onSubmit={(event) => {
           event.preventDefault();
           void update(async () => {
@@ -257,13 +276,16 @@ export function Friends({ friends, onUpdate }: FriendsProps) {
           }, "Friend request sent.");
         }}
       >
-        <input
-          value={target}
-          aria-label="Player username"
-          onChange={(e) => setTarget(e.target.value)}
-          placeholder="Enter Player username"
-          required
-        />
+        <label className="search">
+          <Icon name="profile" />
+          <input
+            value={target}
+            aria-label="Player username"
+            onChange={(e) => setTarget(e.target.value)}
+            placeholder="Player username"
+            required
+          />
+        </label>
         <button className="primary-btn" disabled={busy}>
           Send Friend Request
         </button>
@@ -279,12 +301,12 @@ export function Friends({ friends, onUpdate }: FriendsProps) {
         </p>
       )}
       {friends && (
-        <div className="split">
-          <section className="panel">
+        <div className="friends-roster">
+          <section>
             <h2>
               Mutual Friends <span className="number">{friends.friends.length}</span>
             </h2>
-            {!friends.friends.length && <p className="muted">No mutual Friends yet.</p>}
+            {!friends.friends.length && <p className="muted">Send a request to add your first Friend.</p>}
             <ul>
               {friends.friends.map((friend) => (
                 <li key={friend.playerId}>
@@ -304,60 +326,58 @@ export function Friends({ friends, onUpdate }: FriendsProps) {
               ))}
             </ul>
           </section>
-          <div>
-            <section className="panel">
-              <h2>
-                Incoming requests <span className="number">{friends.incomingRequests.length}</span>
-              </h2>
-              {!friends.incomingRequests.length && <p className="muted">No incoming requests.</p>}
-              <ul>
-                {friends.incomingRequests.map((req) => (
-                  <li key={req.requestId}>
-                    <strong>{req.fromUsername}</strong>
-                    <div className="row">
-                      <button
-                        className="primary-btn"
-                        disabled={busy}
-                        onClick={() =>
-                          update(
-                            () => hubApi.respondFriendRequest(req.requestId, "accept"),
-                            "Friend request accepted.",
-                          )
-                        }
-                      >
-                        Accept
-                      </button>
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          update(
-                            () => hubApi.respondFriendRequest(req.requestId, "decline"),
-                            "Friend request declined.",
-                          )
-                        }
-                      >
-                        Decline
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <section className="panel">
-              <h2>
-                Outgoing requests <span className="number">{friends.outgoingRequests.length}</span>
-              </h2>
-              {!friends.outgoingRequests.length && <p className="muted">No outgoing requests.</p>}
-              <ul>
-                {friends.outgoingRequests.map((req) => (
-                  <li key={req.requestId}>
-                    <strong>{req.toUsername}</strong>
-                    <span className="pill status-maintenance">Pending</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </div>
+          <section>
+            <h2>
+              Incoming requests <span className="number">{friends.incomingRequests.length}</span>
+            </h2>
+            {!friends.incomingRequests.length && <p className="muted">No incoming requests</p>}
+            <ul>
+              {friends.incomingRequests.map((req) => (
+                <li key={req.requestId}>
+                  <strong>{req.fromUsername}</strong>
+                  <div className="row">
+                    <button
+                      className="accept"
+                      disabled={busy}
+                      onClick={() =>
+                        update(
+                          () => hubApi.respondFriendRequest(req.requestId, "accept"),
+                          "Friend request accepted.",
+                        )
+                      }
+                    >
+                      Accept
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        update(
+                          () => hubApi.respondFriendRequest(req.requestId, "decline"),
+                          "Friend request declined.",
+                        )
+                      }
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h2>
+              Outgoing requests <span className="number">{friends.outgoingRequests.length}</span>
+            </h2>
+            {!friends.outgoingRequests.length && <p className="muted">No outgoing requests</p>}
+            <ul>
+              {friends.outgoingRequests.map((req) => (
+                <li key={req.requestId}>
+                  <strong>{req.toUsername}</strong>
+                  <span className="muted small">Pending</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       )}
     </main>
