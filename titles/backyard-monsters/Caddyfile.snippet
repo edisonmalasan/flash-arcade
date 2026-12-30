@@ -1,6 +1,10 @@
 backyard-monsters.play.{$FA_DOMAIN} {
   import tls_wildcard
 
+  handle /_fa/internal* {
+    respond "Not Found" 404
+  }
+
   handle /_fa/redeem* {
     reverse_proxy api:4000 {
       header_up X-FA-Title-Slug backyard-monsters

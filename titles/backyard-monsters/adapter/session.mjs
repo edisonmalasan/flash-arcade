@@ -34,16 +34,23 @@ export function gameSessions(redis, secret) {
   if (!secret) throw new Error("Missing BYM secret");
   const mac = input => createHmac("sha256", secret).update(input).digest("base64url");
 
-  // Launch and reset run under the same PostgreSQL Player lock as game requests.
+  // Called under the same per-Player transaction lock as launch and gameplay.
+  async function revoke(playerId, userid) {
+    const sessionId = await redis.get(activeKey(playerId));
+    if (sessionId) {
+      const key = tokenKey({ playerId, sessionId });
+      await redis.setex("retired:" + key, 601, "1");
+      await redis.del(key);
+      await redis.del(activeKey(playerId));
+    }
+    await redis.del("chat-token:" + userid);
+  }
+
   async function issue(id, userid) {
     const key = activeKey(id.playerId);
     if (await redis.get("retired:" + tokenKey(id))) throw new Denied(401);
     const previous = await redis.get(key);
-    if (previous && previous !== id.sessionId) {
-      const old = tokenKey({ ...id, sessionId: previous });
-      await redis.setex("retired:" + old, 601, "1");
-      await redis.del(old);
-    }
+    if (previous && previous !== id.sessionId) await revoke(id.playerId, userid);
     const iat = Math.floor(Date.now() / 1000);
     const payload = { user: claims(id, userid), iat, exp: iat + ttl, jti: randomUUID() };
     const input = encode({ alg: "HS256", typ: "JWT" }) + "." + encode(payload);
@@ -79,5 +86,5 @@ export function gameSessions(redis, secret) {
     const user = await requireToken(id, authorization);
     return { id, authorization, userid: user.userid };
   }
-  return { issue, requireToken, handshake };
+  return { issue, requireToken, handshake, revoke };
 }

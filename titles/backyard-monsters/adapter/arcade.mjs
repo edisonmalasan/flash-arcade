@@ -1,4 +1,5 @@
 import { Denied, gameSessions, identity, slug } from "./session.mjs";
+import { grant, grantPath } from "./grants.mjs";
 import { authorizeYard, normalize, projection, publicYard } from "./policy.mjs";
 
 async function check(probe) {
@@ -22,19 +23,39 @@ export function createAdapter(db, redis, env) {
   if (!gateway || gateway === env.SECRET_KEY) throw new Error("Separate gateway and game secrets required");
 
   async function gate(ctx, next) {
+    if (ctx.path.startsWith("/_fa/internal")) {
+      ctx.set("Cache-Control", "no-store");
+      if (ctx.path !== grantPath || ctx.method !== "POST") {
+        ctx.status = 404;
+        return;
+      }
+      // Parse only the internal JSON request. Its own signature is verified
+      // in bind, before any game route or database access.
+      if (ctx.is("application/json")) {
+        try {
+          return await next();
+        } catch (error) {
+          if (error.status !== 400 && error.status !== 413) throw error;
+        }
+      }
+      ctx.status = 400;
+      ctx.body = { ok: false, code: "INVALID_REQUEST", message: "Expected a JSON Admin Grant." };
+      return;
+    }
     if (ctx.method === "GET" && ctx.path === "/health") {
-      const [postgresql, cache] = await Promise.all([
+      const [storage, cache] = await Promise.all([
         check(() => db.ping()),
         check(async () => {
           if (await redis.ping() !== "PONG") throw new Error();
         }),
       ]);
-      const ok = postgresql === "ok" && cache === "ok";
+      const ok = storage === "ok" && cache === "ok";
       ctx.status = ok ? 200 : 503;
       ctx.body = {
         status: ok ? "ok" : "degraded", titleSlug: slug,
         emulator: { repo: "https://github.com/bym-refitted/backyard-monsters-refitted", pinnedCommit: "4be7fb2" },
-        checks: { postgresql, redis: cache }, timestamp: new Date().toISOString(),
+        checks: { [db.checkName ?? "postgresql"]: storage, [redis.checkName ?? "redis"]: cache },
+        timestamp: new Date().toISOString(),
       };
       return;
     }
@@ -55,6 +76,7 @@ export function createAdapter(db, redis, env) {
   }
 
   async function bind(ctx, next) {
+    if (ctx.path === grantPath) return grant(ctx, db, sessions, gateway);
     const id = ctx.state.identity;
     const launch = ctx.path === "/launch" && ctx.method === "GET";
     await db.transaction(id, async store => {
@@ -67,7 +89,7 @@ export function createAdapter(db, redis, env) {
         ctx.body = {
           serverUrl: env.BASE_URL, language: "en", token,
           loaderUrl: assets + "/gameloader.swf", gameUrl: assets + "/bymr-4be7fb2.swf",
-          assetUrl: assets, chatUrl: env.BASE_URL.replace(/^https:/, "wss:") + "/chat",
+          assetUrl: assets, chatUrl: env.BASE_URL.replace(/^http/, "ws") + "/chat",
         };
         return;
       }

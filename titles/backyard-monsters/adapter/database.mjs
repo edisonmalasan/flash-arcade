@@ -9,6 +9,12 @@ export async function bootstrap(orm) {
   const [row] = await em.execute("select to_regclass('bym.save') as relation");
   if (!row.relation) await orm.schema.create();
   await orm.migrator.up();
+  // Receipts deliberately outlive resets and never cascade with a deleted yard.
+  await em.execute(`create table if not exists bym.fa_grant_receipt (
+    grant_id uuid primary key,
+    receipt jsonb not null,
+    applied_at timestamptz not null default now()
+  )`);
 }
 
 export function database(postgres, redis) {
@@ -23,6 +29,35 @@ export function database(postgres, redis) {
       const attackValue = row => JSON.stringify([id.playerId, id.sessionId, row.attackid, row.saveuserid]);
 
       return run({
+        async receipt(grantId) {
+          // Different Players can contend for a single idempotency key.
+          await em.execute("select pg_advisory_xact_lock(hashtextextended(?, 1))", [grantId.toLowerCase()]);
+          const [row] = await em.execute("select receipt from bym.fa_grant_receipt where grant_id = ?", [grantId]);
+          return row?.receipt;
+        },
+        async lockMainYard() {
+          const [row] = await em.execute(`
+            select s.userid, s.basesaveid, s.credits, s.resources, s.buildingdata, u.shiny_locked
+            from bym."user" u join bym.save s on s.basesaveid = u.save_basesaveid
+            where u.email = ? and s.type = 'main' and s.userid = u.userid and s.saveuserid = u.userid
+            for update of u, s`, [email]);
+          return row;
+        },
+        async credit(save, key, balance) {
+          // Update exactly one scalar, preserving unrelated JSONB values without
+          // parsing and re-serializing them through JavaScript numbers.
+          if (key === "shiny") {
+            await em.execute("update bym.save set credits = ? where basesaveid = ?", [balance, save.basesaveid]);
+          } else {
+            await em.execute(`update bym.save
+              set resources = jsonb_set(resources, array[?]::text[], to_jsonb(?::integer), false)
+              where basesaveid = ?`, [key, balance, save.basesaveid]);
+          }
+        },
+        async record(grantId, receipt) {
+          await em.execute("insert into bym.fa_grant_receipt (grant_id, receipt) values (?, ?::jsonb)",
+            [grantId, JSON.stringify(receipt)]);
+        },
         async player(create) {
           let user = await em.findOne(User, { email }, { populate: ["save"] });
           if (!user && create) {
