@@ -9,6 +9,11 @@
     }
   }
 
+  handle_path /_fa/ruffle/* {
+    root * /srv/assets/_shared/ruffle
+    file_server
+  }
+
   handle /health {
     respond "Not Found" 404
   }
@@ -90,4 +95,16 @@ http://wild-ones.play.localhost:8080 {
 
 http://ninja-saga.play.localhost:8080 {
   import title_local_proxy ninja-saga title-ninja-saga:5059
+}
+
+http://car-town.play.localhost:8080 {
+  import title_local_proxy car-town title-car-town:5060
+}
+
+http://tetris-battle.play.localhost:8080 {
+  import title_local_proxy tetris-battle title-tetris-battle:5061
+}
+
+http://neon-nights-club.play.localhost:8080 {
+  import title_local_proxy neon-nights-club title-neon-nights-club:5062
 }

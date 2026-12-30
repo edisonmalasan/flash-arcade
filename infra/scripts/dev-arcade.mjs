@@ -292,11 +292,13 @@ function buildTitleLaunchSpecs() {
       slug: "millionaire-city",
       port: 5057,
       readyToBoot: true,
-      reason: "Compiled Node engine + SQLite WAL",
+      reason: "Full Ruffle WASM + Node engine + SQLite WAL",
       command: process.execPath,
       args: ["titles/millionaire-city/local.mjs"],
       env: {
         FA_MCITY_PORT: "5057",
+        FA_EDGE_PORT: String(EDGE_PORT),
+        PUBLIC_URL: `http://millionaire-city.play.localhost:${EDGE_PORT}`,
         FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
         FA_DOMAIN: "localhost",
         FA_MCITY_DATA_DIR: path.join(DATA_ROOT, "millionaire-city"),
@@ -323,7 +325,7 @@ function buildTitleLaunchSpecs() {
       slug: "social-empires",
       port: 5051,
       readyToBoot: true,
-      reason: "Python Waitress + locked atomic JSON",
+      reason: "Full Ruffle WASM + Waitress + locked atomic JSON",
       command: "python",
       args: ["titles/social-empires/run_local.py"],
       env: {
@@ -333,32 +335,40 @@ function buildTitleLaunchSpecs() {
         FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
         FA_TITLE_ORIGIN: `http://social-empires.play.localhost:${EDGE_PORT}`,
         FA_DATA_DIR: path.join(DATA_ROOT, "social-empires", "saves"),
+        ...(existsSync(path.join(ASSET_CACHE, "social-empires", "assets"))
+          ? { FA_SOCIAL_EMPIRES_ASSETS: path.join(ASSET_CACHE, "social-empires", "assets") }
+          : {}),
       },
     },
     {
       slug: "social-wars",
       port: 5052,
-      readyToBoot: allTitlesFlag || Boolean(requestedTitles?.includes("social-wars")),
-      reason: "Python Waitress + locked atomic JSON",
+      readyToBoot: existsSync(path.join(ASSET_CACHE, "social-wars", "flash", "SWLoader.swf")) || allTitlesFlag || Boolean(requestedTitles?.includes("social-wars")),
+      reason: "Full Ruffle WASM + Waitress + locked atomic JSON",
       command: "python",
       args: ["titles/social-wars/run_local.py"],
       env: {
         PYTHONUTF8: "1",
         PORT: "5052",
+        PUBLIC_URL: `http://social-wars.play.localhost:${EDGE_PORT}`,
         FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
         FA_DATA_DIR: path.join(DATA_ROOT, "social-wars", "saves"),
+        ...(existsSync(path.join(ASSET_CACHE, "social-wars"))
+          ? { FA_SOCIAL_WARS_ASSETS: path.join(ASSET_CACHE, "social-wars") }
+          : {}),
       },
     },
     {
       slug: "farmville",
       port: 5053,
-      readyToBoot: allTitlesFlag || Boolean(requestedTitles?.includes("farmville")),
-      reason: "Python Py3AMF + locked atomic JSON",
+      readyToBoot: existsSync(path.join(ASSET_CACHE, "farmville", "patched", "FV_Preloader_mod.swf")) || allTitlesFlag || Boolean(requestedTitles?.includes("farmville")),
+      reason: "Desktop Flash 32 + Py3AMF + CDX WARC resolver",
       command: "python",
       args: ["titles/farmville/run_local.py"],
       env: {
         PYTHONUTF8: "1",
         FA_PORT: "5053",
+        PUBLIC_URL: `http://farmville.play.localhost:${EDGE_PORT}`,
         FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
         FA_DATA_DIR: path.join(DATA_ROOT, "farmville", "saves"),
         ...(existsSync(path.join(ASSET_CACHE, "farmville"))
@@ -370,7 +380,7 @@ function buildTitleLaunchSpecs() {
       slug: "pet-society",
       port: 5055,
       readyToBoot: existsSync(path.join(ASSET_CACHE, "pet-society", "static", "loader.swf")) || allTitlesFlag || Boolean(requestedTitles?.includes("pet-society")),
-      reason: "Python Waitress + binary profile.pet",
+      reason: "Full Ruffle WASM + Waitress + binary profile.pet",
       command: "python",
       args: ["titles/pet-society/run_local.py"],
       env: {
@@ -382,6 +392,48 @@ function buildTitleLaunchSpecs() {
         ...(existsSync(path.join(ASSET_CACHE, "pet-society", "static"))
           ? { FA_PET_SOCIETY_STATIC_DIR: path.join(ASSET_CACHE, "pet-society", "static") }
           : {}),
+      },
+    },
+    {
+      slug: "car-town",
+      port: 5060,
+      readyToBoot: existsSync(path.join(repoRoot, "titles", "car-town", "local.mjs")),
+      reason: "Clean-room Native HTML5 Canvas + SQLite WAL",
+      command: process.execPath,
+      args: ["titles/car-town/local.mjs"],
+      env: {
+        FA_CAR_TOWN_PORT: "5060",
+        PORT: "5060",
+        FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
+        FA_CAR_TOWN_DATA_DIR: path.join(DATA_ROOT, "car-town"),
+      },
+    },
+    {
+      slug: "tetris-battle",
+      port: 5061,
+      readyToBoot: existsSync(path.join(repoRoot, "titles", "tetris-battle", "local.mjs")),
+      reason: "Clean-room Native HTML5 Canvas + SQLite WAL",
+      command: process.execPath,
+      args: ["titles/tetris-battle/local.mjs"],
+      env: {
+        FA_TETRIS_BATTLE_PORT: "5061",
+        PORT: "5061",
+        FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
+        FA_TETRIS_BATTLE_DATA_DIR: path.join(DATA_ROOT, "tetris-battle"),
+      },
+    },
+    {
+      slug: "neon-nights-club",
+      port: 5062,
+      readyToBoot: existsSync(path.join(repoRoot, "titles", "neon-nights-club", "local.mjs")),
+      reason: "Clean-room Native HTML5 Canvas + SQLite WAL",
+      command: process.execPath,
+      args: ["titles/neon-nights-club/local.mjs"],
+      env: {
+        FA_NEON_NIGHTS_CLUB_PORT: "5062",
+        PORT: "5062",
+        FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
+        FA_NEON_NIGHTS_CLUB_DATA_DIR: path.join(DATA_ROOT, "neon-nights-club"),
       },
     },
   ];

@@ -1,9 +1,11 @@
 """WSGI entry point shared by the container and the dependency-free tests."""
 
 import json
+import mimetypes
 import time
 from html import escape
 from http import HTTPStatus
+from pathlib import Path
 from urllib.parse import parse_qsl, urlencode
 
 from flash_arcade_adapter import (
@@ -90,13 +92,14 @@ def command_data(params):
 
 
 class Application:
-    def __init__(self, game, secret, public_url, cdn, movies):
+    def __init__(self, game, secret, public_url, cdn, movies, *, local_asset_dir=None):
         if not secret or not public_url or not cdn:
             raise ValueError("Missing gateway secret, public URL or CDN")
         self.game = game
         self.secret = secret
         self.origin = public_url.rstrip("/")
-        self.static_url = cdn.rstrip("/") + "/social-wars/"
+        self.local_asset_dir = Path(local_asset_dir).resolve() if local_asset_dir else None
+        self.static_url = (self.origin + STATIC) if self.local_asset_dir else (cdn.rstrip("/") + "/social-wars/")
         self.movies = movies
 
     def play(self, identity):
@@ -114,12 +117,34 @@ class Application:
             "forceSyncError": 1, "forceAttackReload": 0, "forceQuestReload": 0,
         })
         return f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><title>Social Wars</title>
-<style>body {{margin:0;background:#161c1b;display:grid;place-items:center;height:100vh}}</style>
+<html lang="en"><head><meta charset="utf-8"><title>Social Wars · Flash Arcade</title>
+<style>
+  html,body{{margin:0;width:100%;height:100%;background:#161c1b;display:grid;place-items:center;overflow:hidden}}
+  #stage{{width:min(100vw,calc(100vh * 1090 / 600));height:min(100vh,calc(100vw * 600 / 1090));display:grid;place-items:center}}
+  #stage embed,#stage ruffle-embed,#stage ruffle-player{{width:100%!important;height:100%!important;display:block}}
+</style>
+<script>
+if (!(navigator.mimeTypes && navigator.mimeTypes["application/x-shockwave-flash"] && navigator.mimeTypes["application/x-shockwave-flash"].enabledPlugin)) {{
+  window.RufflePlayer = window.RufflePlayer || {{}};
+  window.RufflePlayer.config = {{
+    publicPath: "/_fa/ruffle/",
+    autoplay: "on",
+    unmuteOverlay: "hidden",
+    allowScriptAccess: true,
+    maxExecutionDuration: 60,
+    letterbox: "on",
+    scale: "showAll"
+  }};
+  var s = document.createElement("script");
+  s.src = "/_fa/ruffle/ruffle.js";
+  document.head.appendChild(s);
+}}
+</script></head>
+<body><div id="stage">
 <embed id="swf" name="se" type="application/x-shockwave-flash"
- width="1090" height="600" allowFullScreen="true" quality="high"
+ width="1090" height="600" allowFullScreen="true" allowScriptAccess="sameDomain" quality="high"
  src="{escape(source)}" flashvars="{escape(variables)}">
-</html>"""
+</div></body></html>"""
 
     def dispatch(self, env):
         path, method = env["PATH_INFO"], env["REQUEST_METHOD"]
@@ -140,8 +165,17 @@ class Application:
                 return 200, self.play(identity)
             if path == "/null":
                 return 302, ""
-            if path.startswith(STATIC) and path[len(STATIC):] in self.movies:
-                return 200, self.movies[path[len(STATIC):]]
+            if path.startswith(STATIC):
+                rel = path[len(STATIC):]
+                if rel in self.movies:
+                    return 200, self.movies[rel]
+                if self.local_asset_dir and rel and not any(part in ("", ".", "..") for part in rel.split("/")) and "\\" not in rel:
+                    candidate = (self.local_asset_dir / rel).resolve()
+                    if candidate.is_relative_to(self.local_asset_dir) and candidate.is_file():
+                        mime = mimetypes.guess_type(candidate.name)[0] or "application/octet-stream"
+                        if candidate.suffix.lower() == ".swf":
+                            mime = "application/x-shockwave-flash"
+                        return 200, (candidate.read_bytes(), mime)
             if path == DYNAMIC + "get_game_config.php":
                 return 200, self.game.config()
         if method == "POST" and path == "/_fa/reset":
@@ -176,7 +210,9 @@ class Application:
         except OSError:
             status, body = 503, {"error": "Storage unavailable"}
 
-        if isinstance(body, bytes):
+        if isinstance(body, tuple) and len(body) == 2 and isinstance(body[0], bytes):
+            body, mime = body
+        elif isinstance(body, bytes):
             mime = "application/x-shockwave-flash"
         elif isinstance(body, str):
             mime = "text/html; charset=utf-8"

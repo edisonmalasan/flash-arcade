@@ -36,7 +36,7 @@ async function launch() {
       });
       const player = window.RufflePlayer.newest().createPlayer();
       stage.appendChild(player);
-      await player.ruffle().load({ url, parameters: { fa_tab: tab }, autoplay: "on", scale: "showAll" });
+      await player.ruffle().load({ url, parameters: { fa_tab: tab }, autoplay: "on", unmuteOverlay: "hidden", scale: "showAll" });
     }
     const timer = setInterval(async () => {
       const check = await fetch(claim, { headers: { "X-RC-Tab": tab }, redirect: "manual" }).catch(() => null);

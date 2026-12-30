@@ -19,4 +19,5 @@ def create_app():
         secret=os.environ["FA_GATEWAY_HMAC_SECRET"],
         origin=os.environ["FA_TITLE_ORIGIN"],
         cdn=os.environ["FA_ASSET_CDN_BASE_URL"],
+        local_asset_dir=os.environ.get("FA_SOCIAL_EMPIRES_ASSETS"),
     )

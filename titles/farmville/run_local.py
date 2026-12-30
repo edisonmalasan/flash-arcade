@@ -41,11 +41,28 @@ def run():
     port = int(os.getenv("FA_PORT", os.getenv("PORT", "5053")))
     default = Path.home() / ".flash-arcade" / "farmville" / "saves"
     os.environ["FA_DATA_DIR"] = str(Path(os.getenv("FA_DATA_DIR", default)).resolve())
-    pack = os.getenv("FA_FARMVILLE_ASSETS")
+    default_assets = Path.home() / ".flash-arcade" / "assets" / "farmville"
+    pack = os.getenv("FA_FARMVILLE_ASSETS") or (str(default_assets) if default_assets.is_dir() else None)
+    cache_dir = (Path.home() / ".flash-arcade" / "farmville" / "cache").resolve()
+    cache_dir.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="fa-farmville-") as temp:
         root = Path(temp)
         prepare(root, include_config=not pack)
         os.environ["FA_FARMVILLE_ASSETS"] = str(Path(pack).resolve() if pack else root)
+        cache_link = root / "cache"
+        if not cache_link.exists():
+            try:
+                if os.name == "nt":
+                    subprocess.run(
+                        ["cmd", "/c", "mklink", "/J", str(cache_link), str(cache_dir)],
+                        check=True,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                else:
+                    cache_link.symlink_to(cache_dir, target_is_directory=True)
+            except Exception:
+                pass
         sys.path[:0] = [str(TITLE.parents[1] / "infra/python-adapter-kit"), str(root), str(root / "deps")]
         with chdir(root):
             from adapter.__main__ import main

@@ -30,6 +30,9 @@ def run():
         sys.exit("Set FA_GATEWAY_HMAC_SECRET to the local Core API secret.")
     saves = Path(os.getenv("FA_DATA_DIR", TITLE / "saves")).resolve()
     os.environ["FA_DATA_DIR"] = str(saves)
+    default_assets = Path.home() / ".flash-arcade" / "assets" / "social-wars"
+    if not os.getenv("FA_SOCIAL_WARS_ASSETS") and default_assets.is_dir():
+        os.environ["FA_SOCIAL_WARS_ASSETS"] = str(default_assets.resolve())
     if "FA_ASSET_MANIFEST" in os.environ:
         os.environ["FA_ASSET_MANIFEST"] = str(Path(os.environ["FA_ASSET_MANIFEST"]).resolve())
     with tempfile.TemporaryDirectory(prefix="fa-social-wars-") as temp:

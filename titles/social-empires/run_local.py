@@ -46,6 +46,9 @@ def main():
     port, origin = local_settings(os.environ)
     os.environ["FA_TITLE_ORIGIN"] = origin
     os.environ.setdefault("FA_ASSET_CDN_BASE_URL", "https://assets.flasharcade.local")
+    default_assets = Path.home() / ".flash-arcade" / "assets" / "social-empires"
+    if not os.environ.get("FA_SOCIAL_EMPIRES_ASSETS") and default_assets.is_dir():
+        os.environ["FA_SOCIAL_EMPIRES_ASSETS"] = str(default_assets.resolve())
     default = Path.home() / ".flash-arcade" / "social-empires" / "saves"
     os.environ["FA_DATA_DIR"] = str(Path(os.environ.get("FA_DATA_DIR", default)).resolve())
 

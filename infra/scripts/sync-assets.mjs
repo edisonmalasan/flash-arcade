@@ -100,16 +100,17 @@ export function inspectTitleAssets(slug, manifest, cacheDir) {
     const dirMode = isDirTarget(targetRel);
     const expectedHash = String(asset.sha256 ?? "");
     const pinned = expectedHash.length === 64 && !PENDING_RE.test(expectedHash);
+    const isRequired = asset.required !== false;
 
     if (dirMode) {
       const files = existsSync(dest) && statSync(dest).isDirectory() ? walkFiles(dest) : [];
       if (files.length === 0) {
-        missingCount += 1;
+        if (isRequired) missingCount += 1;
         items.push({
           id: asset.id,
           targetPath: targetRel,
           kind: "directory",
-          status: "missing",
+          status: isRequired ? "missing" : "optional_missing",
           expectedSha256: expectedHash,
           actualSha256: null,
           fileCount: 0,
@@ -130,12 +131,12 @@ export function inspectTitleAssets(slug, manifest, cacheDir) {
     }
 
     if (!existsSync(dest) || !statSync(dest).isFile()) {
-      missingCount += 1;
+      if (isRequired) missingCount += 1;
       items.push({
         id: asset.id,
         targetPath: targetRel,
         kind: "file",
-        status: "missing",
+        status: isRequired ? "missing" : "optional_missing",
         expectedSha256: expectedHash,
         actualSha256: null,
         sizeBytes: 0,

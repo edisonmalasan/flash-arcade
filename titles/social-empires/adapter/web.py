@@ -12,7 +12,7 @@ from flash_arcade_adapter import (
 from flash_arcade_adapter.storage import SAFE_PLAYER_ID_RE
 
 from .grants import handle_grant
-from .host import DYNAMIC, STATIC, asset, base_url, play_html
+from .host import DYNAMIC, STATIC, asset, base_url, local_asset, play_html
 
 MANIFEST = json.loads((Path(__file__).resolve().parents[1] / "title.manifest.json").read_bytes())
 SLUG = MANIFEST["slug"]
@@ -72,7 +72,7 @@ def command_batch(data):
 
 
 class Application:
-    def __init__(self, villages, command, config, *, secret, origin, cdn):
+    def __init__(self, villages, command, config, *, secret, origin, cdn, local_asset_dir=None):
         if not secret.strip():
             raise ValueError("Missing gateway secret")
         self.villages = villages
@@ -81,6 +81,7 @@ class Application:
         self.secret = secret
         self.origin = base_url(origin, origin=True)
         self.cdn = base_url(cdn)
+        self.local_asset_dir = Path(local_asset_dir).resolve() if local_asset_dir else None
 
     def __call__(self, env, start_response):
         def respond(status, payload=None, media="application/json", extra=()):
@@ -117,8 +118,12 @@ class Application:
         if method == "GET" and path == "/null":
             return respond(302, b"", extra=[("Location", "/play.html")])
         if method == "GET" and (path.startswith(STATIC) or path == "/img/profile/1025.png"):
+            rel = path.removeprefix(STATIC).lstrip("/")
+            if self.local_asset_dir:
+                result = local_asset(self.local_asset_dir, rel, start_response)
+                return result if result is not None else respond(404)
             try:
-                result = asset(self.cdn, path.removeprefix(STATIC).lstrip("/"), start_response)
+                result = asset(self.cdn, rel, start_response)
             except OSError:
                 return respond(502)
             return result if result is not None else respond(404)

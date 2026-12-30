@@ -87,8 +87,17 @@ function startDatabase() {
   }
   const pass = readFileSync(password, "utf8").trim();
   const ctl = (...args) => run(join(bin, "pg_ctl"), ["-D", cluster, "-w", ...args], data);
-  ctl("-l", join(data, "postgres.log"), "-o", "-h 127.0.0.1 -p " + pgPort, "start");
-  stopDatabase = () => ctl("-m", "fast", "stop");
+  let alreadyRunning = false;
+  try {
+    execFileSync(join(bin, "pg_ctl"), ["-D", cluster, "status"], { cwd: data, stdio: "ignore", windowsHide: true });
+    alreadyRunning = true;
+  } catch {
+    alreadyRunning = false;
+  }
+  if (!alreadyRunning) {
+    ctl("-l", join(data, "postgres.log"), "-o", "-h 127.0.0.1 -p " + pgPort, "start");
+    stopDatabase = () => ctl("-m", "fast", "stop");
+  }
   env.DATABASE_URL = "postgresql://restaurant_city:" + pass + "@127.0.0.1:" + pgPort + "/postgres";
 }
 

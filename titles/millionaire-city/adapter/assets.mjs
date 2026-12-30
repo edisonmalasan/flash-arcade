@@ -10,7 +10,7 @@ const types = {
   ".mp3": "audio/mpeg", ".css": "text/css",
 };
 
-export function assets(game, root, baseUrl) {
+export function assets(game, root, baseUrl, { local = false, localOrigin = null } = {}) {
   const clientPath = join(root, client.targetPath);
   const data = join(root, cache.targetPath);
   const config = { assetRoot: join(data, "..") };
@@ -21,7 +21,13 @@ export function assets(game, root, baseUrl) {
     cashToCoins: game.loadCashToCoins(join(data, "rules/settings.xml")),
   };
   const cdn = URL.parse(baseUrl);
-  const valid = cdn?.protocol === "https:" && !cdn.username && !cdn.password && !cdn.search && !cdn.hash;
+  const isLocalHttp =
+    local &&
+    cdn?.protocol === "http:" &&
+    ["127.0.0.1", "localhost", "millionaire-city.play.localhost"].includes(cdn.hostname);
+  const valid =
+    ((cdn?.protocol === "https:" || isLocalHttp) && !cdn.username && !cdn.password && !cdn.search && !cdn.hash) ||
+    (local && Boolean(localOrigin));
 
   function ready() {
     if (!valid) return false;
@@ -60,9 +66,15 @@ export function assets(game, root, baseUrl) {
     res.writeHead(200, { "Content-Type": types[extname(file).toLowerCase()] ?? "application/octet-stream" });
     await pipeline(createReadStream(file), res);
   }
+  const effectiveOrigin = cdn?.origin ?? localOrigin;
+  const assetsBaseUrl = cdn
+    ? cache.sourceUrl.replace("${FA_ASSET_CDN_BASE_URL}", cdn.href.replace(/\/$/, ""))
+    : local && localOrigin
+      ? `${localOrigin.replace(/\/$/, "")}/${cache.targetPath}`
+      : null;
   return {
     ready, serve, rules,
-    cdnOrigin: cdn?.origin,
-    assetsBaseUrl: valid ? cache.sourceUrl.replace("${FA_ASSET_CDN_BASE_URL}", cdn.href.replace(/\/$/, "")) : null,
+    cdnOrigin: effectiveOrigin,
+    assetsBaseUrl: valid ? assetsBaseUrl : null,
   };
 }

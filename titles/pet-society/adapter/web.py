@@ -43,11 +43,32 @@ class Adapter:
             "pf_session_id": session_token(identity),
         }, safe=":/")
         return f"""<!doctype html>
-<html><head><meta charset="utf-8"><title>Pet Society</title></head>
-<body style="background:black;text-align:center;margin:0">
+<html lang="en"><head><meta charset="utf-8"><title>Pet Society · Flash Arcade</title>
+<style>
+  html,body{{margin:0;width:100%;height:100%;background:#0a0d12;display:grid;place-items:center;overflow:hidden}}
+  #stage{{width:min(100vw,calc(100vh * 860 / 700));height:min(100vh,calc(100vw * 700 / 860));display:grid;place-items:center}}
+  #stage embed,#stage ruffle-embed,#stage ruffle-player{{width:100%!important;height:100%!important;display:block}}
+</style>
+<script>
+if (!(navigator.mimeTypes && navigator.mimeTypes["application/x-shockwave-flash"] && navigator.mimeTypes["application/x-shockwave-flash"].enabledPlugin)) {{
+  window.RufflePlayer = window.RufflePlayer || {{}};
+  window.RufflePlayer.config = {{
+    publicPath: "/_fa/ruffle/",
+    autoplay: "on",
+    unmuteOverlay: "hidden",
+    allowScriptAccess: true,
+    letterbox: "on",
+    scale: "showAll"
+  }};
+  var s = document.createElement("script");
+  s.src = "/_fa/ruffle/ruffle.js";
+  document.head.appendChild(s);
+}}
+</script></head>
+<body><div id="stage">
 <embed id="myFlashMovie" src="/loader.swf" type="application/x-shockwave-flash"
- width="860" height="700" allowFullScreen="true" flashvars="{escape(variables)}">
-</body></html>"""
+ width="860" height="700" allowFullScreen="true" allowScriptAccess="sameDomain" flashvars="{escape(variables)}">
+</div></body></html>"""
 
     def dispatch(self, method, path, headers, read_body):
         if (method, path) == ("GET", "/health"):

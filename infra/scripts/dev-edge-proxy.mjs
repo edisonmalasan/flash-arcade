@@ -14,6 +14,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,6 +31,9 @@ const WEB_STATIC_DIR = process.env.FA_WEB_STATIC_DIR
     ? null
     : path.join(repoRoot, "apps", "web", "dist");
 const PLAY_SUFFIX = (process.env.FA_PLAY_SUBDOMAIN_SUFFIX ?? "play.localhost").toLowerCase();
+const RUFFLE_SHARED_DIR = process.env.FA_RUFFLE_DIR
+  ? path.resolve(process.env.FA_RUFFLE_DIR)
+  : path.join(homedir(), ".flash-arcade", "assets", "_shared", "ruffle-2026-12-30");
 
 const SIGNED_FORWARD_HEADERS = [
   "x-fa-player-id",
@@ -245,6 +249,27 @@ const server = http.createServer(async (req, res) => {
 
     if (urlPath.startsWith("/_fa/redeem")) {
       proxyHttp(req, res, API_URL, { "x-fa-title-slug": slug });
+      return;
+    }
+
+    if (urlPath.startsWith("/_fa/ruffle/") && (req.method === "GET" || req.method === "HEAD")) {
+      const name = urlPath.slice("/_fa/ruffle/".length);
+      if (/^[A-Za-z0-9._-]+$/.test(name) && existsSync(RUFFLE_SHARED_DIR)) {
+        const fp = path.resolve(RUFFLE_SHARED_DIR, name);
+        if (fp.startsWith(RUFFLE_SHARED_DIR) && existsSync(fp) && statSync(fp).isFile()) {
+          const ext = path.extname(fp).toLowerCase();
+          const buf = readFileSync(fp);
+          res.writeHead(200, {
+            "content-type": MIME_TYPES[ext] ?? "application/octet-stream",
+            "content-length": String(buf.length),
+            "cache-control": "public, max-age=3600",
+          });
+          res.end(req.method === "HEAD" ? undefined : buf);
+          return;
+        }
+      }
+      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+      res.end("Not Found");
       return;
     }
 

@@ -1,8 +1,10 @@
-"""PPAPI host and fixed-origin, cookie-free access to provisioned assets."""
+"""PPAPI/Ruffle host and fixed-origin, cookie-free access to provisioned assets."""
 
 import json
+import mimetypes
 import time
 from html import escape
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
@@ -33,20 +35,45 @@ def play_html(origin, identity, friends):
         "swftoload": static + "flash/SocialEmpires0926bsec.swf",
     })
     variables = urlencode({
+        "spdebug": "notnull",
         "staticUrl": static, "dynamicUrl": origin + DYNAMIC,
+        "skiphash12341": "notnull",
         "USERID": identity.player_id, "fb_sig_user": identity.player_id,
         "user_key": identity.player_id, "language": "en",
+        "accessToken": "", "sex": "m", "lastLoggedIn": 0,
         "friendsInfo": json.dumps(friends, separators=(",", ":")),
         "serverTime": int(time.time()), "dailyBonus": 0,
         "forceSyncError": 1, "forceAttackReload": 0, "forceQuestReload": 0,
     })
     return f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><title>Social Empires</title>
-<style>body{{margin:0;display:grid;place-items:center;height:100vh;background:#15191f}}</style>
+<html lang="en"><head><meta charset="utf-8"><title>Social Empires · Flash Arcade</title>
+<style>
+  html,body{{margin:0;width:100%;height:100%;background:#15191f;display:grid;place-items:center;overflow:hidden}}
+  #stage{{width:min(100vw,calc(100vh * 760 / 600));height:min(100vh,calc(100vw * 600 / 760));display:grid;place-items:center}}
+  #stage embed,#stage ruffle-embed,#stage ruffle-player{{width:100%!important;height:100%!important;display:block}}
+</style>
+<script>
+if (!(navigator.mimeTypes && navigator.mimeTypes["application/x-shockwave-flash"] && navigator.mimeTypes["application/x-shockwave-flash"].enabledPlugin)) {{
+  window.RufflePlayer = window.RufflePlayer || {{}};
+  window.RufflePlayer.config = {{
+    publicPath: "/_fa/ruffle/",
+    autoplay: "on",
+    unmuteOverlay: "hidden",
+    allowScriptAccess: true,
+    maxExecutionDuration: 60,
+    letterbox: "on",
+    scale: "showAll"
+  }};
+  var s = document.createElement("script");
+  s.src = "/_fa/ruffle/ruffle.js";
+  document.head.appendChild(s);
+}}
+</script></head>
+<body><div id="stage">
 <embed name="se" type="application/x-shockwave-flash" width="760" height="600"
  allowFullScreen="true" allowScriptAccess="sameDomain" quality="high"
  src="{escape(src)}" flashvars="{escape(variables)}">
-</html>""".encode()
+</div></body></html>""".encode()
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -83,3 +110,27 @@ def chunks(stream):
     with stream:
         while block := stream.read(65536):
             yield block
+
+
+def local_asset(asset_dir, path, start_response):
+    if any(part in ("", ".", "..") for part in path.split("/")) or "\\" in path:
+        return None
+    relative = ALIASES.get(path, path)
+    root = Path(asset_dir).resolve()
+    candidates = [root / "assets" / relative, root / "fallback" / relative, root / relative]
+    for candidate in candidates:
+        resolved = candidate.resolve()
+        if not resolved.is_relative_to(root) or not resolved.is_file():
+            continue
+        content_type = mimetypes.guess_type(resolved.name)[0] or "application/octet-stream"
+        if resolved.suffix.lower() == ".swf":
+            content_type = "application/x-shockwave-flash"
+        data = resolved.read_bytes()
+        start_response("200 OK", [
+            ("Content-Type", content_type),
+            ("Content-Length", str(len(data))),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Cache-Control", "private, max-age=3600"),
+        ])
+        return [data]
+    return None
