@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neon Nights Club</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/client/style.css">
+  <script type="module" src="/client/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Neon Nights Club</h1>
+      <p id="who">Opening the doors…</p>
+    </div>
+    <dl class="hud">
+      <div><dt>Coins</dt><dd id="coins">–</dd></div>
+      <div><dt>VIP passes</dt><dd id="passes">–</dd></div>
+      <div><dt>Level</dt><dd id="level">–</dd></div>
+      <div><dt>Crowd</dt><dd id="crowd">–</dd></div>
+      <div><dt>Guests served</dt><dd id="guests">–</dd></div>
+    </dl>
+    <button id="mute" type="button" aria-pressed="false">Sound on</button>
+  </header>
+
+  <main>
+    <section class="floor" aria-label="Club floor">
+      <div id="visitbar" hidden>
+        <strong id="visit-name"></strong>
+        <span>Read-only visit</span>
+        <button id="guest-set" type="button" class="primary">Drop a Guest Set (+30 coins)</button>
+        <button id="go-home" type="button">Back to my club</button>
+      </div>
+      <canvas id="stage" width="1100" height="680" tabindex="0"
+        aria-label="Isometric club floor. Choose a tool below, then click a tile. Press C to collect a tip."></canvas>
+      <p id="status" role="status">Click a gold coin to collect a tip. The music starts on your first click.</p>
+
+      <div id="build">
+        <div class="tools" role="group" aria-label="Floor tools">
+          <button type="button" data-mode="play" aria-pressed="true">Collect tips</button>
+          <button type="button" data-mode="move" aria-pressed="false">Move</button>
+          <button type="button" data-mode="upgrade" aria-pressed="false">Upgrade</button>
+          <button type="button" data-mode="sell" aria-pressed="false">Sell</button>
+        </div>
+        <div id="catalog" role="group" aria-label="Build and decorate"></div>
+      </div>
+    </section>
+
+    <aside>
+      <section aria-labelledby="deck-title">
+        <h2 id="deck-title">DJ deck</h2>
+        <div id="genres" role="group" aria-label="Club track"></div>
+        <div class="beat"><span id="beats"><i></i><i></i><i></i><i></i></span><span id="bpm"></span></div>
+        <label for="hype">Hype <b id="hype-text">0%</b></label>
+        <progress id="hype" max="100" value="0"></progress>
+        <button id="drop" type="button" class="primary" disabled>Hype Drop</button>
+        <button id="vip" type="button">Spend a VIP pass to fill hype</button>
+      </section>
+
+      <section aria-labelledby="friends-title">
+        <h2 id="friends-title">Friend clubs</h2>
+        <ul id="friends"></ul>
+      </section>
+
+      <section class="reset">
+        <button id="reset" type="button">Reset my club…</button>
+        <dialog id="reset-dialog">
+          <form method="dialog">
+            <p>This deletes your coins, VIP passes, level and floor layout. It cannot be undone.</p>
+            <button value="cancel">Keep my club</button>
+            <button value="reset" class="danger">Reset club</button>
+          </form>
+        </dialog>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

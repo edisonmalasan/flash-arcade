@@ -1,0 +1,117 @@
+:root {
+  --coal: #141116;
+  --panel: #201a23;
+  --line: #3b2f40;
+  --text: #f6ece4;
+  --muted: #b5a5ae;
+  --amber: #ffb13b;
+  --magenta: #ff3d9a;
+  --display: "Bahnschrift", "DIN Condensed", "Arial Narrow", sans-serif;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: radial-gradient(120% 70% at 50% 0, #2b1a28, var(--coal) 70%) fixed;
+  color: var(--text);
+  font: 15px/1.45 system-ui, sans-serif;
+}
+
+header, main { max-width: 1440px; margin: 0 auto; padding: 12px 16px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; border-bottom: 1px solid var(--line); }
+
+h1, h2, button, dd { font-family: var(--display); }
+h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--amber);
+  text-shadow: 0 0 18px #ff8a2b88;
+}
+h2 { margin: 0 0 10px; font-size: 19px; letter-spacing: .08em; }
+.brand p { margin: 0; color: var(--muted); }
+
+.hud { display: flex; flex-wrap: wrap; gap: 24px; margin: 0 auto 0 0; }
+.hud dt { font-size: 12px; color: var(--muted); }
+.hud dd { margin: 0; font-size: 24px; font-variant-numeric: tabular-nums; }
+#coins { color: var(--amber); }
+#passes { color: var(--magenta); }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+@media (max-width: 960px) { main { grid-template-columns: minmax(0, 1fr); } }
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1100 / 680;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #100d13;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+#status { min-height: 22px; margin: 8px 2px; color: var(--muted); }
+#status.error { color: #ff8d8d; }
+
+#visitbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--magenta);
+  border-radius: 10px;
+}
+#visitbar span { margin-right: auto; color: var(--muted); }
+
+button {
+  min-height: 40px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 15px;
+  letter-spacing: .03em;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--amber); }
+button:focus-visible, canvas:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+button:disabled { opacity: .45; cursor: default; }
+button[aria-pressed="true"] { border-color: var(--amber); background: #3d2a1c; }
+button.primary { border-color: #ff7ab8; background: #7c1f50; }
+button.danger { border-color: #ff6b6b; background: #6e1c1c; }
+
+.tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+#catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+#catalog button { display: grid; gap: 2px; text-align: left; align-content: start; }
+#catalog small { font: 12px/1.3 system-ui, sans-serif; color: var(--muted); }
+#catalog b { color: var(--amber); font-weight: 600; }
+
+aside { display: grid; gap: 14px; }
+aside > section { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+aside button { width: 100%; }
+
+#genres { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.beat { display: flex; justify-content: space-between; align-items: center; margin: 12px 0; color: var(--muted); }
+#beats { display: flex; gap: 6px; }
+#beats i { width: 18px; height: 8px; border-radius: 3px; background: var(--line); }
+#beats i.on { background: var(--magenta); box-shadow: 0 0 10px var(--magenta); }
+
+progress { width: 100%; height: 14px; margin: 4px 0 10px; accent-color: var(--magenta); }
+#drop { margin-bottom: 8px; }
+#drop:not(:disabled) { box-shadow: 0 0 18px #ff3d9a99; }
+
+#friends { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#friends li { display: grid; gap: 4px; color: var(--muted); }
+
+dialog { max-width: 360px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); }
+dialog::backdrop { background: #000a; }
+dialog form { display: grid; gap: 8px; }

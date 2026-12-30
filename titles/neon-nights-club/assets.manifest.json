@@ -1,0 +1,15 @@
+{
+  "titleSlug": "neon-nights-club",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "no-external-assets",
+      "targetPath": "assets/none",
+      "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/neon-nights-club/none",
+      "sha256": "PENDING_PROVISION",
+      "kind": "other",
+      "required": false,
+      "notes": "Placeholder required by the schema. All art is drawn on Canvas and all audio is synthesized with Web Audio."
+    }
+  ]
+}
