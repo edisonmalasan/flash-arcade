@@ -23,7 +23,8 @@
     "dev:arcade": "node infra/scripts/dev-arcade.mjs",
     "dev:api": "pnpm --filter @flash-arcade/api dev",
     "dev:web": "pnpm --filter @flash-arcade/web dev",
-    "dev:launcher": "pnpm --filter @flash-arcade/launcher dev"
+    "dev:launcher": "pnpm --filter @flash-arcade/launcher dev",
+    "dev:android": "pnpm --filter @flash-arcade/android dev"
   },
   "devDependencies": {
     "typescript": "^5.8.3",

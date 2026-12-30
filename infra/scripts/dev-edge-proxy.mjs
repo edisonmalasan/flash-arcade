@@ -48,6 +48,7 @@ const MIME_TYPES = {
   ".mjs": "application/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -223,7 +224,11 @@ function serveStaticWeb(req, res) {
   }
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
-  res.writeHead(200, { "content-type": contentType });
+  const headers = { "content-type": contentType };
+  if (relPath === "sw.js" || relPath === "index.html") {
+    headers["cache-control"] = "no-cache";
+  }
+  res.writeHead(200, headers);
   res.end(readFileSync(filePath));
 }
 

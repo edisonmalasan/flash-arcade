@@ -71,9 +71,21 @@ node infra/scripts/sync-assets.mjs --download <slug|all>
 
 ---
 
-## 3. Desktop Launcher & Client Runtimes (`apps/launcher`)
+## 3. Desktop App (`apps/launcher`) & Bundled Android App (`apps/android`)
 
-### Managed Native Client Runtimes (ADR 0001 & ADR 0008)
+### Automated App Builds via GitHub Actions (`.github/workflows/build-apps.yml`)
+Trigger **Build Desktop & Android Apps** manually via GitHub Actions (or push a `v*` tag) to build and checksum both native installers automatically without local MSVC or Android SDK installs:
+- **`FlashArcade-Setup.exe`** (`windows-latest`, Tauri v2 NSIS installer compiled with `--features tauri-desktop`)
+- **`FlashArcade.apk`** (`ubuntu-latest`, Capacitor + Gradle Android release APK)
+
+Upload the resulting artifacts + SHA-256 checksums to Cloudflare R2 and configure `FA_DOWNLOAD_WINDOWS_URL`, `FA_DOWNLOAD_WINDOWS_SHA256`, `FA_DOWNLOAD_ANDROID_URL`, and `FA_DOWNLOAD_ANDROID_SHA256` in `.env` so the Web Hub's `/downloads` page serves live download buttons automatically via `GET /api/config/public`.
+
+### Bundled Android App (`apps/android` — `FlashArcade.apk`)
+- One unified Android APK with Flash Arcade login, Cross-Title Friends, Profile, and Arcade Floor.
+- **Playable on Android:** *Empires & Allies*, *Restaurant City*, *Wild Ones* (built-in fullscreen landscape Ruffle WebView + optional touch controller overlay) and *Ninja Saga* / *Backyard Monsters* (native HARMAN Adobe AIR companion handoff; package user-supplied SWFs via `node apps/android/air-packager/package-air-android.mjs`).
+- **Locked on Android (`PC Desktop Only`):** *Social Empires*, *Social Wars*, *FarmVille*, *Pet Society*, and *Millionaire City* require Windows Flash Player 32 PPAPI inside `FlashArcade-Setup.exe`.
+
+### Managed Native Desktop Client Runtimes (ADR 0001, ADR 0008 & ADR 0012)
 The Rust backend (`apps/launcher/src-tauri/src/runtime.rs`) validates every native **Client Runtime** binary's SHA-256 hash against the runtime manifest before launching and refuses to run unverified binaries or non-play-subdomain URLs:
 - `ppapi-kiosk` — Chromium + `pepflashplayer.dll` (Flash Player 32 PPAPI) for **Social Empires**, **Social Wars**, **FarmVille**, **Pet Society**, **Millionaire City**, and Desktop fallback for **Empires & Allies** / **Restaurant City**.
 - `flash-projector` — Standalone `flashplayer_32_sa.exe` + `input-wrapper.exe` for **Backyard Monsters**.
@@ -112,7 +124,10 @@ cargo run --manifest-path apps/launcher/src-tauri/Cargo.toml -- --check-runtimes
 Copy `.env.example` to `.env` and set **every** production secret (`NODE_ENV=production` fails closed on default or short secrets and forbids `FA_TURNSTILE_SECRET_KEY=dev-bypass`):
 - `FA_GATEWAY_HMAC_SECRET` (>= 32 random bytes, shared with every Title container)
 - `FA_COOKIE_SECRET` (>= 32 random bytes)
+- `FA_TURNSTILE_SITE_KEY` (Cloudflare Turnstile public site key served by `GET /api/config/public` to render the signup widget)
 - `FA_TURNSTILE_SECRET_KEY` (Cloudflare Turnstile secret key)
+- `FA_DOWNLOAD_WINDOWS_URL`, `FA_DOWNLOAD_WINDOWS_VERSION`, `FA_DOWNLOAD_WINDOWS_SHA256` (published `FlashArcade-Setup.exe` release metadata for `/downloads`)
+- `FA_DOWNLOAD_ANDROID_URL`, `FA_DOWNLOAD_ANDROID_VERSION`, `FA_DOWNLOAD_ANDROID_SHA256` (published `FlashArcade.apk` release metadata for `/downloads`)
 - `FA_SMTP_HOST`, `FA_SMTP_PORT`, `FA_SMTP_SECURE`, `FA_SMTP_USER`, `FA_SMTP_PASS`, `FA_SMTP_FROM`
 - `POSTGRES_PASSWORD` and matching `DATABASE_URL`
 - `CLOUDFLARE_API_TOKEN` and `FA_ACME_EMAIL`
