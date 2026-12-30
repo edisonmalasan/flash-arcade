@@ -1,5 +1,6 @@
 @import "@flash-arcade/shared/styles/arcade.css";
 @import "./selector.css";
+@import "./cabinets.css";
 @import "./admin.css";
 @import "./motion.css";
 
@@ -18,6 +19,18 @@ html {
 .shell {
   width: min(1248px, 100% - 2 * var(--gutter));
   margin-inline: auto;
+}
+.page-strip {
+  --slash-position: 68%;
+}
+.page-strip .shell {
+  display: flex;
+  align-items: center;
+  min-height: 104px;
+  padding-block: 16px;
+}
+.page-strip h1 {
+  font-size: clamp(2rem, 4vw, 3.5rem);
 }
 .content {
   flex: 1;
@@ -42,14 +55,12 @@ html {
 .cabinet-data,
 .feedback,
 .inline-form,
-.role,
 .led,
 .hud #navigation:not([popover]),
 .hud,
 .hud nav,
 .identity,
 .catalog h2,
-.cabinet-actions,
 .auth-links,
 .friends li,
 .friends h2,
@@ -224,16 +235,16 @@ label .small {
   height: 3px;
   background: var(--accent);
   inset: auto 0 0;
-  transform: scaleX(0.55) skewX(-14deg);
+  transform-origin: left;
+  transform: skewX(-20deg) scaleX(0);
   opacity: 0;
 }
 .identity,
 #navigation {
   min-width: 0;
 }
-.identity .primary-btn {
-  font-size: 1.125rem;
-  min-height: 38px;
+.identity .register {
+  min-height: 40px;
   padding-inline: 16px;
 }
 .identity .ghost {
@@ -332,15 +343,8 @@ button.danger:hover:enabled {
   margin-top: 36px;
 }
 .floor-heading h2 {
-  font: italic 400 clamp(2rem, 3.5vw, 2.75rem)/1.1 var(--display);
-  text-shadow: 2px 2px var(--red);
-  gap: 16px;
-}
-.floor-heading h2 .number {
-  font-size: 0.875rem;
-  text-transform: none;
-  color: var(--accent);
-  text-shadow: none;
+  font-size: clamp(1.5rem, 2.2vw, 1.875rem);
+  gap: 12px;
 }
 .summary,
 .tier-counts {
@@ -359,84 +363,6 @@ button.danger:hover:enabled {
 .filters {
   width: min(100%, 396px);
 }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 20px;
-}
-.cabinet {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 0 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  margin-top: -1px;
-  background: var(--well);
-}
-.cabinet[data-selected="true"] {
-  background: var(--selected);
-  box-shadow: inset 5px 0 var(--accent);
-  --muted: var(--text);
-  --edge: #ebc9bc;
-}
-.marquee,
-.marquee:disabled {
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-  text-align: left;
-  gap: 12px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-size: 1.0625rem;
-}
-.marquee img,
-.marquee .title-monogram {
-  flex: none;
-  width: 56px;
-  height: 44px;
-  object-fit: cover;
-  object-position: center;
-}
-.title-monogram {
-  display: grid;
-  place-items: center;
-  color: var(--ink);
-  background: linear-gradient(116deg, var(--trim, var(--accent)) 64%, var(--ink) 64% 70%, var(--text) 70% 75%, var(--trim,var(--accent)) 75%);
-}
-.title-monogram b {
-  transform: skewX(-9deg);
-  background: var(--ink);
-  color: var(--text);
-  font: 400 1.125rem/1.2 var(--display);
-  letter-spacing: .04em;
-  padding-inline: 4px;
-}
-.marquee .number {
-  width: 20px;
-  flex: none;
-}
-.cabinet-data {
-  padding-left: 32px;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: var(--small);
-  gap: 4px 12px;
-}
-.cabinet-actions {
-  grid-area: 1 / 2 / 3 / 3;
-  flex-wrap: wrap;
-}
-.cabinet-actions button {
-  font-size: 0.875rem;
-  padding-inline: 12px;
-}
-.cabinet-actions .locked {
-  font-weight: 500;
-  font-size: 0.8125rem;
-}
 .tier-counts {
   font-size: var(--small);
   justify-content: flex-end;
@@ -453,39 +379,13 @@ button.danger:hover:enabled {
 /* Player access */
 .check-in,
 .profile {
-  margin: clamp(12px, 5vh, 64px) auto;
   width: min(476px, 100%);
-}
-.page-message + .check-in {
-  margin-top: 0;
+  margin: 0 auto;
 }
 .check-in,
-.profile .receipt {
-  --inset: 32px;
-  border-top: none;
-  padding: var(--inset);
+.profile .panel {
+  padding: clamp(20px, 3vw, 32px);
 }
-.access-heading {
-  margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 24px;
-  padding: 24px var(--inset);
-  border-bottom: 4px solid var(--ink);
-}
-.access-heading .plate,
-.role {
-  display: inline-block;
-  padding: 2px 8px;
-  transform: var(--slant);
-  background: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.access-heading .plate + h1 {
-  margin-top: 8px;
-}
-.role {
-  color: var(--text);
-}
-
 .check-in p.muted {
   margin-bottom: 24px;
 }
@@ -526,19 +426,14 @@ button.danger:hover:enabled {
 .profile {
   width: min(600px, 100%);
 }
-.profile h1,
+.profile .toolbar,
 .friends > .toolbar {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
-.profile h2 {
-  flex-basis: 100%;
-  font: italic 700 clamp(1.25rem, 4vw, 1.875rem)/1.15 var(--brand);
-  text-transform: none;
-  text-shadow: 2px 2px var(--ink);
-  background: var(--ink);
-  padding: 4px 12px;
-  transform: var(--slant);
-  overflow-wrap: anywhere;
+.profile .toolbar {
+  align-items: baseline;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
 }
 .profile dl,
 .friends-roster {
@@ -576,25 +471,24 @@ button.danger:hover:enabled {
 }
 .friends .inline-form {
   background: var(--surface);
-  border-top: 5px solid var(--red);
+  border: 1px solid var(--line);
   padding: var(--inset);
   gap: 16px;
 }
 .friends-roster {
   margin-top: 32px;
-  gap: 28px;
+  gap: 16px;
 }
-.friends h2 .number {
-  padding: 2px 8px;
-  background: var(--accent);
-  color: var(--ink);
-  font-weight: 700;
-  transform: var(--slant);
+.friends-roster section {
+  background: var(--well);
+  border: 1px solid var(--line);
+  padding: var(--inset);
 }
-.friends h2 {
-  font-size: 1.5rem;
+.friends-roster h2 {
+  font-size: 1.125rem;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
+  justify-content: space-between;
 }
 .friends li,
 .friends section > p {
@@ -621,18 +515,6 @@ button.danger:hover:enabled {
   .hud nav {
     gap: 16px;
   }
-  .grid {
-    column-gap: 12px;
-  }
-  .cabinet {
-    padding-inline: 12px;
-  }
-  .cabinet-actions button {
-    padding-inline: 8px;
-  }
-  .cabinet-actions .icon {
-    display: none;
-  }
 }
 @media (min-width: 801px) and (max-width: 960px) {
   .brand {
@@ -649,23 +531,20 @@ button.danger:hover:enabled {
   }
 }
 @media (max-width: 960px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
   .controls .search {
     max-width: none;
   }
-  .cabinet {
-    padding-inline: 16px;
-  }
-  .cabinet-actions button {
-    padding-inline: 12px;
-  }
-  .cabinet-actions .icon {
-    display: block;
-  }
 }
 @media (max-width: 800px) {
+  .page-strip .shell {
+    min-height: 88px;
+  }
+  .page-strip {
+    --slash-position: 77%;
+  }
+  .page-strip h1 {
+    font-size: clamp(1.625rem, 7.5vw, 2.5rem);
+  }
   :root {
     --header: 56px;
   }
@@ -689,7 +568,7 @@ button.danger:hover:enabled {
     background: var(--ink);
     color: var(--text);
     border: 0;
-    border-bottom: 4px solid var(--red);
+    border-bottom: 1px solid var(--edge);
     box-shadow: 0 16px 32px #0005;
   }
   .hud nav {
@@ -701,7 +580,7 @@ button.danger:hover:enabled {
     background: var(--well);
   }
   .hud nav button[aria-current] {
-    box-shadow: inset 3px 0 var(--accent);
+    background: var(--raised);
   }
   .identity {
     margin-top: 12px;
@@ -710,7 +589,7 @@ button.danger:hover:enabled {
   .player-pill {
     max-width: calc(100% - 48px);
   }
-  .identity .primary-btn {
+  .identity .register {
     min-height: 44px;
   }
   .content.shell {
@@ -755,7 +634,7 @@ button.danger:hover:enabled {
     left: 8px;
   }
   .floor-heading h2 {
-    font-size: 1.75rem;
+    font-size: 1.375rem;
   }
   .floor-heading h2 .number {
     display: none;
@@ -763,14 +642,8 @@ button.danger:hover:enabled {
   .catalog .tier-counts {
     margin-top: 0;
   }
-  .cabinet-actions .icon {
-    display: none;
-  }
   .segments {
     font-size: 0.8125rem;
-  }
-  .friends h1 {
-    font-size: 1.875rem;
   }
   .profile .id-line {
     position: relative;
@@ -794,14 +667,6 @@ button.danger:hover:enabled {
   }
   .filters {
     width: 100%;
-  }
-  .profile,
-  .check-in {
-    margin: 8px auto;
-  }
-  .check-in,
-  .profile .receipt {
-    --inset: 20px;
   }
   .profile code {
     font-size: 0.8125rem;
@@ -827,21 +692,6 @@ button.danger:hover:enabled {
 }
 
 @media (max-width: 520px) {
-  .cabinet {
-    grid-template-columns: 1fr;
-    padding: 12px;
-  }
-  .cabinet-actions {
-    grid-area: auto;
-    margin-top: 8px;
-    padding-left: 32px;
-  }
-  .cabinet-actions button {
-    flex: 1;
-  }
-  .cabinet-actions .icon {
-    display: block;
-  }
   .summary .led,
   .summary .number {
     gap: 4px;
@@ -872,123 +722,158 @@ button.danger:hover:enabled {
   .summary .number {
     font-size: 0.6875rem;
   }
-  .cabinet-actions {
-    padding-left: 0;
-  }
-  .friends h1 {
-    font-size: 1.625rem;
-  }
   .filters .segments {
     font-size: 0.75rem;
   }
 }
 
-/* Downloads / Get Apps route */
+/* Get Apps */
 .downloads {
   display: grid;
-  gap: 24px;
-  max-width: 1040px;
-  margin: auto;
+  gap: var(--inset);
 }
-.downloads .target-handoff {
+.target-handoff {
   display: grid;
-  gap: 16px;
-  border-top: 5px solid var(--accent);
+  gap: 20px;
+  background: var(--raised);
 }
-.downloads .target-head {
+.target-head,
+.card-head {
   display: flex;
   align-items: center;
   gap: 16px;
 }
-.downloads .target-head img,
-.downloads .target-head .title-monogram {
+.target-head img,
+.target-head .title-monogram {
   flex: none;
   width: 72px;
   height: 56px;
   object-fit: cover;
 }
-.downloads .target-head h2 {
-  margin-top: 6px;
+.target-head h2 {
+  margin-bottom: 4px;
 }
-.downloads .target-actions {
-  flex-wrap: wrap;
+.target-actions {
   gap: 12px;
 }
 .downloads-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  gap: var(--inset);
 }
 .download-card {
-  display: grid;
-  gap: 14px;
-  align-content: start;
-}
-.download-card .card-head {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 16px;
+}
+.card-head {
   justify-content: space-between;
-  gap: 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: -8px;
 }
-.download-meta {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-.download-meta dt {
-  color: var(--muted);
-  margin-bottom: 4px;
-}
-.download-meta dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.btn-link {
+.download-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 0 18px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 12px 16px;
+  text-align: center;
+  text-wrap: balance;
   text-decoration: none;
   font-weight: 600;
-  border: 1px solid var(--line);
-  color: var(--text);
-  background: var(--well);
-}
-.btn-link.primary-btn {
-  background: var(--accent);
   color: var(--ink);
-  border-color: var(--accent);
 }
-.downloads-receipt {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+.download-link:not(.primary-btn) {
+  background: var(--text);
 }
+.download-link:not(.primary-btn):hover {
+  background: #dce1ef;
+}
+.download-card > p,
+.download-meta dd {
+  color: var(--muted);
+}
+.download-meta,
+.checksum,
 .air-companions {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
-.air-companions ul {
-  list-style: none;
-  padding: 0;
-  margin: 12px 0 0;
-  display: grid;
-  gap: 10px;
+.download-meta dt {
+  font-weight: 700;
+  margin-bottom: 4px;
 }
-.air-companions li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+.download-meta dt:not(:first-child) {
+  margin-top: 12px;
+}
+.checksum {
+  margin-top: auto;
+  display: grid;
+  gap: 4px;
+}
+.checksum code {
+  max-width: 32ch;
+  user-select: all;
+  color: var(--muted);
+}
+.pending-release {
+  background: var(--well);
+  border: 1px solid var(--line);
+  padding: 12px;
+  display: grid;
+  gap: 4px;
+}
+.pending-release strong {
+  color: var(--warn);
+}
+.downloads-receipt {
+  background: var(--well);
+  margin-block: 0;
+}
+.downloads-receipt .ghost {
+  flex: none;
+}
+.downloads-receipt p {
+  margin-block: 4px 12px;
+}
+.air-companions > div {
+  margin-top: 12px;
+}
+.air-companions .download-link {
+  font-size: var(--small);
+  width: 100%;
 }
 @media (max-width: 800px) {
   .downloads-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .target-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (max-width: 520px) {
+  .download-link {
+    font-size: 0.9375rem;
+    padding-inline: 8px;
+  }
+  .downloads-receipt {
+    padding: 12px;
+    position: relative;
+  }
+  .downloads-receipt h3 {
+    padding-right: 40px;
+  }
+  .downloads-receipt .ghost {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .downloads-receipt .download-link {
+    width: calc(100% - 8px);
   }
 }

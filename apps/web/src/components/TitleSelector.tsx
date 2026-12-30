@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import type { CatalogTitleSummary as Title } from "@flash-arcade/shared";
-import { ROSTER_SIZE, cabinetNumber, rosterPosition, swipeStep } from "../catalog-helpers.js";
+import { ROSTER_SIZE, cabinetNumber, rosterPosition, stageDirection, swipeStep } from "../catalog-helpers.js";
 import { TitleImage } from "./TitleImage.js";
 
 type Swipe = {
@@ -28,9 +28,17 @@ export function TitleSelector({
   const roster = useRef<HTMLDivElement>(null);
   const swipe = useRef<Swipe | null>(null);
   const plate = useRef<HTMLDivElement>(null);
+  const previous = useRef(index);
+  const [outgoing, setOutgoing] = useState<number>();
 
   useLayoutEffect(() => {
     const grid = roster.current;
+    if (index !== previous.current) {
+      // Scrubbing should follow the pointer exactly, even when the next change reverses it.
+      const scrubbing = grid?.closest(".spotlight")?.querySelector(".title-rail input:active");
+      setOutgoing(scrubbing || swipe.current ? undefined : previous.current);
+      previous.current = index;
+    }
     if (grid?.contains(document.activeElement)) {
       grid.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
     }
@@ -39,6 +47,7 @@ export function TitleSelector({
   function beginSwipe(e: PointerEvent<HTMLDivElement>) {
     if (!e.isPrimary || e.button !== 0 || busy || swipe.current || !plate.current) return;
     const element = plate.current;
+    setOutgoing(undefined);
     const offset = new DOMMatrixReadOnly(getComputedStyle(element).transform).m41;
     swipe.current = {
       id: e.pointerId,
@@ -77,7 +86,10 @@ export function TitleSelector({
   }
 
   return (
-    <div className="arena-pattern arena">
+    <div
+      className="arena-pattern arena"
+      data-dir={outgoing === undefined ? undefined : stageDirection(outgoing, index, titles.length)}
+    >
       <div className="shell">
         <div className="selection-heading">
           <h1>Select Title</h1>
@@ -149,6 +161,7 @@ export function TitleSelector({
                   data-title={title.slug}
                   className="stage-slide"
                   data-active={i === index}
+                  data-outgoing={i === outgoing}
                 >
                   <TitleImage
                     slug={title.slug}

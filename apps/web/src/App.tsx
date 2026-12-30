@@ -25,6 +25,15 @@ const offlineTitles: CatalogTitleSummary[] = DEFAULT_TITLE_CATALOG.map((title) =
   adminGrantsSupported: false,
 }));
 
+const pageHeadings = {
+  downloads: "Get Apps",
+  friends: "Cross-Title Friends",
+  profile: "Profile",
+  admin: "Admin operations",
+  launcher: "Launcher settings",
+};
+const authHeadings = { login: "Sign in", signup: "Register", verify: "Verify email" };
+
 export function App() {
   const { api: hubApi, hostMode, bridge } = useHub();
   const [config, setConfig] = useState<PublicConfigResponse | null>();
@@ -32,12 +41,16 @@ export function App() {
   const [titles, setTitles] = useState<CatalogTitleSummary[] | null>(null);
   const [offline, setOffline] = useState(false);
   const [selectedSlug, setSelectedSlug] = useState<string>();
+  // Clear private launch feedback on sign-out. Restoring a session shouldn't replay the arena.
+  const [floorKey, setFloorKey] = useState(0);
   const [player, setPlayer] = useState<PlayerPublic | null>(null);
   const [friends, setFriends] = useState<FriendsOverview | null>(null);
   const [notice, setNotice] = useState<{ message: string; error: boolean } | null>(null);
   const currentRoute = () => readRoute(location, hostMode, globalThis.history?.state?.returnTo);
   const [route, setRoute] = useState<Route>(currentRoute);
   const { tab } = route;
+  const heading =
+    route.tab === "auth" ? authHeadings[route.mode] : route.tab === "floor" ? null : pageHeadings[route.tab];
 
   const page = useRef<HTMLDivElement>(null);
   const navigation = useRef<HTMLDivElement>(null);
@@ -49,7 +62,7 @@ export function App() {
     return () => media.removeEventListener("change", change);
   }, []);
   useEffect(() => {
-    const name = route.tab === "auth" ? { login: "Sign in", signup: "Register", verify: "Verify email" }[route.mode] : tabs[route.tab];
+    const name = route.tab === "auth" ? authHeadings[route.mode] : tabs[route.tab];
     document.title = name + (hostMode === "desktop" ? " · Flash Arcade Desktop Launcher" : " · Flash Arcade");
   }, [route, hostMode]);
 
@@ -166,6 +179,7 @@ export function App() {
       setPlayer(null);
       setFriends(null);
       setSelectedSlug(undefined);
+      setFloorKey((key) => key + 1);
       navigate({ tab: "floor" }, true);
     } catch (err) {
       notify(err instanceof Error ? err.message : "Sign out failed.", true);
@@ -227,7 +241,7 @@ export function App() {
                   <button className="ghost" onClick={() => checkIn("login")}>
                     Sign in
                   </button>
-                  <button className="primary-btn" onClick={() => checkIn("signup")}>
+                  <button className="register" onClick={() => checkIn("signup")}>
                     Register
                   </button>
                 </>
@@ -236,6 +250,13 @@ export function App() {
           </div>
         </div>
       </header>
+      {heading && (
+        <div className="arena-pattern page-strip" key={routePath(route)}>
+          <div className="shell">
+            <h1>{heading}</h1>
+          </div>
+        </div>
+      )}
       <div className={`content ${tab === "floor" ? "floor-page" : "shell"}`} ref={page} tabIndex={-1}>
         {notice && (
           <div
@@ -257,7 +278,7 @@ export function App() {
         {tab === "floor" &&
           (titles ? (
             <ArcadeFloor
-              key={player?.id}
+              key={floorKey}
               titles={titles}
               selectedSlug={selectedSlug}
               onSelect={setSelectedSlug}
@@ -272,6 +293,7 @@ export function App() {
           ))}
         {route.tab === "downloads" && hostMode === "web" && (
           <Downloads
+            key={routePath(route)}
             player={player}
             titles={titles}
             config={config}
@@ -294,9 +316,6 @@ export function App() {
             <Friends friends={friends} onUpdate={setFriends} />
           ) : (
             <main className="panel check-in">
-              <div className="arena-pattern access-heading">
-                <h1>Cross-Title Friends</h1>
-              </div>
               <p className="muted">
                 Sign in to manage requests. Mutual Friends can appear as Neighbors in supported Titles.
               </p>
@@ -310,7 +329,7 @@ export function App() {
         )}
         {tab === "launcher" && (bridge?.tools?.(refreshTitles) ?? <main className="panel">Launcher tools are unavailable on this device.</main>)}
         {(tab === "profile" || tab === "admin") && !sessionReady && <main className="panel" role="status">Checking Player session…</main>}
-        {tab === "admin" && player && player.role !== "Admin" && <main className="panel"><h1>Admin access required</h1></main>}
+        {tab === "admin" && player && player.role !== "Admin" && <main className="panel"><h2>Admin access required</h2></main>}
         {tab === "admin" && player?.role === "Admin" && titles && !offline && (
           <AdminPanel
             titles={titles}

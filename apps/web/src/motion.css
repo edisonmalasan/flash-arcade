@@ -1,26 +1,72 @@
-/* Persistent elements retarget from the current frame, including during a reversal. */
+/* Each route gets one entrance. The shell and all controls stay in their final layout. */
 @media (prefers-reduced-motion: no-preference) {
-  .selection-heading h1 {
-    transition:
-      transform var(--settle) var(--ease-out),
-      opacity var(--settle) var(--ease-out);
-    @starting-style {
+  @keyframes field-wipe {
+    from {
+      clip-path: polygon(0 0, 8% 0, -20% 100%, 0 100%);
+    }
+    to {
+      clip-path: polygon(0 0, 128% 0, 100% 100%, 0 100%);
+    }
+  }
+  @keyframes arena-slash {
+    from {
       opacity: 0;
-      transform: translateX(-16px);
+      transform: translateX(-18%);
     }
   }
-  /* The outgoing name is hidden immediately to prevent double lettering.
-     Keep its transform live so a quick reversal can be caught mid-slide. */
-  .nameplate span {
-    transition: transform var(--quick) var(--ease-out);
-  }
-  .nameplate span[aria-hidden="true"] {
-    transform: translateX(20px) skew(-10deg) rotate(-3deg);
-  }
-  @starting-style {
-    .nameplate span[aria-hidden="false"] {
-      transform: translateX(20px) skew(-10deg) rotate(-3deg);
+  @keyframes headline-in {
+    from {
+      opacity: 0;
+      transform: translateX(-14px);
     }
+  }
+  .arena-pattern::before {
+    animation: field-wipe 280ms var(--ease-out);
+  }
+  .arena-pattern::after {
+    animation: arena-slash 320ms var(--ease-out);
+  }
+  .arena-pattern h1 {
+    animation: headline-in var(--settle) var(--ease-out) 60ms backwards;
+  }
+
+  /* Keep the old scene under the cut. Its slope is constant on every aspect ratio. */
+  @keyframes from-right {
+    from {
+      clip-path: polygon(calc(100% + var(--cut)) 0, calc(100% + var(--cut)) 0, 100% 100%, 100% 100%);
+    }
+    to {
+      clip-path: polygon(0 0, calc(100% + var(--cut)) 0, 100% 100%, calc(-1 * var(--cut)) 100%);
+    }
+  }
+  @keyframes from-left {
+    from {
+      clip-path: polygon(0 0, 0 0, calc(-1 * var(--cut)) 100%, calc(-1 * var(--cut)) 100%);
+    }
+    to {
+      clip-path: polygon(0 0, calc(100% + var(--cut)) 0, 100% 100%, calc(-1 * var(--cut)) 100%);
+    }
+  }
+  @keyframes plate-in {
+    from {
+      opacity: 0;
+      transform: translateX(var(--offset)) skew(-10deg) rotate(-3deg);
+    }
+  }
+  .arena[data-dir="next"] {
+    --offset: 20px;
+    --wipe: from-right;
+  }
+  .arena[data-dir="prev"] {
+    --offset: -20px;
+    --wipe: from-left;
+  }
+  .arena[data-dir] .stage-slide[data-active="true"] {
+    --cut: calc(100cqh * tan(7deg));
+    animation: var(--wipe) var(--settle) var(--ease-out);
+  }
+  .arena[data-dir] .nameplate span[aria-hidden="false"] {
+    animation: plate-in var(--entry) var(--ease-out);
   }
   .segment-key,
   .segment-key > span {
@@ -31,28 +77,109 @@
   .nameplate {
     transition: transform var(--quick) var(--ease-out);
   }
-  .stage-switch button:enabled:active:not(:focus-visible),
-  .hero-actions .launch:not(.primary-btn, :focus-visible):enabled:active {
-    transform: var(--slant) scale(0.97);
-  }
-  .title-rail:active::after,
-  .spotlight:has(.title-rail:active) :is(.cursor, .nameplate span, .stage-slide) {
-    transition: none;
-  }
   .portrait::after,
-  .stage-slide,
   .dial path {
     transition: opacity var(--quick) var(--ease-out);
   }
+  .floor:has(.title-rail:active, .stage-art:active) {
+    & :is(.cursor, .nameplate, .dial path, .cabinet, .cabinet-player, .banks button, .hero-actions button),
+    & .portrait::after,
+    & .primary-btn::before,
+    & .primary-btn::after,
+    & .title-rail::after {
+      transition: none;
+    }
+  }
+
+  @keyframes settle-in {
+    from {
+      transform: translateY(10px);
+      opacity: 0;
+    }
+  }
+  .check-in,
+  .profile .panel,
+  .friends .inline-form,
+  .friends-roster > section,
+  .admin-grid > *,
+  .admin-section + .admin-section,
+  .launcher-tools > section,
+  .target-handoff,
+  .download-card,
+  .grid[data-enter="show"] .cabinet:nth-child(-n + 5) {
+    animation: settle-in var(--entry) var(--ease-out) calc(var(--order, 0) * var(--step)) backwards;
+  }
+  .grid[data-enter="waiting"]:not(:focus-within) .cabinet:nth-child(-n + 5) {
+    opacity: 0;
+  }
+  .grid[data-enter="show"] .cabinet:nth-child(-n + 5) .cabinet-screen {
+    --cut: calc(100cqw / var(--screen-ratio) * tan(7deg));
+    animation: from-left var(--entry) var(--ease-out) calc(var(--order, 0) * var(--step)) backwards;
+  }
+  .friends-roster > :first-child,
+  .target-handoff ~ .downloads-grid .download-card:first-child,
+  :is(.admin-grid, .launcher-tools, .downloads-grid, .grid) > :nth-child(2) {
+    --order: 1;
+  }
+  .admin-view > .admin-section:nth-child(2),
+  .friends-roster > :nth-child(2),
+  .target-handoff ~ .downloads-grid .download-card:nth-child(2),
+  :is(.launcher-tools, .grid) > :nth-child(3) {
+    --order: 2;
+  }
+  .admin-view > .admin-section:nth-child(3),
+  .friends-roster > :nth-child(3),
+  .grid > :nth-child(4) {
+    --order: 3;
+  }
+  .grid > :nth-child(5) {
+    --order: 4;
+  }
+
+  .cabinet,
+  .download-link,
+  .download-card,
+  .player-row,
+  .audit-table tbody tr {
+    transition:
+      background-color var(--hover-time) ease,
+      border-color var(--hover-time) ease,
+      transform var(--quick) var(--ease-out);
+  }
+  .cabinet-screen > img,
+  .cabinet-screen .title-monogram b {
+    transition: transform var(--settle) var(--ease-out);
+  }
+  .cover-cut {
+    transition: clip-path var(--settle) var(--ease-out);
+  }
+  .marquee:is(:hover, :focus-visible) .cabinet-screen > img {
+    transform: scale(1.045);
+  }
+  .marquee:is(:hover, :focus-visible) .title-monogram b {
+    transform: skewX(-7deg) scale(1.08);
+  }
+  .inspect-hint,
   .hud nav button::after {
     transition:
       transform var(--quick) var(--ease-out),
       opacity var(--quick) ease;
   }
-  .cabinet,
-  .player-row,
-  .audit-table tbody tr {
-    transition: background-color var(--quick) ease;
+  .marquee:not(:hover, :focus-visible) .inspect-hint {
+    transform: translateX(16px);
+  }
+  .cabinet-player {
+    transition: transform var(--quick) var(--ease-out);
+    @starting-style {
+      transform: translateX(100%);
+    }
+  }
+  .stage-switch button:enabled:active:not(:focus-visible),
+  .hero-actions .launch:not(.primary-btn, :focus-visible):enabled:active {
+    transform: var(--slant) scale(0.97);
+  }
+  .download-link:not(.primary-btn):active {
+    transform: translateY(2px);
   }
   .menu-toggle .icon {
     transition: transform var(--quick) var(--ease-out);
@@ -60,37 +187,17 @@
   .hud:has(:popover-open) .menu-toggle .icon {
     transform: rotate(-90deg);
   }
-  /* Native focus, light dismissal and Escape keep working throughout an exit. */
-  dialog.panel,
-  #navigation[popover],
-  dialog::backdrop {
-    opacity: 0;
-    pointer-events: none;
-    transition:
-      opacity var(--quick) var(--ease-out),
-      transform var(--quick) var(--ease-out),
-      display var(--quick) allow-discrete,
-      overlay var(--quick) allow-discrete;
-  }
-  dialog.panel {
-    transform: translateY(4px) scale(0.97);
-  }
-  #navigation[popover] {
-    transform: translateY(-8px);
-  }
   dialog.panel[open],
   #navigation:popover-open,
   dialog[open]::backdrop {
-    opacity: 1;
-    pointer-events: auto;
-    transform: none;
-  }
-  @starting-style {
-    dialog.panel[open],
-    #navigation:popover-open,
-    dialog[open]::backdrop {
+    transition:
+      opacity var(--quick) var(--ease-out),
+      transform var(--quick) var(--ease-out);
+    @starting-style {
       opacity: 0;
     }
+  }
+  @starting-style {
     dialog.panel[open] {
       transform: translateY(4px) scale(0.97);
     }
@@ -99,14 +206,14 @@
     }
   }
 }
+.hud nav button:is(:hover, :focus-visible, [aria-current])::after {
+  transform: skewX(-20deg) scaleX(1);
+  opacity: 1;
+}
 @media (hover: hover) and (pointer: fine) {
   .hud nav button:hover,
   .player-pill:hover {
     color: var(--accent);
-  }
-  .hud nav button:hover::after {
-    transform: scaleX(1) skewX(-14deg);
-    opacity: 1;
   }
   .portrait:enabled:hover {
     border-color: var(--text);
@@ -116,15 +223,13 @@
     color: var(--text);
     background: var(--hover);
   }
-  .cabinet[data-selected="false"]:has(.marquee:hover) {
-    background: var(--surface);
-  }
-  .marquee:hover .listing-title {
-    text-decoration: underline;
-    text-underline-offset: 4px;
+  .download-card:hover {
+    background-color: var(--raised);
+    border-color: var(--edge);
   }
   @media (prefers-reduced-motion: no-preference) {
-    .portrait:hover:enabled:not(:active, [aria-pressed="true"]) {
+    .portrait:hover:enabled:not(:active, [aria-pressed="true"]),
+    .cabinet:hover {
       transform: translateY(-3px);
     }
   }

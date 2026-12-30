@@ -20,31 +20,31 @@
 
 :root {
   color-scheme: dark;
-  --bg: #181619;
-  --ink: #101115;
-  --well: #201e25;
-  --surface: #302932;
-  --raised: #3a323b;
-  --hover: #4a3e49;
-  --line: #554b53;
-  --edge: #94888d;
-  --text: #fff7df;
-  --muted: #d7cdd2;
-  --subtle: #c3b7bc;
+  --ink: #0d0e12;
+  --bg: #121318;
+  --well: #16181f;
+  --surface: #1b1d25;
+  --raised: #222530;
+  --hover: #292d3a;
+  --line: rgba(255, 247, 223, 0.09);
+  --edge: rgba(255, 247, 223, 0.22);
+  --text: #f7f4eb;
+  --muted: #b8bcc8;
+  --subtle: #888d9c;
   --accent: #ffdf49;
   --highlight: #ffed89;
   --red: #e52637;
   --selected: #a4192b;
-  --ok: #75e6ad;
-  --warn: #ffca75;
-  --off: #ffa6a2;
+  --ok: #80d9b0;
+  --warn: #e9c082;
+  --off: #f09799;
   --ui: "Space Grotesk", "Segoe UI", sans-serif;
   --brand: "Chakra Petch", "Arial Black", sans-serif;
   --display: Impact, Anton, "Arial Black", var(--brand);
   --mono: "Cascadia Mono", Consolas, monospace;
   --small: 0.8125rem;
   --body: 1rem;
-  --heading: clamp(1.5rem, 3vw, 2rem);
+  --heading: clamp(1.25rem, 2vw, 1.5rem);
   --title: clamp(2.375rem, 5vw, 3.5rem);
   --unit: 4px;
   --gap: calc(4 * var(--unit));
@@ -52,6 +52,9 @@
   --slant: skewX(-9deg);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --quick: 160ms;
+  --hover-time: 140ms;
+  --entry: 220ms;
+  --step: 30ms;
   --settle: 240ms;
   --base-depth: 4px;
 }

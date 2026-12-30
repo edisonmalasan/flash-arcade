@@ -20,6 +20,7 @@ const icons = {
   ),
   admin: <path d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6zM8 12l3 3 5-6" />,
   play: <path d="M6 3 21 12 6 21Z" fill="currentColor" />,
+  download: <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />,
   Web: (
     <>
       <circle cx="12" cy="12" r="10" />

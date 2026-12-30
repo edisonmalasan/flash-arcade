@@ -2,9 +2,12 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 
+// Only the Web Hub runs this entry point. Both native shells import App directly.
 if (
+  import.meta.env.PROD &&
   "serviceWorker" in navigator &&
-  (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1") &&
+  window.isSecureContext &&
+  !location.hostname.includes(".play.") &&
   !("__TAURI_INTERNALS__" in window) &&
   !("Capacitor" in window)
 ) {

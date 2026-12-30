@@ -23,7 +23,7 @@ export function AvailabilityBoard({ titles, updating, onChange, onRefresh, onHis
       <div className="toolbar board-heading">
         <h2>Title availability</h2>
         <span>
-          <b className="plate">
+          <b className="number">
             {online} / {titles.length}
           </b>{" "}
           Online
@@ -58,14 +58,15 @@ export function AvailabilityBoard({ titles, updating, onChange, onRefresh, onHis
             </div>
           </div>
           <div className="panel operator-controls">
-            <div className="toolbar">
-              <span className="plate">Cabinet {cabinetNumber(titles.indexOf(title))}</span>
-              <span className="small muted">
+            <h3 aria-live="polite">{title.name}</h3>
+            <div className="toolbar metadata">
+              <span>
+                {cabinetNumber(titles.indexOf(title))} · {title.slug}
+              </span>
+              <span>
                 Tier {title.tier} · {title.wave}
               </span>
             </div>
-            <h3 aria-live="polite">{title.name}</h3>
-            <code className="small muted">{title.slug}</code>
             <dl>
               <div className="toolbar">
                 <dt>Health probe</dt>

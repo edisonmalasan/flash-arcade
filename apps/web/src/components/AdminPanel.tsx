@@ -260,15 +260,14 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
   }
   return (
     <main className="admin-view">
-      <div className="toolbar operator-heading">
-        <h1>Admin operations</h1>
-        <div className="jump-links">
-          <a href="#grant-history">Grant history</a>
-          <a href="#availability">Title availability</a>
-        </div>
-      </div>
       <section className="admin-section" aria-label="Progress-Safe Admin Grants">
-        <h2>Progress-safe Admin Grants</h2>
+        <div className="toolbar operator-heading">
+          <h2>Progress-safe Admin Grants</h2>
+          <div className="jump-links">
+            <a href="#grant-history">Grant history</a>
+            <a href="#availability">Title availability</a>
+          </div>
+        </div>
         <p className="muted">
           Each Admin Grant adds a declared resource to a Game Save and records the change in the audit
           history.

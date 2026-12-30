@@ -18,7 +18,8 @@ export function CheckIn({ mode, token, setMode, onLogin, turnstileSiteKey }: Che
   const { api: hubApi, bridge } = useHub();
   const [turnstileToken, setTurnstileToken] = useState("");
   const [attempts, setAttempts] = useState(0);
-  const waitingForCheck = mode === "signup" && (turnstileSiteKey === undefined || (!!turnstileSiteKey && !turnstileToken));
+  const waitingForCheck =
+    mode === "signup" && (turnstileSiteKey === undefined || (!!turnstileSiteKey && !turnstileToken));
   const [identifier, setIdentifier] = useState("");
   const [verifyToken, setVerifyToken] = useState(token);
   const [message, setMessage] = useState("");
@@ -81,11 +82,7 @@ export function CheckIn({ mode, token, setMode, onLogin, turnstileSiteKey }: Che
 
   const labels = { login: "Sign in", signup: "Register", verify: "Verify email" };
   return (
-    <main className="panel check-in">
-      <div className="arena-pattern access-heading">
-        <span className="plate">Player check-in</span>
-        <h1>{labels[mode]}</h1>
-      </div>
+    <main className="panel check-in" key={mode}>
       {bridge && (
         <p className="small muted">
           Web Hub <code>{bridge.hubUrl}</code>
@@ -101,7 +98,7 @@ export function CheckIn({ mode, token, setMode, onLogin, turnstileSiteKey }: Che
           {error}
         </p>
       )}
-      <form key={mode} onSubmit={submit} className="auth-form">
+      <form onSubmit={submit} className="auth-form">
         {mode === "signup" && (
           <>
             <label>
@@ -200,12 +197,10 @@ export function Profile({
   }
   return (
     <main className="profile">
-      <h1>Profile</h1>
-      <section className="receipt">
-        <div className="arena-pattern access-heading toolbar">
-          <span className="plate">Player ID</span>
-          <span className="role">{player.role}</span>
+      <section className="panel">
+        <div className="toolbar">
           <h2>{player.username}</h2>
+          <span className="metadata">{player.role}</span>
         </div>
         <dl>
           <div className="id-line">
@@ -277,7 +272,7 @@ export function Friends({ friends, onUpdate }: FriendsProps) {
   return (
     <main className="friends">
       <div className="toolbar">
-        <h1>Cross-Title Friends</h1>
+        <h2>Add a Friend</h2>
         <button disabled={busy} onClick={() => update()}>
           <Icon name="reset" />
           Refresh

@@ -50,6 +50,12 @@ export function cabinetNumber(index: number) {
   return String(index + 1).padStart(2, "0");
 }
 
+// A step across the end of the roster keeps travelling in the same direction.
+export function stageDirection(from: number, to: number, count: number) {
+  if (count > 2 && Math.abs(to - from) === count - 1) return to === 0 ? "next" : "prev";
+  return to > from ? "next" : "prev";
+}
+
 // Keep the roster, rail and catalog on the same stable numbering, even on a partial last page.
 export function rosterPosition(index: number, count: number) {
   const slot = index % ROSTER_SIZE;

@@ -1,30 +1,12 @@
 import type { CatalogTitleSummary as Title, DeliveryChannel, PlayerPublic } from "@flash-arcade/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PublicAppDownload, PublicConfigResponse } from "../api.js";
+import { appRuntime, installedAppUrl } from "../app-launch.js";
 import { useHub } from "../HubContext.js";
 import { canPlayerLaunchTitle } from "../catalog-helpers.js";
 import type { AppChannel, AppTarget } from "../routes.js";
 import { Icon } from "./Icon.js";
 import { TitleImage } from "./TitleImage.js";
-
-const DEFAULT_WINDOWS_DOWNLOAD: PublicAppDownload = {
-  available: false,
-  filename: "FlashArcade-Setup.exe",
-  version: "0.1.0",
-  url: null,
-  sha256: null,
-  notes: "Windows 10/11 x64 desktop app with managed Flash Player 32 & Adobe AIR runtimes for all 10 Titles.",
-};
-
-const DEFAULT_ANDROID_DOWNLOAD: PublicAppDownload = {
-  available: false,
-  filename: "FlashArcade.apk",
-  version: "0.1.0",
-  url: null,
-  sha256: null,
-  notes:
-    "Bundled Android app with Flash Arcade login, Cross-Title Friends, built-in Ruffle WASM + touch controls, and native Adobe AIR handoff.",
-};
 
 interface DownloadsProps {
   player: PlayerPublic | null;
@@ -35,96 +17,157 @@ interface DownloadsProps {
   onSignIn: (open: DeliveryChannel) => void;
 }
 
+const platforms = {
+  Desktop: { name: "Flash Arcade Desktop", os: "Windows 10/11 · x64", filename: "FlashArcade-Setup.exe" },
+  Android: { name: "Flash Arcade Android", os: "Android 9+", filename: "FlashArcade.apk" },
+};
+
 function DownloadAction({
   download,
-  primary = true,
-  label,
+  loading,
+  primary = false,
 }: {
   download: PublicAppDownload;
+  loading: boolean;
   primary?: boolean;
-  label: string;
 }) {
-  if (download.available && download.url) {
+  const { available, url, filename } = download;
+  if (loading)
     return (
-      <a
-        className={`btn-link ${primary ? "primary-btn" : ""}`}
-        href={download.url}
-        download={download.filename}
-        rel="noopener noreferrer"
-      >
-        <Icon name="play" />
-        {label}
-      </a>
+      <span role="status" className="muted">
+        Checking release…
+      </span>
+    );
+  if (!available || !url || !/^(https?:\/\/|\/(?!\/))/i.test(url)) {
+    return (
+      <div className="pending-release">
+        <strong>Release pending upload</strong>
+        <span className="small muted">
+          Build {filename} via GitHub Actions <code>build-apps.yml</code>
+        </span>
+      </div>
     );
   }
   return (
-    <button type="button" className={primary ? "primary-btn" : undefined} disabled>
-      {download.filename} · Build via GitHub Actions
-    </button>
+    <a
+      className={primary ? "download-link primary-btn" : "download-link"}
+      href={url}
+      download={filename}
+      rel="noopener noreferrer"
+    >
+      <Icon name="download" />
+      <span>Download {filename}</span>
+    </a>
   );
 }
 
-export function Downloads({ player, titles, config, target, resume, onSignIn }: DownloadsProps) {
-  const { api: hubApi } = useHub();
+function ReleaseCard({
+  channel,
+  download,
+  loading,
+  children,
+}: {
+  channel: AppChannel;
+  download: PublicAppDownload;
+  loading: boolean;
+  children: ReactNode;
+}) {
+  const platform = platforms[channel];
+  return (
+    <section className="panel download-card" aria-label={platform.name}>
+      <h2>{platform.name}</h2>
+      <div className="card-head metadata">
+        <span>{platform.os}</span>
+        {download.version && <span className="number">v{download.version}</span>}
+      </div>
+      <DownloadAction download={download} loading={loading} />
+      {children}
+      {download.notes && (
+        <details className="small">
+          <summary>Release notes</summary>
+          <p className="muted">{download.notes}</p>
+        </details>
+      )}
+      <div className="checksum small">
+        <strong>SHA-256</strong>
+        {download.sha256 ? (
+          <code>{download.sha256}</code>
+        ) : (
+          <span className="muted">Pending publication</span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function release(channel: AppChannel, entry?: PublicAppDownload): PublicAppDownload {
+  return {
+    available: false,
+    version: "",
+    url: null,
+    sha256: null,
+    notes: "",
+    ...entry,
+    filename: entry?.filename || platforms[channel].filename,
+  };
+}
+
+function LaunchOptions({
+  title,
+  channel,
+  download,
+  loading,
+  player,
+  resume,
+  onSignIn,
+}: {
+  title: Title;
+  channel: AppChannel;
+  download: PublicAppDownload;
+  loading: boolean;
+} & Pick<DownloadsProps, "player" | "resume" | "onSignIn">) {
+  const { api } = useHub();
   const [busy, setBusy] = useState(false);
   const [receipt, setReceipt] = useState<{
-    titleName: string;
     channel: DeliveryChannel;
-    origin: string;
+    origin?: string;
     message: string;
     error?: boolean;
-  } | null>(null);
-  const resumedKey = useRef<string | null>(null);
+  }>();
+  const resumed = useRef(false);
+  const active = useRef(false);
+  const playable = canPlayerLaunchTitle(title, player?.role);
+  const web = title.deliveryChannels.includes("Web");
+  const installer = <DownloadAction primary download={download} loading={loading} />;
+  const showInReceipt = receipt && receipt.channel !== "Web";
 
-  const windowsDownload = config?.downloads.windows ?? DEFAULT_WINDOWS_DOWNLOAD;
-  const androidDownload = config?.downloads.android ?? DEFAULT_ANDROID_DOWNLOAD;
-  const airRunners = Object.entries(config?.downloads.androidAirRunners ?? {});
-
-  const selectedTitle = target && titles ? titles.find((t) => t.slug === target.slug) ?? null : null;
-  const desktopTitles = (titles ?? []).filter((t) => t.deliveryChannels.includes("Desktop"));
-  const androidTitles = (titles ?? []).filter((t) => t.deliveryChannels.includes("Android"));
-  const desktopOnlyTitles = (titles ?? []).filter(
-    (t) =>
-      t.wave !== "deferred" &&
-      t.deliveryChannels.includes("Desktop") &&
-      !t.deliveryChannels.includes("Android") &&
-      !t.deliveryChannels.includes("Web"),
-  );
-
-  async function launchChannel(title: Title, channel: DeliveryChannel) {
-    if (!player) {
-      onSignIn(channel);
-      return;
-    }
+  async function launch(choice: DeliveryChannel) {
+    if (busy || !playable || !title.deliveryChannels.includes(choice)) return;
+    if (!player) return onSignIn(choice);
     setBusy(true);
-    setReceipt(null);
+    setReceipt(undefined);
     try {
-      const issued = await hubApi.launchTitle(title.slug, channel);
-      if (channel === "Web") {
-        window.open(issued.launchUrl, "_blank", "noopener,noreferrer");
-        setReceipt({
-          titleName: title.name,
-          channel,
-          origin: issued.titleOrigin,
-          message: "Opened in a new browser tab. Allow pop-ups for this site if it did not appear.",
-        });
-      } else {
-        window.location.href = issued.launchUrl;
-        setReceipt({
-          titleName: title.name,
-          channel,
-          origin: issued.titleOrigin,
-          message:
-            channel === "Desktop"
-              ? `Allow your browser to open Flash Arcade Desktop. If nothing appeared, download ${windowsDownload.filename} below first.`
-              : `Allow your device to open Flash Arcade Android. If the app isn’t installed yet, download ${androidDownload.filename} below first.`,
-        });
+      const issued = await api.launchTitle(title.slug, choice);
+      if (!active.current) return;
+      if (issued.channel !== choice || issued.titleSlug !== title.slug) {
+        throw new Error("The Launch Ticket did not match this Title and Delivery Channel.");
       }
+      if (choice === "Web") {
+        window.open(issued.launchUrl, "_blank", "noopener,noreferrer");
+      } else {
+        window.location.href = installedAppUrl(issued);
+      }
+      setReceipt({
+        channel: choice,
+        origin: issued.titleOrigin,
+        message:
+          choice === "Web"
+            ? "Allow pop-ups for Flash Arcade if the new tab didn’t open."
+            : "Allow the browser to open the app. If nothing happens, install it and try again.",
+      });
     } catch (err) {
       setReceipt({
-        titleName: title.name,
-        channel,
-        origin: "",
+        channel: choice,
         error: true,
         message: err instanceof Error ? err.message : "Could not issue a Launch Ticket.",
       });
@@ -134,99 +177,74 @@ export function Downloads({ player, titles, config, target, resume, onSignIn }: 
   }
 
   useEffect(() => {
-    if (!resume || !selectedTitle || !player) return;
-    const key = `${selectedTitle.slug}:${resume}`;
-    if (resumedKey.current === key) return;
-    resumedKey.current = key;
-    void launchChannel(selectedTitle, resume);
-  }, [resume, selectedTitle, player]);
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
 
-  const targetDownload: PublicAppDownload | null =
-    target?.channel === "Desktop"
-      ? windowsDownload
-      : target?.channel === "Android"
-        ? androidDownload
-        : null;
-
-  const canLaunchSelected = selectedTitle ? canPlayerLaunchTitle(selectedTitle, player?.role) : false;
+  useEffect(() => {
+    if (!resume || !player || resumed.current || (resume !== channel && resume !== "Web")) return;
+    resumed.current = true;
+    void launch(resume);
+  }, [resume, player, channel]);
 
   return (
-    <main className="downloads">
-      <div className="arena-pattern access-heading">
-        <span className="plate">Client Apps</span>
-        <h1>Get Flash Arcade Apps</h1>
+    <section
+      className="panel target-handoff"
+      data-title={title.slug}
+      aria-label="Selected Title launch options"
+    >
+      <div className="target-head">
+        <TitleImage slug={title.slug} />
+        <div>
+          <h2>{title.name}</h2>
+          <span className="metadata">
+            {channel} · {appRuntime(title, channel)}
+          </span>
+        </div>
       </div>
-
-      {target && targetDownload && (
-        <section className="panel target-handoff" aria-label="Selected Title launch options">
-          <div className="target-head">
-            <TitleImage slug={target.slug} />
-            <div>
-              <span className="plate">{target.channel} Launch</span>
-              <h2>{selectedTitle?.name ?? target.slug}</h2>
-              <p className="muted small">
-                {target.channel === "Desktop"
-                  ? `Requires the Windows Desktop App (${windowsDownload.filename}) for ${selectedTitle?.clientRuntimes.join(" / ") ?? "native Flash / AIR"}.`
-                  : `Available in the bundled Android App (${androidDownload.filename}) via ${selectedTitle?.clientRuntimes.join(" / ") ?? "Android runtime"}.`}
-              </p>
-            </div>
-          </div>
-          <div className="row target-actions">
-            <DownloadAction
-              download={targetDownload}
-              primary
-              label={`Download ${targetDownload.filename}`}
-            />
-            {selectedTitle && canLaunchSelected && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void launchChannel(selectedTitle, target.channel as AppChannel)}
-              >
-                <Icon name={target.channel} />
-                {busy
-                  ? "Preparing Launch Ticket…"
-                  : `Already installed? Open in ${target.channel} App`}
-              </button>
-            )}
-            {selectedTitle && canLaunchSelected && selectedTitle.deliveryChannels.includes("Web") && (
-              <button
-                type="button"
-                className="ghost"
-                disabled={busy}
-                onClick={() => void launchChannel(selectedTitle, "Web")}
-              >
-                <Icon name="Web" />
-                Play in Web Browser instead
-              </button>
-            )}
-          </div>
-          {!targetDownload.available && (
-            <p className="small muted">
-              Installer upload pending: run the <code>Build Native Apps</code> GitHub Actions workflow and set{" "}
-              <code>{target.channel === "Desktop" ? "FA_DOWNLOAD_WINDOWS_URL" : "FA_DOWNLOAD_ANDROID_URL"}</code>{" "}
-              in your server <code>.env</code>.
-            </p>
-          )}
-        </section>
+      <div className="row target-actions">
+        {!showInReceipt && installer}
+        {playable && (
+          <button type="button" disabled={busy} onClick={() => void launch(channel)}>
+            <Icon name={channel} />
+            {busy
+              ? "Preparing Launch Ticket…"
+              : channel === "Desktop"
+                ? "Already installed? Open in Flash Arcade Desktop"
+                : "Already installed? Open in Flash Arcade App"}
+          </button>
+        )}
+        {playable && web && (
+          <button type="button" className="ghost" disabled={busy} onClick={() => void launch("Web")}>
+            <Icon name="Web" />
+            Or play now on Web
+          </button>
+        )}
+      </div>
+      {!playable && (
+        <p className="muted">
+          {title.name} is {title.effectiveAvailability === "Maintenance" ? "under maintenance" : "offline"}.
+          You can still install the app.
+        </p>
       )}
-
       {receipt && (
         <div
-          className={`${receipt.error ? "banner err" : "receipt"} downloads-receipt`}
+          className={`feedback downloads-receipt ${receipt.error ? "banner err" : "receipt"}`}
           role={receipt.error ? "alert" : "status"}
         >
           <div>
-            <h2>
+            <h3>
               {receipt.error
-                ? `${receipt.titleName} launch failed`
-                : `${receipt.channel} Launch Ticket issued · ${receipt.titleName}`}
-            </h2>
+                ? `${title.name} launch failed`
+                : `${receipt.channel} Launch Ticket issued · ${title.name}`}
+            </h3>
             <p>{receipt.message}</p>
+            {showInReceipt && installer}
             {receipt.origin && (
               <div className="stub small">
-                <span>Title origin</span>
-                <code>{receipt.origin}</code>
+                Title origin <code>{receipt.origin}</code>
               </div>
             )}
           </div>
@@ -234,105 +252,89 @@ export function Downloads({ player, titles, config, target, resume, onSignIn }: 
             type="button"
             className="ghost"
             aria-label="Dismiss launch receipt"
-            onClick={() => setReceipt(null)}
+            onClick={() => setReceipt(undefined)}
           >
             <Icon name="close" />
           </button>
         </div>
       )}
+    </section>
+  );
+}
 
+export function Downloads({ player, titles, config, target, resume, onSignIn }: DownloadsProps) {
+  const loading = config === undefined;
+  const downloads = {
+    Desktop: release("Desktop", config?.downloads?.windows),
+    Android: release("Android", config?.downloads?.android),
+  };
+  const companions = Object.entries(config?.downloads?.androidAirRunners ?? {});
+  const selected = target && titles?.find((title) => title.slug === target.slug);
+
+  return (
+    <main className="downloads">
+      {target &&
+        (!titles ? (
+          <p role="status">Loading Title…</p>
+        ) : selected && selected.wave !== "deferred" && selected.deliveryChannels.includes(target.channel) ? (
+          <LaunchOptions
+            key={selected.slug + target.channel}
+            title={selected}
+            channel={target.channel}
+            download={downloads[target.channel]}
+            loading={loading}
+            player={player}
+            resume={resume}
+            onSignIn={onSignIn}
+          />
+        ) : (
+          <p className="banner" role="status">
+            {selected?.name ?? "This Title"} isn’t available on {target.channel}.
+          </p>
+        ))}
       <div className="downloads-grid">
-        <section className="panel download-card" aria-label="Flash Arcade Windows Desktop App">
-          <div className="card-head">
-            <span className="plate">
-              <Icon name="Desktop" /> Windows 10 / 11 (x64)
-            </span>
-            <span className="small muted number">v{windowsDownload.version}</span>
-          </div>
-          <h2>{windowsDownload.filename}</h2>
-          <p className="muted">{windowsDownload.notes}</p>
-          <dl className="download-meta small">
-            <div>
-              <dt>Supported Titles</dt>
-              <dd>
-                All <strong className="number">{desktopTitles.length || 9}</strong> Desktop Titles + full Web
-                Hub (incl. <em>Social Empires</em>, <em>Social Wars</em>, <em>FarmVille</em>,{" "}
-                <em>Pet Society</em>, <em>Millionaire City</em>, <em>Backyard Monsters</em>,{" "}
-                <em>Ninja Saga</em>)
-              </dd>
-            </div>
-            <div>
-              <dt>SHA-256</dt>
-              <dd>
-                <code>{windowsDownload.sha256 ?? "Published with release artifact"}</code>
-              </dd>
-            </div>
+        <ReleaseCard channel="Desktop" download={downloads.Desktop} loading={loading}>
+          <p>
+            Play all 10 Titles on Windows. Run the installer, sign in, and select a Title. Wild Ones opens on
+            Web.
+          </p>
+          <dl className="download-meta">
+            <dt>Flash Player 32</dt>
+            <dd>
+              Social Empires, Social Wars, FarmVille, Pet Society, Millionaire City, Backyard Monsters,
+              Empires &amp; Allies and Restaurant City
+            </dd>
+            <dt>Adobe AIR</dt>
+            <dd>Ninja Saga</dd>
           </dl>
-          <div className="row">
-            <DownloadAction
-              download={windowsDownload}
-              primary
-              label={`Download ${windowsDownload.filename}`}
-            />
-          </div>
-        </section>
-
-        <section className="panel download-card" aria-label="Flash Arcade Bundled Android App">
-          <div className="card-head">
-            <span className="plate">
-              <Icon name="Android" /> Android 9+ (APK)
-            </span>
-            <span className="small muted number">v{androidDownload.version}</span>
-          </div>
-          <h2>{androidDownload.filename}</h2>
-          <p className="muted">{androidDownload.notes}</p>
-          <dl className="download-meta small">
-            <div>
-              <dt>Playable on Android</dt>
-              <dd>
-                {androidTitles.length > 0
-                  ? androidTitles.map((t) => t.name).join(", ")
-                  : "Empires & Allies, Restaurant City, Wild Ones (Ruffle WASM + Touch Pad), Ninja Saga & Backyard Monsters (Adobe AIR Android)"}
-              </dd>
-            </div>
-            <div>
-              <dt>PC Desktop Only (not playable on Android Flash)</dt>
-              <dd className="muted">
-                {desktopOnlyTitles.length > 0
-                  ? desktopOnlyTitles.map((t) => t.name).join(", ")
-                  : "Social Empires, Social Wars, FarmVille, Pet Society, Millionaire City"}
-              </dd>
-            </div>
-            <div>
-              <dt>SHA-256</dt>
-              <dd>
-                <code>{androidDownload.sha256 ?? "Published with release artifact"}</code>
-              </dd>
-            </div>
+        </ReleaseCard>
+        <ReleaseCard channel="Android" download={downloads.Android} loading={loading}>
+          <p>
+            Open the APK to install Flash Arcade. Sign in with the same Player details to see your Cross-Title
+            Friends.
+          </p>
+          <dl className="download-meta">
+            <dt>Built-in Ruffle WASM with touch controls</dt>
+            <dd>Empires &amp; Allies, Restaurant City and Wild Ones</dd>
+            <dt>Native Adobe AIR handoff</dt>
+            <dd>Ninja Saga and Backyard Monsters</dd>
+            <dt>Windows Desktop only</dt>
+            <dd>
+              Social Empires, Social Wars, FarmVille, Pet Society and Millionaire City require Flash Player 32
+              and cannot run on Android.
+            </dd>
           </dl>
-          <div className="row">
-            <DownloadAction
-              download={androidDownload}
-              primary
-              label={`Download ${androidDownload.filename}`}
-            />
-          </div>
-          {airRunners.length > 0 && (
+          {companions.length > 0 && (
             <details className="air-companions small">
-              <summary>Optional Adobe AIR Android companion packages</summary>
-              <ul>
-                {airRunners.map(([slug, item]) => (
-                  <li key={slug}>
-                    <span>
-                      <strong>{item.filename}</strong> ({slug})
-                    </span>
-                    <DownloadAction download={item} primary={false} label="Download APK" />
-                  </li>
-                ))}
-              </ul>
+              <summary>Adobe AIR companion packages</summary>
+              {companions.map(([slug, item]) => (
+                <div key={slug}>
+                  <DownloadAction download={item} loading={loading} />
+                </div>
+              ))}
             </details>
           )}
-        </section>
+        </ReleaseCard>
       </div>
     </main>
   );

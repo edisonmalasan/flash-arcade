@@ -164,10 +164,7 @@ function HubConnection({ hubUrl, suffix, refresh, connect }: ToolsProps) {
 
   return (
     <section className="panel connection">
-      <div className="arena-pattern access-heading">
-        <span className="plate">Desktop Launcher</span>
-        <h1>Launcher settings</h1>
-      </div>
+      <h2>Hub connection</h2>
       <form
         aria-label="Hub connection"
         onSubmit={(e) => {
@@ -277,11 +274,13 @@ function LauncherTools(props: ToolsProps) {
         )}
         {prepared && (
           <div className="receipt" role="status">
-            <span className="plate">Link validated</span>
-            <h2>
-              {desktopTitles.find((t) => t.slug === prepared.payload.titleSlug)?.name ??
-                prepared.payload.titleSlug}
-            </h2>
+            <div className="toolbar">
+              <h3>
+                {desktopTitles.find((t) => t.slug === prepared.payload.titleSlug)?.name ??
+                  prepared.payload.titleSlug}
+              </h3>
+              <span className="metadata">Link validated</span>
+            </div>
             <p className="muted small">
               Title origin <code>{prepared.payload.origin}</code>
             </p>
