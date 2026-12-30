@@ -1,0 +1,10 @@
+// Activated as `build.rs` when building with `--features tauri-desktop`
+// (see `apps/launcher/package.json` `tauri:prepare` and `.github/workflows/*.yml`).
+// Kept out of the default crate root so `cargo check --tests` succeeds cleanly
+// on machines without MSVC Build Tools / `link.exe`.
+fn main() {
+    #[cfg(feature = "tauri-desktop")]
+    {
+        tauri_build::build();
+    }
+}

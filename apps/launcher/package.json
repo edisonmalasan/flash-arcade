@@ -8,7 +8,11 @@
     "build": "tsc -p tsconfig.json --noEmit && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml"
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "tauri:prepare": "node src-tauri/prepare-tauri-build.mjs",
+    "tauri:restore": "node src-tauri/prepare-tauri-build.mjs --restore",
+    "tauri:dev": "pnpm run tauri:prepare && cargo tauri dev -- --features tauri-desktop",
+    "tauri:build": "pnpm run tauri:prepare && cargo tauri build -- --features tauri-desktop"
   },
   "dependencies": {
     "@flash-arcade/shared": "workspace:*",

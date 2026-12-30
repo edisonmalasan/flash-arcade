@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-workspace:
+    name: Verify Workspace (Node, Python, Titles)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace
+        run: pnpm build
+
+      - name: Typecheck workspace
+        run: pnpm typecheck
+
+      - name: Run unit tests
+        run: pnpm test
+
+      - name: Run infra script tests
+        run: pnpm test:infra
+
+      - name: Run Python adapter kit tests
+        run: pnpm test:python-kit
+
+      - name: Validate title integrations and run adapter tests
+        run: pnpm validate:titles:test
+
+  verify-rust-launcher:
+    name: Verify Rust Launcher (Core + Tauri v2)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/launcher/src-tauri
+
+      - name: Run core Rust unit tests (zero external deps)
+        run: cargo test --manifest-path apps/launcher/src-tauri/Cargo.toml
+
+      - name: Build launcher frontend for Tauri context validation
+        shell: pwsh
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @flash-arcade/shared build
+          pnpm --filter @flash-arcade/launcher build
+
+      - name: Enable Tauri v2 build script and build-dependency
+        run: node apps/launcher/src-tauri/prepare-tauri-build.mjs
+
+      - name: Check Tauri v2 desktop feature compilation
+        run: cargo check --manifest-path apps/launcher/src-tauri/Cargo.toml --features tauri-desktop
