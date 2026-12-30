@@ -26,6 +26,67 @@
     "entryPath": "/launch",
     "persistenceEngine": "postgresql"
   },
+  "adminGrants": {
+    "supported": true,
+    "endpoint": "/_fa/internal/admin-grant",
+    "activeSessionPolicy": "revoke_before_grant",
+    "requiresCharacterId": false,
+    "resources": [
+      {
+        "key": "shiny",
+        "label": "Shiny",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 1000,
+        "maxTotalBalance": 1000000,
+        "description": "Adds main yard credits only while Shiny is unlocked."
+      },
+      {
+        "key": "r1",
+        "label": "Twigs",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 25000000,
+        "description": "Adds Twigs within saved and completed-silo capacity. No temporary storage bonuses."
+      },
+      {
+        "key": "r2",
+        "label": "Pebbles",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 25000000,
+        "description": "Adds Pebbles within saved and completed-silo capacity. No temporary storage bonuses."
+      },
+      {
+        "key": "r3",
+        "label": "Putty",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 25000000,
+        "description": "Adds Putty within saved and completed-silo capacity. No temporary storage bonuses."
+      },
+      {
+        "key": "r4",
+        "label": "Goo",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 25000000,
+        "description": "Adds Goo within saved and completed-silo capacity. No temporary storage bonuses."
+      }
+    ],
+    "excludedFields": [
+      "xp", "points", "basevalue", "level", "stats", "tutorialstage", "quests", "rewards",
+      "achieved", "events", "buildingdata", "buildinghealthdata", "buildingresources", "monsters",
+      "housing", "champion", "academy", "researchdata", "inventory", "lockerdata", "storedata",
+      "iresources", "infernosave", "r1max", "r2max", "r3max", "r4max", "shiny_locked", "outposts",
+      "world_map_cell", "worldid", "mapversion", "alliance_id", "alliance_role", "attackid", "protected"
+    ],
+    "safetyNotes": "Existing main yard only. Adds one integer under Player and row locks with a durable receipt. Revokes projector and chat access. Rejects invalid balances, locked Shiny, and grants above saved or permanent storage capacity. Reserves initial tutorial deposits. No Inferno mirrors, outposts, items, characters or progression edits."
+  },
   "testing": {
     "command": "node --test titles/backyard-monsters/tests/*.test.mjs"
   }

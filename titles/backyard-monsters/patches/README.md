@@ -1,7 +1,8 @@
 # BYM Refitted overlay
 
 The Docker build checks out server source at `4be7fb2`, bundles the shared
-gateway verifier and copies `adapter/` to `server/src/fa/`. From the pinned
+gateway verifier and Admin Grant schemas and copies `adapter/` to `server/src/fa/`
+and `title.manifest.json` to `server/src/`. From the pinned
 `server/` directory it runs `bun /app/patches/apply.mjs` once. Each edit
 checks for a matching source anchor. Reapply to a clean checkout when testing
 a new pin.
@@ -18,6 +19,8 @@ a new pin.
   of filling empty slots from random saves.
 - Transfer and migration queries require owner matches. Wild-monster expiry
   only applies to tribe saves. Map URLs use the public Title origin.
+- Outpost loot locks the defender's main yard before reading its resources.
+  This keeps an attack from writing back a stale copy during an Admin Grant.
 
 The application runs the patched TypeScript through Bun so MikroORM can
 discover its native TypeScript migrations. The build also bundles the entry

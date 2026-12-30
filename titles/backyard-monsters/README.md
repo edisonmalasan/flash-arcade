@@ -22,7 +22,8 @@ separate provisioning outside Git.
    redirect to `GET /launch` once.
 2. Caddy strips client-supplied gateway headers and calls Core forward auth.
    The Game Adapter checks the shared HMAC, Title slug and five-minute skew
-   before parsing game input. Only the internal health probe is exempt.
+   before parsing game input. Internal grants use their own HMAC. Only
+   the internal health probe is unauthenticated.
 3. Launch returns JSON with `serverUrl`, `token`, `language` (English, `en`),
    `loaderUrl`, `gameUrl`, `assetUrl` and `chatUrl`. Supply the first three
    parameters to the loader in memory. Keep credentials out of URLs and logs.
@@ -64,6 +65,88 @@ yards, map cells, map progress, event progress and incoming gifts. The native
 Player ID, alliance membership and mail remain. Back up the private volumes
 before operational changes.
 
+## Progress-safe Admin Grants
+
+Core revokes the active Title Session and signs an internal JSON
+`POST /_fa/internal/admin-grant`. The adapter uses the shared
+`verifyAdminGrantHeaders` and strict request schema. Player credentials
+alone cannot authorize this endpoint. Public `/_fa/internal*` returns 404.
+
+| Key | Balance in the existing main yard | Per grant | Maximum resulting balance |
+| --- | --- | --- | --- |
+| `shiny` | Shiny in `credits` | 1–1,000 | 1,000,000, unlocked Players only |
+| `r1` | Twigs in `resources.r1` | 1–100,000 | Lower of 25,000,000 and available storage |
+| `r2` | Pebbles in `resources.r2` | 1–100,000 | Same |
+| `r3` | Putty in `resources.r3` | 1–100,000 | Same |
+| `r4` | Goo in `resources.r4` | 1–100,000 | Same |
+
+These are conservative adapter limits. BYM's `save.model.ts` stores a
+nonnegative integer for credits and JSONB for materials. `BASE.as` loads
+Shiny with an AS3 `int` conversion and sends resource deltas plus capacities.
+The adapter accepts only nonnegative stored integers within signed 32-bit
+range. It rejects invalid or overflowing changes without clipping.
+
+For materials we take the lower of the saved `rNmax` and the permanent
+capacity from `BASE.CalcResources` and `YARD_PROPS.as`. Each material gets
+10,000 plus 7,500 per level-one storage silo (building type 6), doubling per
+level through level 10. Unfinished silos, packing, buffs and outposts add
+no grant headroom. A yard without a layout reserves 1,600 each for the
+initial Twigs and Pebbles deposited by Flash. A grant never increases a cap.
+
+**Excluded state** includes XP, points, base value, level, stats, tutorial,
+quests, achievements, events and rewards. Buildings, layout, damage, stored
+harvests, monsters, housing, champions, research, inventory, purchases,
+Shiny locks, alliances, attacks, protection, outposts and world cells remain
+under native gameplay control. Inferno materials are excluded because
+`createInfernoSave` replaces `iresources` with uncapped starter values and
+`infernoModeBuild` and `infernoSave` copy balances between yards. No item,
+character, raw JSON or arbitrary field selection is accepted.
+
+The transaction takes the gameplay Player lock and a grant ID lock, then
+locks the linked User and main Save rows. Both owner IDs must match.
+Missing yards return `404 GAME_SAVE_NOT_FOUND` without creating a save.
+After validation the adapter retires the projector session, removes both
+tokens and closes registered chat. PostgreSQL updates just the selected
+scalar and inserts the receipt in `bym.fa_grant_receipt` in one commit.
+Concurrent retries return the original balances with `idempotentReplay: true`,
+even after reset. Reusing an ID for a different operation returns 409.
+Core owns the audit reason, which is outside the shared signature. If a
+write fails after revocation, the Player may need to relaunch.
+
+## Local development without Docker
+
+Build the shared package first. Set `FA_GATEWAY_HMAC_SECRET` to match the
+local Core process. From the repository root, start the Node 26 harness with
+
+```sh
+pnpm --filter @flash-arcade/shared build
+node titles/backyard-monsters/local.mjs
+```
+
+This binds to `127.0.0.1:5054` by default. Override `PORT` for a separate
+instance and `FA_BYM_LOCAL_DB` for the SQLite test store (default
+`fa-bym-local.sqlite` in the OS temporary directory). Tokens live in memory.
+The harness runs the real adapter checks and grant logic with test handlers
+for `/api/v1/player/getinfo` and `/base/load`. After signed launch, send
+`{"type":"build","baseid":"0"}` to the latter to create a test yard.
+Health reports SQLite and memory. Use the native service for gameplay and chat.
+
+For the full Emulator, supply dedicated local `DB_NAME`, `DB_USER`,
+`DB_PASSWORD`, `REDIS_URL`, `FA_BYM_JWT_SECRET` and the gateway secret.
+PostgreSQL defaults to `127.0.0.1:5432`. The database user must be able
+to create the schema and `pg_trgm`. Stop the harness first. With Git
+and npm available, run
+
+```sh
+npm exec --yes --package=bun@1.4.2 -- bun titles/backyard-monsters/native.mjs
+```
+
+The runner prepares the pinned server under the OS temporary directory,
+applies the overlay and runs it on loopback. Reserve ports 3001 for Koa
+and 3010 for internal chat. Set `BASE_URL` to the Title origin when using
+the local gateway. Set `FA_ASSET_CDN_BASE_URL` for actual Desktop launches.
+Both runners use a non-resolving asset placeholder when it is unset.
+
 ## Deployment and external assets
 
 Set `FA_DOMAIN`, `FA_GATEWAY_HMAC_SECRET`, `FA_ASSET_CDN_BASE_URL`,
@@ -101,9 +184,15 @@ node --test titles/backyard-monsters/tests/*.test.mjs
 node infra/scripts/validate-titles.mjs --run-tests --only backyard-monsters
 ```
 
-The Node tests exercise the middleware with in-memory storage doubles.
-For a live smoke test, run `bun titles/backyard-monsters/tests/live.mjs`
-with Bun 1.4.2 in the same network namespace as a disposable local service.
-Set `PORT` and its test-only `FA_GATEWAY_HMAC_SECRET`. The script creates
-two temporary Players, writes and resets a yard, and tests native HTTP and
-WebSocket controllers. It bypasses Caddy and requires no SWFs.
+The Node tests use in-memory doubles and transactional SQLite, including
+receipt failure and restart checks. For a full native smoke test use
+**disposable** PostgreSQL and Redis instances with the local settings above
+and run
+
+```sh
+npm exec --yes --package=bun@1.4.2 -- bun titles/backyard-monsters/native.mjs --smoke
+```
+
+This creates Players, writes and resets a yard, and tests native HTTP,
+WebSocket revocation, all five grants and concurrent replay. It bypasses
+Caddy and requires no SWFs. The smoke test leaves records in the test DB.

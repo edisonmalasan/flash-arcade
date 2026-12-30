@@ -81,6 +81,12 @@ patch("controllers/mail/getMessageTargets", [
 ]);
 
 // Apply ownership to the native queries as well as the adapter preflight.
+// Outpost loot also mutates the defender's main resource pool. Lock that
+// second row before the native read/modify/write, just as grants do.
+patch("services/base/getOutpostOwnerSave", [
+  [/^import /, 'import { LockMode } from "@mikro-orm/core";\nimport '],
+  ['{ fields: ["resources"] }', '{ fields: ["resources"], lockMode: LockMode.PESSIMISTIC_WRITE }'],
+]);
 patch("controllers/maproom/v2/transferMonsters", [
   ["baseid: { $in: [frombaseid, tobaseid] },", "baseid: { $in: [frombaseid, tobaseid] }, saveuserid: ctx.authUser.userid,"],
 ]);
