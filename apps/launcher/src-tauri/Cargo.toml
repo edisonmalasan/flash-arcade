@@ -12,4 +12,17 @@ path = "src/lib.rs"
 name = "flash-arcade-launcher"
 path = "src/main.rs"
 
+[features]
+default = []
+tauri-desktop = [
+  "dep:tauri",
+  "dep:tauri-plugin-deep-link",
+  "dep:serde",
+  "dep:serde_json",
+]
+
 [dependencies]
+tauri = { version = "2", optional = true }
+tauri-plugin-deep-link = { version = "2", optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }

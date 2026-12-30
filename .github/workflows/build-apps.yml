@@ -1,0 +1,188 @@
+name: Build Native Apps
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release tag label for artifact metadata (e.g. v0.1.0)"
+        required: false
+        default: ""
+        type: string
+      hub_url:
+        description: "Optional public Flash Arcade Hub API URL (baked into VITE_FA_HUB_URL)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-desktop:
+    name: Build Windows Desktop Installer (FlashArcade-Setup.exe)
+    runs-on: windows-latest
+    env:
+      VITE_FA_HUB_URL: ${{ inputs.hub_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/launcher/src-tauri
+
+      - name: Install Tauri CLI v2
+        run: cargo install tauri-cli --version "^2" --locked
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package and launcher frontend
+        run: |
+          pnpm --filter @flash-arcade/shared build
+          pnpm --filter @flash-arcade/launcher build
+
+      - name: Enable Tauri v2 build script and build-dependency
+        run: node apps/launcher/src-tauri/prepare-tauri-build.mjs
+
+      - name: Build Tauri v2 NSIS installer
+        working-directory: apps/launcher
+        run: cargo tauri build -- --features tauri-desktop
+
+      - name: Package FlashArcade-Setup.exe and SHA-256 checksum
+        shell: pwsh
+        run: |
+          $nsisDir = "apps/launcher/src-tauri/target/release/bundle/nsis"
+          $installer = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe" | Select-Object -First 1
+          if (-not $installer) {
+            Write-Error "No NSIS setup executable found under $nsisDir"
+            exit 1
+          }
+          New-Item -ItemType Directory -Force -Path "dist-artifacts" | Out-Null
+          $outExe = "dist-artifacts/FlashArcade-Setup.exe"
+          Copy-Item -Path $installer.FullName -Destination $outExe -Force
+          $hash = (Get-FileHash -Path $outExe -Algorithm SHA256).Hash.ToLower()
+          "$hash  FlashArcade-Setup.exe" | Out-File -FilePath "$outExe.sha256" -Encoding ascii -NoNewline
+          Write-Host "Packaged $outExe (sha256: $hash)"
+
+      - name: Upload Windows Desktop installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flash-arcade-windows-desktop
+          path: |
+            dist-artifacts/FlashArcade-Setup.exe
+            dist-artifacts/FlashArcade-Setup.exe.sha256
+          if-no-files-found: error
+
+  build-android-apk:
+    name: Build Android Companion APK (FlashArcade.apk)
+    runs-on: ubuntu-latest
+    env:
+      VITE_FA_HUB_URL: ${{ inputs.hub_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package and Android web shell
+        run: |
+          pnpm --filter @flash-arcade/shared build
+          pnpm --filter @flash-arcade/android build
+
+      - name: Sync Capacitor Android project
+        working-directory: apps/android
+        run: npx cap sync android
+
+      - name: Build Android APK (signed release or debug-key fallback)
+        working-directory: apps/android/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          mkdir -p ../../../dist-artifacts
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            ./gradlew assembleRelease \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD"
+            cp app/build/outputs/apk/release/app-release.apk ../../../dist-artifacts/FlashArcade.apk
+          else
+            ./gradlew assembleRelease
+            if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+              cp app/build/outputs/apk/release/app-release.apk ../../../dist-artifacts/FlashArcade.apk
+            elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+              # Fall back to an ephemeral debug keystore so CI artifacts remain installable
+              keytool -genkeypair -v \
+                -keystore /tmp/fa-debug.keystore \
+                -storepass android \
+                -keypass android \
+                -alias androiddebugkey \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 365 \
+                -dname "CN=Flash Arcade CI,O=Flash Arcade,C=US"
+              APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+              "$APKSIGNER" sign \
+                --ks /tmp/fa-debug.keystore \
+                --ks-pass pass:android \
+                --key-pass pass:android \
+                --ks-key-alias androiddebugkey \
+                --out ../../../dist-artifacts/FlashArcade.apk \
+                app/build/outputs/apk/release/app-release-unsigned.apk
+            else
+              echo "ERROR: No release APK output found" >&2
+              exit 1
+            fi
+          fi
+          (cd ../../../dist-artifacts && sha256sum FlashArcade.apk > FlashArcade.apk.sha256)
+          cat ../../../dist-artifacts/FlashArcade.apk.sha256
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flash-arcade-android-apk
+          path: |
+            dist-artifacts/FlashArcade.apk
+            dist-artifacts/FlashArcade.apk.sha256
+          if-no-files-found: error
