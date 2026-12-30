@@ -5,15 +5,21 @@ import {
   type PlayerPublic,
 } from "@flash-arcade/shared";
 import { useEffect, useRef, useState } from "react";
-import { hubApi } from "./api.js";
+import { useHub } from "./HubContext.js";
 import { AdminPanel } from "./components/AdminPanel.js";
 import { ArcadeFloor } from "./components/ArcadeFloor.js";
 import { Icon } from "./components/Icon.js";
 import { CheckIn, Friends, Profile, type AuthMode } from "./components/PlayerViews.js";
 
-type Tab = "floor" | "friends" | "profile" | "admin" | "auth";
+type Tab = keyof typeof tabs | "auth";
 
-const tabs = { floor: "Arcade Floor", friends: "Friends", profile: "Profile", admin: "Admin" } as const;
+const tabs = {
+  floor: "Arcade Floor",
+  friends: "Friends",
+  profile: "Profile",
+  admin: "Admin",
+  launcher: "Launcher",
+} as const;
 const offlineTitles: CatalogTitleSummary[] = DEFAULT_TITLE_CATALOG.map((title) => ({
   ...title,
   desiredAvailability: "Offline",
@@ -25,6 +31,7 @@ const offlineTitles: CatalogTitleSummary[] = DEFAULT_TITLE_CATALOG.map((title) =
 }));
 
 export function App() {
+  const { api: hubApi, launcher } = useHub();
   const [titles, setTitles] = useState<CatalogTitleSummary[] | null>(null);
   const [offline, setOffline] = useState(false);
   const [selectedSlug, setSelectedSlug] = useState<string>();
@@ -48,8 +55,8 @@ export function App() {
   useEffect(() => {
     const name =
       tab === "auth" ? { login: "Sign in", signup: "Register", verify: "Verify email" }[mode] : tabs[tab];
-    document.title = name + " · Flash Arcade";
-  }, [tab, mode]);
+    document.title = name + (launcher ? " · Flash Arcade Desktop Launcher" : " · Flash Arcade");
+  }, [tab, mode, launcher]);
 
   function notify(message: string | null, error = false) {
     setNotice(message ? { message, error } : null);
@@ -95,7 +102,7 @@ export function App() {
     return () => {
       current = false;
     };
-  }, []);
+  }, [hubApi]);
 
   useEffect(() => {
     if (!player) return;
@@ -111,7 +118,7 @@ export function App() {
     return () => {
       current = false;
     };
-  }, [player]);
+  }, [player, hubApi]);
 
   async function logout() {
     try {
@@ -134,13 +141,18 @@ export function App() {
               Flash <span>Arcade</span>
             </span>
           </button>
+          {launcher && compact && !player && (
+            <button className="compact-login ghost" onClick={() => checkIn("login")}>
+              Sign in
+            </button>
+          )}
           <button className="menu-toggle ghost" aria-label="Navigation" popoverTarget="navigation">
             <Icon name="menu" size={28} />
           </button>
           <div id="navigation" ref={navigation} popover={compact ? "auto" : undefined}>
             <nav aria-label="Main">
               {(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) =>
-                key === "admin" && player?.role !== "Admin" ? null : (
+                (key === "admin" && player?.role !== "Admin") || (key === "launcher" && !launcher) ? null : (
                   <button
                     key={key}
                     aria-current={tab === key ? "page" : undefined}
@@ -252,6 +264,7 @@ export function App() {
         {tab === "profile" && player && (
           <Profile player={player} count={friends?.friends.length} onFriends={() => navigate("friends")} />
         )}
+        {tab === "launcher" && launcher?.tools(refreshTitles)}
         {tab === "admin" && player?.role === "Admin" && titles && !offline && (
           <AdminPanel
             titles={titles}
@@ -262,7 +275,7 @@ export function App() {
         )}
       </div>
       <footer className="shell">
-        <span>Flash Arcade</span> Non-commercial preservation
+        <span>{launcher ? "Flash Arcade Desktop Launcher" : "Flash Arcade"}</span> Non-commercial preservation
       </footer>
     </>
   );

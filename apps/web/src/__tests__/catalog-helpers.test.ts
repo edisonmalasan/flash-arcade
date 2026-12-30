@@ -111,6 +111,15 @@ describe("Arcade Floor", () => {
     expect(featuredTitle([])).toBeUndefined();
   });
 
+  it("prefers Desktop inside the launcher, keeping Web-only Titles and manual selections available", () => {
+    const webOnly = sampleTitle({ slug: "wild-ones", deliveryChannels: ["Web"] });
+    expect(selectPreferredChannel(web, "Desktop")).toBe("Desktop");
+    expect(selectPreferredChannel(webOnly, "Desktop")).toBe("Web");
+    expect(featuredTitle([webOnly, desktop], undefined, "Desktop")).toBe(desktop);
+    expect(featuredTitle([webOnly, desktop], "wild-ones", "Desktop")).toBe(webOnly);
+    expect(featuredTitle([webOnly, offline], undefined, "Desktop")).toBe(webOnly);
+  });
+
   it("never launches deferred Titles, even with an availability override", () => {
     expect(canPlayerLaunchTitle(deferred, "Admin")).toBe(false);
     expect(canPlayerLaunchTitle({ ...deferred, desiredAvailability: "Maintenance" }, "Moderator")).toBe(

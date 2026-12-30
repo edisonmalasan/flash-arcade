@@ -6,7 +6,11 @@ export function canPlayerLaunchTitle(title: CatalogTitleSummary, role?: PlayerRo
   return title.desiredAvailability === "Maintenance" && (role === "Admin" || role === "Moderator");
 }
 
-export function selectPreferredChannel(title: CatalogTitleSummary): DeliveryChannel {
+export function selectPreferredChannel(
+  title: CatalogTitleSummary,
+  preferred: DeliveryChannel = "Web",
+): DeliveryChannel {
+  if (title.deliveryChannels.includes(preferred)) return preferred;
   if (title.deliveryChannels.includes("Web")) return "Web";
   if (title.deliveryChannels.includes("Desktop")) return "Desktop";
   return title.deliveryChannels[0] ?? "Desktop";
@@ -25,11 +29,15 @@ export function filterCatalogTitles(
   );
 }
 
-export function featuredTitle(titles: readonly CatalogTitleSummary[], selectedSlug?: string) {
+export function featuredTitle(
+  titles: readonly CatalogTitleSummary[],
+  selectedSlug?: string,
+  preferred: DeliveryChannel = "Web",
+) {
   const online = (t: CatalogTitleSummary) => t.effectiveAvailability === "Online" && canPlayerLaunchTitle(t);
   return (
     titles.find((t) => t.slug === selectedSlug) ??
-    titles.find((t) => online(t) && t.deliveryChannels.includes("Web")) ??
+    titles.find((t) => online(t) && t.deliveryChannels.includes(preferred)) ??
     titles.find(online) ??
     titles[0]
   );

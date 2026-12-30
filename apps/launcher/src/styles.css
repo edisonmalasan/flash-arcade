@@ -1,86 +1,97 @@
-@import "@flash-arcade/shared/styles/arcade.css";
+@import "../../web/src/styles.css";
 
-main {
-  width: min(920px, 100% - 2 * var(--inset));
-  margin: auto;
-  padding-bottom: 32px;
+.compact-login {
+  margin-left: auto;
+  padding-inline: 4px;
+  color: var(--accent);
+  white-space: nowrap;
 }
-header,
-form {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+.hud:has(:popover-open) .compact-login {
+  visibility: hidden;
 }
-header {
-  min-height: 68px;
-  flex-wrap: wrap;
-  padding: 12px 0;
+@media (max-width: 800px) {
+  .hud {
+    gap: 8px;
+  }
+  .menu-toggle {
+    width: 44px;
+    padding: 0;
+  }
+  .hud nav button:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
 }
-header .plate {
-  font: 700 0.9375rem/1.1 var(--brand);
-  text-transform: uppercase;
+@media (min-width: 961px) and (max-width: 1120px) {
+  .player-pill {
+    max-width: 212px;
+  }
 }
-.ticket-check {
-  margin-top: 8px;
+.launcher-tools {
+  width: min(920px, 100%);
+  margin-inline: auto;
+}
+.launcher-tools section + section {
+  margin-top: 28px;
+}
+.connection {
   border-top: 0;
 }
-.ticket-check .arena-pattern {
-  margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) var(--inset);
-  padding: var(--inset);
-  border-bottom: 5px solid var(--ink);
+.connection-fields,
+.connection-status,
+.ticket-check form {
+  display: flex;
+  gap: 12px;
+  align-items: center;
 }
-.ticket-check h1 {
-  text-shadow: 0.06em 0.065em var(--ink);
-  -webkit-text-stroke: 0.065em var(--ink);
-  paint-order: stroke fill;
-}
-section {
-  margin-top: 32px;
-}
-.ticket-check > p.muted {
-  max-width: 68ch;
+.connection-fields {
   margin-top: 8px;
 }
-form,
-.banner,
-.receipt,
-table,
-footer {
+.connection-status {
+  justify-content: space-between;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+.connection-status .status-checking {
+  --led: var(--warn);
+}
+.launcher-tools .banner,
+.ticket-check form,
+.runners table {
   margin-top: 16px;
 }
-form input {
+.ticket-check > p.muted {
+  margin-top: 8px;
+}
+.launcher-tools input {
   font: 0.9375rem var(--mono);
+  flex: 1;
 }
-form {
-  gap: 16px;
-}
-form button {
-  min-height: 44px;
+.launcher-tools button {
   flex: none;
 }
-.receipt h2 {
+.ticket-check .receipt h2 {
   margin: 8px 0 4px;
 }
-.receipt {
+.ticket-check .receipt {
   margin-top: 24px;
   background: var(--well);
 }
-.stub details {
+.private-plan {
+  margin-top: 8px;
   width: 100%;
   font-size: 0.875rem;
 }
-pre {
+.private-plan pre {
   margin-top: 8px;
   padding: 12px;
   background: var(--ink);
   white-space: pre-wrap;
 }
-h2 .number {
+.runners h2 .number {
   vertical-align: middle;
   margin-left: 8px;
 }
-table {
+.runners table {
   width: 100%;
   border-spacing: 0;
   font-size: 0.9375rem;
@@ -88,82 +99,81 @@ table {
   border: 1px solid var(--line);
   overflow: hidden;
 }
-td,
-th {
+.runners td,
+.runners th {
   text-align: left;
   padding: 12px 16px;
 }
-thead th {
+.runners thead th {
   color: var(--muted);
   background: var(--surface);
   font-weight: 500;
   font-size: var(--small);
 }
-tbody :is(td, th) {
+.runners tbody :is(td, th) {
   border-top: 1px solid var(--line);
 }
-th .number {
+.runners th .number {
   margin-right: 16px;
 }
-tbody tr[aria-current="true"] {
+.runners tbody tr[aria-current="true"] {
   background: var(--selected);
   box-shadow: inset 5px 0 var(--accent);
   --muted: var(--text);
 }
-td {
+.runners td {
   color: var(--muted);
 }
-td code {
+.runners td code {
   font-size: 0.8125rem;
 }
+
 @media (hover: hover) and (pointer: fine) {
-  tbody tr:not([aria-current]):hover {
+  .runners tbody tr:not([aria-current]):hover {
     background: var(--raised);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  tbody tr {
+  .runners tbody tr {
     transition: background-color var(--quick) var(--ease-out);
   }
 }
 @media (max-width: 640px) {
-  header .plate {
-    font-size: 0.75rem;
-  }
-  .ticket-check h1 {
-    font-size: clamp(1.75rem, 7vw, 2.5rem);
-  }
-  form {
+  .ticket-check form {
     align-items: stretch;
     flex-direction: column;
   }
-  section {
-    margin-top: 24px;
+  .connection-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  table,
-  tbody,
-  tbody tr {
+  .connection-fields input {
+    grid-column: 1/-1;
+  }
+  .runners table,
+  .runners tbody,
+  .runners tbody tr {
     display: block;
   }
-  thead {
+  .runners thead {
     position: absolute;
     clip-path: inset(50%);
     height: 1px;
     width: 1px;
     overflow: hidden;
   }
-  tbody tr {
+  .runners tbody tr {
     padding: 12px 16px;
   }
-  tbody tr + tr {
+  .runners tbody tr + tr {
     border-top: 1px solid var(--line);
   }
-  tbody :is(td, th) {
+  .runners tbody :is(td, th) {
     border: 0;
     display: block;
     padding: 0;
   }
-  td {
+  .runners td {
     font-size: 0.875rem;
     padding-left: 32px;
   }

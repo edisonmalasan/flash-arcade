@@ -10,8 +10,6 @@ import type {
   TitleAvailability,
 } from "@flash-arcade/shared";
 
-const API_BASE = "";
-
 export interface TitleGrantCapabilitiesResponse {
   titleSlug: string;
   titleName: string;
@@ -19,112 +17,143 @@ export interface TitleGrantCapabilitiesResponse {
   adminGrants: TitleAdminGrantsConfig;
 }
 
-async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    credentials: "include",
-    ...init,
-    headers: {
-      ...(init?.body != null ? { "content-type": "application/json" } : {}),
-      ...(init?.headers ?? {}),
-    },
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    error?: { code?: string; message?: string };
-  } & T;
-  if (!res.ok) {
-    throw new Error(data.error?.message ?? `Request failed (${res.status})`);
-  }
-  return data;
+interface HubOptions {
+  baseUrl?: string;
+  fetchImpl?: typeof fetch;
+  desktopSession?: {
+    getToken(): string | null;
+    setToken(token: string | null): void;
+  };
 }
 
-export const hubApi = {
-  getTitles: () => apiRequest<{ titles: CatalogTitleSummary[] }>("/api/titles"),
-  getMe: () => apiRequest<{ player: PlayerPublic }>("/api/auth/me"),
-  signup: (payload: {
-    username: string;
-    email: string;
-    password: string;
-    turnstileToken: string;
-  }) =>
-    apiRequest<{
-      player: PlayerPublic;
-      verificationSent: true;
-      devVerificationToken?: string;
-    }>("/api/auth/signup", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
-  verifyEmail: (token: string) =>
-    apiRequest<{ player: PlayerPublic }>("/api/auth/verify-email", {
-      method: "POST",
-      body: JSON.stringify({ token }),
-    }),
-  login: (identifier: string, password: string) =>
-    apiRequest<{ player: PlayerPublic }>("/api/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ identifier, password }),
-    }),
-  logout: () => apiRequest<{ ok: true }>("/api/auth/logout", { method: "POST", body: "{}" }),
-  launchTitle: (slug: string, channel: DeliveryChannel) =>
-    apiRequest<LaunchResponse>(`/api/titles/${encodeURIComponent(slug)}/launch`, {
-      method: "POST",
-      body: JSON.stringify({ channel }),
-    }),
-  resetGameSave: (slug: string) =>
-    apiRequest<{ titleSlug: string; resetApproved: true; nextAllowedResetAt: string }>(
-      `/api/titles/${encodeURIComponent(slug)}/save/reset`,
-      {
-        method: "POST",
-        body: JSON.stringify({ confirmed: true }),
+export function createHubApi({ baseUrl = "", fetchImpl, desktopSession }: HubOptions = {}) {
+  async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+    const token = desktopSession?.getToken();
+    const res = await (fetchImpl ?? fetch)(baseUrl + path, {
+      credentials: "include",
+      ...init,
+      ...(desktopSession && { redirect: "error" }),
+      headers: {
+        ...(init?.body != null ? { "content-type": "application/json" } : {}),
+        ...(token && { authorization: `Bearer ${token}` }),
+        ...init?.headers,
       },
-    ),
-  getFriends: () => apiRequest<FriendsOverview>("/api/friends"),
-  sendFriendRequest: (targetUsername: string) =>
-    apiRequest<{ request: unknown }>("/api/friends/requests", {
-      method: "POST",
-      body: JSON.stringify({ targetUsername }),
-    }),
-  respondFriendRequest: (requestId: string, action: "accept" | "decline") =>
-    apiRequest<{ request: unknown }>(
-      `/api/friends/requests/${encodeURIComponent(requestId)}/${action}`,
-      { method: "POST", body: "{}" },
-    ),
-  removeFriend: (friendId: string) =>
-    apiRequest<{ ok: true }>(`/api/friends/${encodeURIComponent(friendId)}`, {
-      method: "DELETE",
-    }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      if (res.status === 401 && token && token === desktopSession?.getToken()) desktopSession.setToken(null);
+      throw new Error(data?.error?.message ?? `Request failed (${res.status})`);
+    }
+    if (!data || typeof data !== "object") throw new Error("The Web Hub returned an invalid response.");
+    return data as T;
+  }
 
-  // --- Admin endpoints ---
-  setTitleAvailability: (slug: string, availability: TitleAvailability, reason?: string) =>
-    apiRequest<{ title: CatalogTitleSummary }>(
-      `/api/admin/titles/${encodeURIComponent(slug)}/availability`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ availability, ...(reason ? { reason } : {}) }),
-      },
-    ),
-  searchAdminPlayers: (q: string) =>
-    apiRequest<{ players: PlayerPublic[] }>(
-      `/api/admin/players?q=${encodeURIComponent(q)}&limit=20`,
-    ),
-  getTitleGrantCapabilities: (slug: string) =>
-    apiRequest<TitleGrantCapabilitiesResponse>(
-      `/api/admin/titles/${encodeURIComponent(slug)}/grants/capabilities`,
-    ),
-  submitAdminGrant: (payload: AdminGrantRequestInput) =>
-    apiRequest<{ grant: AdminGrantAuditRecord; idempotentReplay: boolean }>(
-      "/api/admin/grants",
-      {
+  return {
+    health: () => apiRequest<{ status: string; service: string; storageBackend?: string }>("/api/health"),
+    getTitles: () => apiRequest<{ titles: CatalogTitleSummary[] }>("/api/titles"),
+    getMe: () => apiRequest<{ player: PlayerPublic }>("/api/auth/me"),
+    signup: (payload: { username: string; email: string; password: string; turnstileToken: string }) =>
+      apiRequest<{
+        player: PlayerPublic;
+        verificationSent: true;
+        devVerificationToken?: string;
+      }>("/api/auth/signup", {
         method: "POST",
         body: JSON.stringify(payload),
-      },
-    ),
-  listAdminGrants: (filter?: { targetPlayerId?: string; titleSlug?: string; limit?: number }) => {
-    const qs = new URLSearchParams();
-    if (filter?.targetPlayerId) qs.set("targetPlayerId", filter.targetPlayerId);
-    if (filter?.titleSlug) qs.set("titleSlug", filter.titleSlug);
-    if (filter?.limit) qs.set("limit", String(filter.limit));
-    const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return apiRequest<{ grants: AdminGrantAuditRecord[] }>(`/api/admin/grants${suffix}`);
-  },
-};
+      }),
+    verifyEmail: (token: string) =>
+      apiRequest<{ player: PlayerPublic }>("/api/auth/verify-email", {
+        method: "POST",
+        body: JSON.stringify({ token }),
+      }),
+    login: async (identifier: string, password: string) => {
+      const { player, sessionToken } = await apiRequest<{ player: PlayerPublic; sessionToken?: string }>(
+        "/api/auth/login",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            identifier,
+            password,
+            clientMode: desktopSession ? "desktop-launcher" : undefined,
+          }),
+        },
+      );
+      if (!player) throw new Error("The Web Hub didn’t return a Player.");
+      desktopSession?.setToken(sessionToken ?? null);
+      // Older Hubs only set a cookie. A webview may block it across origins.
+      if (desktopSession && !sessionToken) {
+        const restored = await apiRequest<{ player: PlayerPublic }>("/api/auth/me").catch(() => null);
+        if (restored?.player?.id !== player.id) {
+          throw new Error(
+            "This Web Hub couldn’t keep you signed in. Connect to a Hub with desktop session support.",
+          );
+        }
+      }
+      return { player };
+    },
+    logout: async () => {
+      const result = await apiRequest<{ ok: true }>("/api/auth/logout", { method: "POST", body: "{}" });
+      desktopSession?.setToken(null);
+      return result;
+    },
+    launchTitle: (slug: string, channel: DeliveryChannel) =>
+      apiRequest<LaunchResponse>(`/api/titles/${encodeURIComponent(slug)}/launch`, {
+        method: "POST",
+        body: JSON.stringify({ channel }),
+      }),
+    resetGameSave: (slug: string) =>
+      apiRequest<{ titleSlug: string; resetApproved: true; nextAllowedResetAt: string }>(
+        `/api/titles/${encodeURIComponent(slug)}/save/reset`,
+        {
+          method: "POST",
+          body: JSON.stringify({ confirmed: true }),
+        },
+      ),
+    getFriends: () => apiRequest<FriendsOverview>("/api/friends"),
+    sendFriendRequest: (targetUsername: string) =>
+      apiRequest<{ request: unknown }>("/api/friends/requests", {
+        method: "POST",
+        body: JSON.stringify({ targetUsername }),
+      }),
+    respondFriendRequest: (requestId: string, action: "accept" | "decline") =>
+      apiRequest<{ request: unknown }>(`/api/friends/requests/${encodeURIComponent(requestId)}/${action}`, {
+        method: "POST",
+        body: "{}",
+      }),
+    removeFriend: (friendId: string) =>
+      apiRequest<{ ok: true }>(`/api/friends/${encodeURIComponent(friendId)}`, {
+        method: "DELETE",
+      }),
+
+    // --- Admin endpoints ---
+    setTitleAvailability: (slug: string, availability: TitleAvailability, reason?: string) =>
+      apiRequest<{ title: CatalogTitleSummary }>(
+        `/api/admin/titles/${encodeURIComponent(slug)}/availability`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ availability, ...(reason ? { reason } : {}) }),
+        },
+      ),
+    searchAdminPlayers: (q: string) =>
+      apiRequest<{ players: PlayerPublic[] }>(`/api/admin/players?q=${encodeURIComponent(q)}&limit=20`),
+    getTitleGrantCapabilities: (slug: string) =>
+      apiRequest<TitleGrantCapabilitiesResponse>(
+        `/api/admin/titles/${encodeURIComponent(slug)}/grants/capabilities`,
+      ),
+    submitAdminGrant: (payload: AdminGrantRequestInput) =>
+      apiRequest<{ grant: AdminGrantAuditRecord; idempotentReplay: boolean }>("/api/admin/grants", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    listAdminGrants: (filter?: { targetPlayerId?: string; titleSlug?: string; limit?: number }) => {
+      const qs = new URLSearchParams();
+      if (filter?.targetPlayerId) qs.set("targetPlayerId", filter.targetPlayerId);
+      if (filter?.titleSlug) qs.set("titleSlug", filter.titleSlug);
+      if (filter?.limit) qs.set("limit", String(filter.limit));
+      const suffix = qs.toString() ? `?${qs.toString()}` : "";
+      return apiRequest<{ grants: AdminGrantAuditRecord[] }>(`/api/admin/grants${suffix}`);
+    },
+  };
+}
+
+export const hubApi = createHubApi();

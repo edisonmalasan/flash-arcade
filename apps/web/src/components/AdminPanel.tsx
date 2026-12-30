@@ -6,7 +6,8 @@ import type {
   TitleGrantResource,
 } from "@flash-arcade/shared";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { hubApi, type TitleGrantCapabilitiesResponse } from "../api.js";
+import type { TitleGrantCapabilitiesResponse } from "../api.js";
+import { useHub } from "../HubContext.js";
 
 import { Icon } from "./Icon.js";
 import { AvailabilityBoard } from "./AvailabilityBoard.js";
@@ -29,6 +30,7 @@ interface AdminPanelProps {
 }
 
 export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: AdminPanelProps) {
+  const { api: hubApi } = useHub();
   const integratedTitles = useMemo(() => titles.filter((t) => t.integrated), [titles]);
 
   // Player search state

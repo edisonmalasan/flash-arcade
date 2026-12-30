@@ -1,19 +1,202 @@
-import { DEFAULT_TITLE_CATALOG } from "@flash-arcade/shared";
-import { useState } from "react";
-import { prepareDesktopLaunch, type ValidatedDesktopLaunch } from "./launch-plan.js";
+import {
+  DEFAULT_TITLE_CATALOG,
+  buildLauncherDeepLink,
+  type CatalogTitleSummary,
+  type LaunchResponse,
+} from "@flash-arcade/shared";
+import { useEffect, useMemo, useState } from "react";
+import { App } from "../../web/src/App.js";
+import { HubContext, useHub } from "../../web/src/HubContext.js";
+import { createLauncherApi, initialHubUrl, nativeHost, normalizeHubUrl, saveHubUrl } from "./api.js";
+import {
+  derivePlaySubdomainSuffix,
+  prepareDesktopLaunch,
+  resolveSuffix,
+  validateIssuedLaunch,
+  type ValidatedDesktopLaunch,
+} from "./launch-plan.js";
+
+const desktopTitles = DEFAULT_TITLE_CATALOG.filter((t) => t.deliveryChannels.includes("Desktop"));
+
+function PrivatePlan({ plan }: { plan: ValidatedDesktopLaunch }) {
+  return (
+    <details className="private-plan">
+      <summary>Show private launch data</summary>
+      <pre>{JSON.stringify({ deepLink: buildLauncherDeepLink(plan.payload), ...plan }, null, 2)}</pre>
+    </details>
+  );
+}
 
 export function LauncherApp() {
+  const [hubUrl, setHubUrl] = useState(initialHubUrl);
+  const api = useMemo(() => createLauncherApi(hubUrl), [hubUrl]);
+  const suffix = import.meta.env.VITE_FA_PLAY_SUBDOMAIN_SUFFIX || derivePlaySubdomainSuffix(hubUrl);
+
+  async function launch(title: CatalogTitleSummary, ticket: LaunchResponse) {
+    const playSubdomainSuffix = resolveSuffix(suffix, ticket.launchUrl);
+    const plan = validateIssuedLaunch(title, ticket, playSubdomainSuffix);
+    const deepLink = buildLauncherDeepLink(plan.payload);
+    const host = nativeHost();
+    if (host) {
+      await host.invoke("launch_desktop_title", { deepLink, playSubdomainSuffix });
+    } else {
+      window.location.href = deepLink;
+    }
+    return (
+      <>
+        <p>
+          {host ? "Sent to the Desktop Launcher." : "Allow your browser to open the Desktop Launcher."} Runner{" "}
+          <code>{plan.spawnPlan.runner}</code> · Expires {new Date(ticket.expiresAt).toLocaleTimeString()}
+        </p>
+        <PrivatePlan plan={plan} />
+      </>
+    );
+  }
+
+  const launcher = {
+    hubUrl,
+    launch,
+    tools: (refresh: () => Promise<void>) => (
+      <LauncherTools
+        hubUrl={hubUrl}
+        suffix={suffix}
+        refresh={refresh}
+        connect={(url) => {
+          saveHubUrl(url);
+          setHubUrl(url);
+        }}
+      />
+    ),
+  };
+  // Changing Hubs must also discard the previous Player's views and private ticket data.
+  return (
+    <HubContext.Provider key={hubUrl} value={{ api, launcher }}>
+      <App />
+    </HubContext.Provider>
+  );
+}
+
+interface ToolsProps {
+  hubUrl: string;
+  suffix: string;
+  refresh: () => Promise<void>;
+  connect: (url: string) => void;
+}
+
+function HubConnection({ hubUrl, suffix, refresh, connect }: ToolsProps) {
+  const { api } = useHub();
+  const [address, setAddress] = useState(hubUrl);
+  const [status, setStatus] = useState<"checking" | "online" | "offline">("checking");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let current = true;
+    api.health().then(
+      (health) => {
+        if (current) setStatus(health.status === "ok" ? "online" : "offline");
+      },
+      () => {
+        if (current) setStatus("offline");
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api]);
+
+  async function checkConnection(value: string) {
+    setError("");
+    try {
+      const url = normalizeHubUrl(value);
+      const change = url !== hubUrl;
+      setStatus("checking");
+      const health = await (change ? createLauncherApi(url) : api).health();
+      if (health.status !== "ok" || health.service !== "flash-arcade-api")
+        throw new Error("No Flash Arcade Web Hub at this address.");
+      if (change) connect(url);
+      else await refresh();
+      setStatus("online");
+    } catch (err) {
+      setStatus("offline");
+      setError(err instanceof Error ? err.message : "Couldn’t reach the Web Hub.");
+    }
+  }
+
+  return (
+    <section className="panel connection">
+      <div className="arena-pattern access-heading">
+        <span className="plate">Desktop Launcher</span>
+        <h1>Launcher settings</h1>
+      </div>
+      <form
+        aria-label="Hub connection"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void checkConnection(address);
+        }}
+      >
+        <label htmlFor="hub-url-input">Hub API URL</label>
+        <div className="connection-fields">
+          <input
+            type="url"
+            id="hub-url-input"
+            aria-label="Hub API URL"
+            spellCheck={false}
+            required
+            value={address}
+            onChange={(e) => {
+              setAddress(e.target.value);
+              setError("");
+            }}
+          />
+          <button type="submit" disabled={status === "checking"}>
+            Connect
+          </button>
+          <button
+            type="button"
+            disabled={status === "checking"}
+            onClick={() => {
+              setAddress(hubUrl);
+              void checkConnection(hubUrl);
+            }}
+          >
+            Refresh
+          </button>
+        </div>
+      </form>
+      <div className="connection-status small muted">
+        <span className={`led status-${status}`} role="status">
+          {status === "checking" ? "Checking Hub…" : status === "online" ? "Hub connected" : "Hub offline"}
+        </span>
+        <span>
+          Title origins <code>*.{suffix}</code>
+          {suffix === "play.localhost" && (
+            <>
+              {" "}
+              or <code>*.play.flasharcade.local</code>
+            </>
+          )}
+        </span>
+      </div>
+      {error && (
+        <p role="alert" className="banner err">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function LauncherTools(props: ToolsProps) {
   const [deepLinkInput, setDeepLinkInput] = useState("");
   const [prepared, setPrepared] = useState<ValidatedDesktopLaunch | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const desktopTitles = DEFAULT_TITLE_CATALOG.filter((t) => t.deliveryChannels.includes("Desktop"));
-
   function inspectDeepLink() {
     setError(null);
     try {
-      const plan = prepareDesktopLaunch(deepLinkInput, "play.flasharcade.local");
-      setPrepared(plan);
+      const suffix = resolveSuffix(props.suffix, deepLinkInput);
+      setPrepared(prepareDesktopLaunch(deepLinkInput, suffix));
     } catch (err) {
       setPrepared(null);
       setError(err instanceof Error ? err.message : "Invalid deep link");
@@ -21,22 +204,11 @@ export function LauncherApp() {
   }
 
   return (
-    <main>
-      <header>
-        <span className="brand">
-          Flash <span>Arcade</span>
-        </span>
-
-        <span className="plate">Desktop Launcher</span>
-      </header>
-      <section className="ticket-check panel">
-        <div className="arena-pattern">
-          <h1>Check a Launch Ticket</h1>
-        </div>
-        <p className="muted">
-          Open Desktop Titles from the Arcade Floor. To check a link without redeeming its Launch Ticket,
-          paste it here.
-        </p>
+    <main className="launcher-tools">
+      <HubConnection {...props} />
+      <section className="ticket-check panel" aria-label="Deep Link Inspector">
+        <h2>Check a Launch Ticket</h2>
+        <p className="muted">Check a Desktop link without redeeming its Launch Ticket.</p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -74,10 +246,7 @@ export function LauncherApp() {
               Title origin <code>{prepared.payload.origin}</code>
             </p>
             <div className="stub">
-              <details>
-                <summary>Show private launch data</summary>
-                <pre>{JSON.stringify(prepared, null, 2)}</pre>
-              </details>
+              <PrivatePlan plan={prepared} />
             </div>
           </div>
         )}
@@ -113,7 +282,6 @@ export function LauncherApp() {
           </tbody>
         </table>
       </section>
-      <footer className="small muted">Tauri v2 · Client Runtime verification with SHA-256</footer>
     </main>
   );
 }

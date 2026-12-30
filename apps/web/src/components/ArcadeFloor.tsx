@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { CatalogTitleSummary as Title, DeliveryChannel, PlayerPublic } from "@flash-arcade/shared";
-import { hubApi } from "../api.js";
+import { useHub } from "../HubContext.js";
 import { TitleImage } from "./TitleImage.js";
 import { TitleSelector } from "./TitleSelector.js";
 import {
@@ -44,16 +44,18 @@ function LaunchControls({
   title,
   player,
   busy,
+  preferredChannel,
   launch,
   compact = false,
 }: {
   title: Title;
   player: PlayerPublic | null;
   busy: boolean;
+  preferredChannel: DeliveryChannel;
   compact?: boolean;
   launch: (title: Title, channel: DeliveryChannel) => void;
 }) {
-  const preferred = selectPreferredChannel(title);
+  const preferred = selectPreferredChannel(title, preferredChannel);
   if (!canPlayerLaunchTitle(title, player?.role)) {
     const reason =
       title.wave === "deferred"
@@ -77,7 +79,11 @@ function LaunchControls({
           className={!compact && channel === preferred ? "primary-btn launch" : "launch"}
           disabled={busy}
           onClick={() => launch(title, channel)}
-          title={channel === "Desktop" ? "Open in Flash Arcade Desktop Launcher" : undefined}
+          title={
+            channel === "Desktop" && preferredChannel === "Web"
+              ? "Open in Flash Arcade Desktop Launcher"
+              : undefined
+          }
         >
           {!compact && channel === preferred ? (
             <>
@@ -105,11 +111,13 @@ interface FloorProps {
 }
 
 export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }: FloorProps) {
+  const { api: hubApi, launcher } = useHub();
+  const preferredChannel: DeliveryChannel = launcher ? "Desktop" : "Web";
   const [channel, setChannel] = useState<"All" | DeliveryChannel>("All");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
-    message: string;
+    message: ReactNode;
     origin?: string;
     error?: boolean;
     channel?: DeliveryChannel;
@@ -122,7 +130,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
   }, [feedback]);
 
   const visible = filterCatalogTitles(titles, channel, query);
-  const featured = featuredTitle(titles, selectedSlug);
+  const featured = featuredTitle(titles, selectedSlug, preferredChannel);
   if (!featured) return <main className="panel">No Titles in the catalog.</main>;
   const index = titles.indexOf(featured);
 
@@ -144,7 +152,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
     inspect(title, false);
     if (!player) {
       onSignIn(
-        `Sign in to launch ${title.name} on ${channel}.${channel === "Desktop" ? " You'll need the Desktop Launcher installed." : ""}`,
+        `Sign in to launch ${title.name} on ${channel}.${channel === "Desktop" && !launcher ? " You'll need the Desktop Launcher installed." : ""}`,
       );
       return;
     }
@@ -152,6 +160,11 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
     setFeedback({ message: `Requesting a ${channel} Launch Ticket for ${title.name}…` });
     try {
       const result = await hubApi.launchTitle(title.slug, channel);
+      if (channel === "Desktop" && launcher) {
+        const message = await launcher.launch(title, result);
+        setFeedback({ channel, message, origin: result.titleOrigin });
+        return;
+      }
       setFeedback({
         channel: result.channel,
         message:
@@ -185,7 +198,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
     }
   }
 
-  const actions = { player, busy, launch };
+  const actions = { player, busy, launch, preferredChannel };
 
   const desktopOnly = featured.deliveryChannels.length === 1 && featured.deliveryChannels[0] === "Desktop";
   const reset = player && featured.integrated && featured.wave !== "deferred";
@@ -261,7 +274,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
                 )}
                 <span>{featured.clientRuntimes.join(" / ")}</span>
               </div>
-              {desktopOnly && (
+              {desktopOnly && !launcher && (
                 <p className="small muted requirement">Requires the Flash Arcade Desktop Launcher</p>
               )}
             </div>
@@ -292,7 +305,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn }
         >
           <div>
             {feedback.channel && <h2>{feedback.channel} Launch Ticket issued</h2>}
-            <p>{feedback.message}</p>
+            {typeof feedback.message === "string" ? <p>{feedback.message}</p> : feedback.message}
             {feedback.origin && (
               <div className="stub small">
                 <span>Title origin</span>

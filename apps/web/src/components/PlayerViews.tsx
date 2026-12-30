@@ -1,6 +1,6 @@
 import { DEFAULT_TRUSTED_EMAIL_DOMAINS, type FriendsOverview, type PlayerPublic } from "@flash-arcade/shared";
 import { useState, type FormEvent } from "react";
-import { hubApi } from "../api.js";
+import { useHub } from "../HubContext.js";
 import { Icon } from "./Icon.js";
 
 export type AuthMode = "login" | "signup" | "verify";
@@ -13,6 +13,7 @@ interface CheckInProps {
 }
 
 export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
+  const { api: hubApi, launcher } = useHub();
   const [identifier, setIdentifier] = useState("");
   const [verifyToken, setVerifyToken] = useState(token);
   const [message, setMessage] = useState("");
@@ -70,6 +71,11 @@ export function CheckIn({ mode, token, setMode, onLogin }: CheckInProps) {
         <span className="plate">Player check-in</span>
         <h1>{labels[mode]}</h1>
       </div>
+      {launcher && (
+        <p className="small muted">
+          Web Hub <code>{launcher.hubUrl}</code>
+        </p>
+      )}
       {message && (
         <p className="banner ok" role="status">
           {message}
@@ -229,6 +235,7 @@ interface FriendsProps {
 }
 
 export function Friends({ friends, onUpdate }: FriendsProps) {
+  const { api: hubApi } = useHub();
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

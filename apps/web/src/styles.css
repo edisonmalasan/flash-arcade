@@ -259,6 +259,8 @@ label .small {
   text-overflow: ellipsis;
 }
 .player-pill b {
+  flex: none;
+  white-space: nowrap;
   font-size: var(--small);
   color: var(--muted);
   border-left: 1px solid var(--edge);
