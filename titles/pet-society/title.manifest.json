@@ -25,6 +25,60 @@
     "entryPath": "/index.html",
     "persistenceEngine": "locked-binary-file"
   },
+  "adminGrants": {
+    "supported": true,
+    "endpoint": "/_fa/internal/admin-grant",
+    "activeSessionPolicy": "revoke_before_grant",
+    "requiresCharacterId": false,
+    "resources": [
+      {
+        "key": "coins",
+        "label": "Coins",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 10000000,
+        "description": "Adds to user.credits without changing spending, wins or Paw Points."
+      },
+      {
+        "key": "cash",
+        "label": "Playfish Cash",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 1000,
+        "maxTotalBalance": 1000000,
+        "description": "Adds to Profile.cash without triggering purchases or unlocks."
+      },
+      {
+        "key": "coin_shovels",
+        "label": "Coin Shovels",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 20,
+        "maxTotalBalance": 500,
+        "description": "Adds to user.coinShovels without changing the digging map or treasure."
+      },
+      {
+        "key": "cash_shovels",
+        "label": "Cash Shovels",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 10,
+        "maxTotalBalance": 250,
+        "description": "Adds to user.cashShovels without purchasing a pack or changing inventory."
+      }
+    ],
+    "excludedFields": [
+      "xp", "level", "paw_points", "petPoints", "petLevel", "cookingPoints", "recipesMask",
+      "recyclePoints", "totalRecyclePoints", "stickerPoints", "totalStickerPoints",
+      "coinsWon", "numCoinsSpent", "numArenaHurdlesRacesLeftToday", "numProHurdlesRacesLeftToday",
+      "dailyArenaHurdlesBetProfit", "achievementsMask", "tutorialMask", "questTrackers",
+      "userProperties", "profileFields", "completedSets", "ownedItems", "new_house_data",
+      "extraRooms", "defaultRoomIndex", "plotBounds", "petName", "primaryColour", "health",
+      "happiness", "hygiene", "id", "friends", "profile.pet"
+    ],
+    "safetyNotes": "The Core API revokes the Title Session before a grant. Only four independent uintvar31 balances in an existing, byte-stable Player profile are eligible. The Game Adapter locks the whole update, journals receipts separately and preserves them on reset."
+  },
   "testing": {
     "command": "python -m unittest discover -s titles/pet-society/tests -p \"test_*.py\" -v"
   }

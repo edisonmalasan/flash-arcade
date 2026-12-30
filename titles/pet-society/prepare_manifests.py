@@ -8,9 +8,11 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
 
-def prepare(source: Path, output: Path, cdn: str):
+def prepare(source: Path, output: Path, cdn: str, *, local=False):
     base = urlsplit(cdn)
-    if base.scheme != "https" or not base.hostname or base.query or base.fragment or base.username:
+    loopback = local and base.scheme == "http" and base.hostname in (
+        "127.0.0.1", "localhost", "pet-society.play.localhost", "::1")
+    if (base.scheme != "https" and not loopback) or not base.hostname or base.query or base.fragment or base.username:
         raise ValueError("Expected an HTTPS CDN base URL")
     if source.resolve() == output.resolve():
         raise ValueError("Use a separate output directory")

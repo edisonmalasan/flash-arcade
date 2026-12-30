@@ -1,5 +1,7 @@
 """Run at image build time against the pinned, patched Emulator and Flask."""
 
+import mascotsociety
+import test_grants
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
@@ -15,14 +17,34 @@ from adapter.game import Game, playfish_uid
 from adapter.storage import BinaryStore
 from adapter.web import Adapter, make_app
 
+SEED = Path(mascotsociety.__file__).with_name("profile.pet").read_bytes()
+
+
+class NativeGrants(test_grants.GrantTests):
+    def make_game(self, store):
+        return Game(store, SEED, Profile, NetworkUid, InputDataStream, handle_message)
+
+    def test_varint_growth_preserves_every_other_byte(self):
+        for key, field in test_grants.FIELDS.items():
+            profile = self.game._decode(self.path.read_bytes())
+            self.assertTrue(profile.user.ownedItems)
+            self.assertTrue(profile.friends)
+            setattr(profile if key == "cash" else profile.user, field, 127)
+            before = profile.serialize()
+            self.path.write_bytes(before)
+            self.assertEqual(self.post(test_grants.request(resourceKey=key))[1], 200)
+            after = self.path.read_bytes()
+            pos = next(i for i, (a, b) in enumerate(zip(before, after)) if a != b)
+            self.assertEqual(before[pos], 127)
+            self.assertEqual(after, before[:pos] + b"\x81\x00" + before[pos+1:])
+
 
 class NativeSmoke(TestCase):
     def test_native_rpc(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
-        seed = (Path("mascotsociety") / "profile.pet").read_bytes()
-        game = Game(BinaryStore(root), seed, Profile, NetworkUid, InputDataStream, handle_message)
+        game = Game(BinaryStore(root), SEED, Profile, NetworkUid, InputDataStream, handle_message)
         app = make_app(Adapter(game, "secret", "https://title.example", "https://cdn.example", b"stub"))
         client = app.test_client()
         player = "01234567-0000-4000-8000-000000000000"
