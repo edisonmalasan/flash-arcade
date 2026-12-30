@@ -486,6 +486,28 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     },
   );
 
+  app.post<{ Params: { playerId: string; slug: string } }>(
+    "/api/admin/players/:playerId/titles/:slug/revoke-session",
+    async (request) => {
+      const actor = await requirePlayer(request);
+      if (actor.role !== "Admin") {
+        throw new DomainError(403, "FORBIDDEN", "Admin role required.");
+      }
+      const revoked = await ephemeralStore.revokeActiveTitleSession(
+        request.params.playerId,
+        request.params.slug,
+      );
+      await dataStore.recordAuditLog({
+        actorPlayerId: actor.id,
+        action: "title_session.revoked_by_admin",
+        targetType: "player",
+        targetId: request.params.playerId,
+        metadata: { titleSlug: request.params.slug, revoked },
+      });
+      return { ok: true, revoked };
+    },
+  );
+
   app.get("/api/admin/players", async (request) => {
     const actor = await requirePlayer(request);
     const query = z

@@ -38,6 +38,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
   const [characterId, setCharacterId] = useState("");
   const [reason, setReason] = useState("");
   const [submittingGrant, setSubmittingGrant] = useState(false);
+  const [revokingSession, setRevokingSession] = useState(false);
 
   // Audit log state
   const [auditFilterSlug, setAuditFilterSlug] = useState("");
@@ -144,6 +145,25 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     if (res) {
       setAmount(String(Math.min(Math.max(res.minAmount, 100), res.maxAmount)));
       setItemId(res.allowedItemIds?.[0] ?? "");
+    }
+  }
+
+  async function handleRevokeTitleSession() {
+    if (!selectedPlayer || !selectedSlug) return;
+    setRevokingSession(true);
+    onError(null);
+    onStatus(null);
+    try {
+      const res = await hubApi.revokeAdminTitleSession(selectedPlayer.id, selectedSlug);
+      onStatus(
+        res.revoked
+          ? `Revoked stale Title Session for ${selectedPlayer.username} in ${capabilities?.titleName ?? selectedSlug}.`
+          : `No active core Title Session was recorded for ${selectedPlayer.username} in ${capabilities?.titleName ?? selectedSlug}.`,
+      );
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Could not revoke Title Session.");
+    } finally {
+      setRevokingSession(false);
     }
   }
 
@@ -316,6 +336,21 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                       <p>
                         Title Session policy · <code>{capabilities.adminGrants.activeSessionPolicy}</code>
                       </p>
+                      {capabilities.adminGrants.activeSessionPolicy === "reject_if_active" &&
+                        selectedPlayer && (
+                          <p>
+                            <button
+                              type="button"
+                              className="secondary-btn"
+                              disabled={revokingSession}
+                              onClick={() => void handleRevokeTitleSession()}
+                            >
+                              {revokingSession
+                                ? "Clearing Title Session…"
+                                : `Clear Stale Title Session for ${selectedPlayer.username}`}
+                            </button>
+                          </p>
+                        )}
                       {capabilities.adminGrants.excludedFields.length > 0 && (
                         <p>
                           <strong>Intentionally excluded</strong>{" "}

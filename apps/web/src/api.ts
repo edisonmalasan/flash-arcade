@@ -119,6 +119,14 @@ export const hubApi = {
         body: JSON.stringify(payload),
       },
     ),
+  revokeAdminTitleSession: (playerId: string, slug: string) =>
+    apiRequest<{ ok: true; revoked: boolean }>(
+      `/api/admin/players/${encodeURIComponent(playerId)}/titles/${encodeURIComponent(slug)}/revoke-session`,
+      {
+        method: "POST",
+        body: "{}",
+      },
+    ),
   listAdminGrants: (filter?: { targetPlayerId?: string; titleSlug?: string; limit?: number }) => {
     const qs = new URLSearchParams();
     if (filter?.targetPlayerId) qs.set("targetPlayerId", filter.targetPlayerId);

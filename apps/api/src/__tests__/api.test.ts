@@ -737,6 +737,38 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     expect(history[0]!.outcome).toBe("succeeded");
     expect(history.filter((g) => g.outcome === "rejected")).toHaveLength(2);
 
+    // Admin can explicitly revoke a Player's stale Title Session (used for reject_if_active Titles)
+    const launchAgain = await app.inject({
+      method: "POST",
+      url: "/api/titles/empires-and-allies/launch",
+      headers: { cookie: `fa_session=${alice.cookie}` },
+      payload: { channel: "Web" },
+    });
+    const redeemAgain = await app.inject({
+      method: "GET",
+      url: `/_fa/redeem?ticket=${launchAgain.json().ticket}`,
+      headers: { "x-fa-title-slug": "empires-and-allies" },
+    });
+    const activeCookie2 = extractCookie(redeemAgain.headers["set-cookie"], "fa_title_session");
+
+    const revokeRes = await app.inject({
+      method: "POST",
+      url: `/api/admin/players/${alice.player.id}/titles/empires-and-allies/revoke-session`,
+      headers: { cookie: `fa_session=${admin.cookie}` },
+    });
+    expect(revokeRes.statusCode).toBe(200);
+    expect(revokeRes.json().revoked).toBe(true);
+
+    const fwdRevoked = await app.inject({
+      method: "GET",
+      url: "/api/gateway/forward-auth",
+      headers: {
+        cookie: `fa_title_session=${activeCookie2}`,
+        "x-fa-title-slug": "empires-and-allies",
+      },
+    });
+    expect(fwdRevoked.statusCode).toBe(401);
+
     await app.close();
   });
 
