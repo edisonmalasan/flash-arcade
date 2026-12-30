@@ -4,6 +4,7 @@ import json
 from http import HTTPStatus
 
 from flash_arcade_adapter import GatewayAuthError, build_health_payload, verify_gateway_headers
+from . import grants
 
 SLUG = "empires-and-allies"
 REPO = "https://github.com/AcidCaos/raisetheempires"
@@ -11,6 +12,7 @@ PIN = "2065a43"
 FILES = "/files/empire-s.assets.zgncdn.com/assets/109338/"
 AMF = "127.0.0.1flashservices/gateway.php"
 GATEWAYS = {"/" + AMF, FILES + AMF}
+STATS = {"/127.0.0.1record_stats.php", FILES + "127.0.0.1record_stats.php"}
 PAGES = {"/home.html", "/ruffle.html"}
 STATIC = {
     FILES + "ZGame.109338.swf", FILES + "ZGame.109338_ruffle.swf",
@@ -28,10 +30,11 @@ def reply(start_response, status, body=None):
 
 
 class Gateway:
-    def __init__(self, app, saves, secret):
+    def __init__(self, app, saves, secret, *, codec):
         if not secret:
             raise ValueError("FA_GATEWAY_HMAC_SECRET is required")
         self.app, self.saves, self.secret = app, saves, secret
+        self.codec = codec
 
     def __call__(self, env, start_response):
         method, path = env["REQUEST_METHOD"], env["PATH_INFO"]
@@ -43,6 +46,8 @@ class Gateway:
             return reply(start_response, status, payload)
 
         headers = {k[5:].replace("_", "-"): v for k, v in env.items() if k.startswith("HTTP_X_FA_")}
+        if path == grants.CONFIG["endpoint"] and method == "POST":
+            return reply(start_response, *grants.handle(env, headers, self.secret, self.saves, self.codec))
         if "X-FA-FRIEND-IDS" not in headers:
             return reply(start_response, 401)
         try:
@@ -55,6 +60,8 @@ class Gateway:
         env.pop("HTTP_COOKIE", None)
         env["QUERY_STRING"] = ""
         env["fa.identity"] = identity
+        if method == "GET" and path == "/_fa/balances":
+            return reply(start_response, *grants.handle(env, headers, self.secret, self.saves, self.codec))
 
         if method == "POST" and path == "/_fa/reset":
             if env.get("HTTP_X_CONFIRM_RESET") != SLUG:
@@ -68,7 +75,7 @@ class Gateway:
             }:
                 return reply(start_response, 415)
             # Flask opens and commits the session inside wsgi_app, before returning its iterable.
-            with self.saves.lock(identity):
+            with self.saves.player_lock(identity.player_id):
                 env["fa.zid"], env["fa.data"] = self.saves.load(identity)
                 return self.app(env, start_response)
 
@@ -76,6 +83,6 @@ class Gateway:
             path in STATIC or path.startswith(("/img/", "/css/", "/js/ruffle/", "/assets/", "/nullassets/"))
         ):
             return self.app(env, start_response)
-        if method in {"GET", "POST"} and path == "/127.0.0.1record_stats.php":
+        if method in {"GET", "POST"} and path in STATS:
             return reply(start_response, 204)
         return reply(start_response, 404)

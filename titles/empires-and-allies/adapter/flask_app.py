@@ -11,6 +11,17 @@ from .protocol import bind_amf, external_interface
 from .storage import Saves
 
 
+class NativeCodec:
+    encode = staticmethod(msgspec.msgpack.encode)
+
+    @staticmethod
+    def decode(data):
+        try:
+            return msgspec.msgpack.decode(data)
+        except msgspec.DecodeError as exc:
+            raise ValueError("Invalid MessagePack save") from exc
+
+
 class GameSessions(SessionInterface):
     def __init__(self, saves, encode_hook, decode_objects):
         self.saves = saves
@@ -81,4 +92,5 @@ def install(app, socketio, encode_hook, decode_objects):
     app.config.update(SESSION_COOKIE_HTTPONLY=True, MAX_CONTENT_LENGTH=8 * 1024 * 1024)
     app.session_interface = GameSessions(saves, encode_hook, decode_objects)
     socketio.init_app(app, async_mode="threading")
-    app.wsgi_app = Gateway(app.wsgi_app, saves, os.environ["FA_GATEWAY_HMAC_SECRET"])
+    app.wsgi_app = Gateway(app.wsgi_app, saves, os.environ["FA_GATEWAY_HMAC_SECRET"],
+                           codec=NativeCodec)

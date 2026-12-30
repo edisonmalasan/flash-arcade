@@ -20,6 +20,15 @@ from flash_arcade_adapter import sign_gateway_headers, verify_gateway_headers
 SECRET = "local-test-only"
 
 
+class JsonCodec:
+    """Host-only codec. The Flask smoke test uses the native MessagePack codec."""
+    decode = staticmethod(json.loads)
+
+    @staticmethod
+    def encode(data):
+        return json.dumps(data).encode()
+
+
 def signed(player="alice", friends=(), slug=SLUG, timestamp=None, session="launch"):
     return sign_gateway_headers(
         player_id=player, player_name=player.title(), player_role="Player", title_slug=slug,
@@ -36,7 +45,7 @@ class Contract(unittest.TestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.saves = Saves(Path(tmp.name) / "save.db")
-        self.gateway = Gateway(self.emulator, self.saves, SECRET)
+        self.gateway = Gateway(self.emulator, self.saves, SECRET, codec=JsonCodec)
 
     def emulator(self, env, start):
         actor = env["fa.identity"]
@@ -86,6 +95,12 @@ class Contract(unittest.TestCase):
         self.assertEqual(envelope.headers, {})
         self.assertEqual(message.body[0], dict(uid=zid, userId=zid, zid=zid))
         self.assertEqual(command, dict(functionName="UserService.initUser", userId=zid))
+
+    def test_ruffle_stats_acknowledgement_requires_auth(self):
+        for base in ("/", FILES):
+            path = base + "127.0.0.1record_stats.php"
+            self.assertEqual(self.request({}, path, "POST")[0], 401)
+            self.assertEqual(self.request(signed(), path, "POST")[0], 204)
 
     def test_no_picker_editor_import_or_socket_actions(self):
         for mime in ("application/json", "application/x-www-form-urlencoded", "multipart/form-data"):

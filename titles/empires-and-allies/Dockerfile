@@ -18,6 +18,7 @@ COPY --from=build /venv /venv
 COPY --from=build /game /game
 COPY infra/python-adapter-kit/flash_arcade_adapter /game/flash_arcade_adapter
 COPY titles/empires-and-allies/adapter /game/adapter
+COPY titles/empires-and-allies/title.manifest.json /game/title.manifest.json
 RUN mkdir /data && touch log.txt && chown 10001:10001 /data log.txt
 USER 10001:10001
 EXPOSE 5050

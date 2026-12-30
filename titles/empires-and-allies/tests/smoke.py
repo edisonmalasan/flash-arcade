@@ -1,12 +1,15 @@
 """Optional integration check in the built image with provisioned settings."""
 
 import os
+import sqlite3
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
+import msgspec
 from pyamf import AMF0, AMF3, ASObject, remoting
 
 from adapter import AMF, FILES, SLUG
-from flash_arcade_adapter import sign_gateway_headers
+from flash_arcade_adapter import sign_admin_grant_headers, sign_gateway_headers
 
 
 def headers(player, friends=()):
@@ -21,6 +24,38 @@ def rpc(client, actor, method, params, version=AMF0):
     envelope["/1"] = remoting.Request("BaseService.dispatchBatch", [{"uid": 999}, [command]])
     return client.post(FILES + AMF, headers=actor, content_type="application/x-amf",
                        data=remoting.encode(envelope).getvalue())
+
+
+def check_grant(client):
+    target, admin, grant_id = (str(uuid4()) for _ in range(3))
+    actor = headers(target)
+    assert client.get("/_fa/balances", headers=actor).status_code == 404
+    assert rpc(client, actor, "UserService.initUser", []).status_code == 200
+    signed = sign_admin_grant_headers(
+        grant_id=grant_id, admin_player_id=admin, target_player_id=target, title_slug=SLUG,
+        resource_key="coins", amount=45, secret=os.environ["FA_GATEWAY_HMAC_SECRET"])
+    body = dict(grantId=grant_id, titleSlug=SLUG, adminPlayerId=admin, targetPlayerId=target,
+                resourceKey="coins", amount=45, reason="Smoke test")
+
+    def snapshot():
+        db = sqlite3.connect(os.environ["FA_SAVE_DB"])
+        try:
+            data, = db.execute("SELECT data FROM saves WHERE player_id=?", (target,)).fetchone()
+            return msgspec.msgpack.decode(data)
+        finally:
+            db.close()
+
+    expected = snapshot()
+    expected["user_object"]["userInfo"]["world"]["resources"]["coins"] += 45
+    for replay in (False, True):
+        result = client.post("/_fa/internal/admin-grant", headers=signed, json=body)
+        assert result.status_code == 200, result.data
+        assert result.json["idempotentReplay"] is replay
+        assert snapshot() == expected
+    assert client.get("/_fa/balances", headers=actor).json["balances"]["coins"] == 5045
+    reload = rpc(client, actor, "UserService.initUser", [], AMF3)
+    data = remoting.decode(reload.data)["/1"].body["data"][0]["data"]
+    assert data["userInfo"]["world"]["resources"]["coins"] == 5045
 
 
 def run():
@@ -63,7 +98,8 @@ def run():
     assert name.encode() not in client.get("/ruffle.html", headers=friends).data
     fresh = rpc(client, bob, "UserService.initUser", [])
     assert remoting.decode(fresh.data)["/1"].body["data"][0]["userId"] == ids[1]
-    print("Pinned Flask, ExternalInterface, AMF0/3 and Friend visit smoke checks passed.")
+    check_grant(client)
+    print("Pinned Flask, ExternalInterface, AMF0/3, Friend visit and MessagePack grant checks passed.")
 
 
 if __name__ == "__main__":

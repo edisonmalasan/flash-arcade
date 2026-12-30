@@ -25,6 +25,164 @@
     "entryPath": "/ruffle.html",
     "persistenceEngine": "sqlite-wal"
   },
+  "adminGrants": {
+    "supported": true,
+    "endpoint": "/_fa/internal/admin-grant",
+    "activeSessionPolicy": "revoke_before_grant",
+    "requiresCharacterId": false,
+    "resources": [
+      {
+        "key": "coins",
+        "label": "Coins",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 1000000,
+        "maxTotalBalance": 100000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds coins to world resources without firing quest events."
+      },
+      {
+        "key": "oil",
+        "label": "Oil",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 10000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds oil to world resources without firing quest events."
+      },
+      {
+        "key": "wood",
+        "label": "Wood",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 10000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds wood to world resources without firing quest events."
+      },
+      {
+        "key": "aluminum",
+        "label": "Aluminum",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 10000,
+        "maxTotalBalance": 1000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds aluminum to world resources without firing quest events."
+      },
+      {
+        "key": "copper",
+        "label": "Copper",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 10000,
+        "maxTotalBalance": 1000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds copper to world resources without firing quest events."
+      },
+      {
+        "key": "gold",
+        "label": "Gold",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 10000,
+        "maxTotalBalance": 1000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds gold to world resources without firing quest events."
+      },
+      {
+        "key": "iron",
+        "label": "Iron",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 10000,
+        "maxTotalBalance": 1000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds iron to world resources without firing quest events."
+      },
+      {
+        "key": "uranium",
+        "label": "Uranium",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 10000,
+        "maxTotalBalance": 1000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds uranium to world resources without firing quest events."
+      },
+      {
+        "key": "cash",
+        "label": "Empire Points",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 500,
+        "maxTotalBalance": 10000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Credits cash without recording a purchase."
+      },
+      {
+        "key": "energy",
+        "label": "Energy",
+        "kind": "energy",
+        "minAmount": 1,
+        "maxAmount": 25,
+        "maxTotalBalance": 46,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds to both energy counters up to the saved energyMax."
+      },
+      {
+        "key": "mana",
+        "label": "Element Z",
+        "kind": "energy",
+        "minAmount": 1,
+        "maxAmount": 5,
+        "maxTotalBalance": 20,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Available from level 20 within the experiment and level cap."
+      }
+    ],
+    "excludedFields": [
+      "xp",
+      "level",
+      "tutorialProgress",
+      "quests",
+      "completedQuests",
+      "questTrees",
+      "seenFlags",
+      "campaign",
+      "inventory",
+      "items",
+      "VTK",
+      "ammo",
+      "bomberFuel",
+      "bountyBonds",
+      "MFSRewardPoints",
+      "cashPurchasedTotal",
+      "energyMax",
+      "lastEnergyCheck",
+      "experiments",
+      "playerResourceType",
+      "resourceOrder",
+      "uid",
+      "world.objects",
+      "fleets",
+      "battle",
+      "backup"
+    ],
+    "safetyNotes": "Requires an initialized Game Save. The API revokes the Title Session first. Only listed balances change under the gameplay lock and a SQLite WAL transaction with a durable grant journal. Energy must fit both counters. Element Z must fit the native level and experiment cap. Inventory can advance quests or unlock content and is excluded."
+  },
   "testing": {
     "command": "python -m unittest discover -s titles/empires-and-allies/tests -p \"test_*.py\" -v"
   }
