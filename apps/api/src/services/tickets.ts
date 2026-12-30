@@ -45,8 +45,11 @@ export class TicketGatewayService {
   ) {}
 
   private buildTitleOrigin(slug: string): string {
-    const scheme = this.config.publicUrl.startsWith("http://") ? "http" : "https";
-    return `${scheme}://${slug}.${this.config.playSubdomainSuffix}`;
+    const parsedPublic = new URL(this.config.publicUrl);
+    const scheme = parsedPublic.protocol === "http:" ? "http" : "https";
+    const hasPortInSuffix = /:\d+$/.test(this.config.playSubdomainSuffix);
+    const portSuffix = !hasPortInSuffix && parsedPublic.port ? `:${parsedPublic.port}` : "";
+    return `${scheme}://${slug}.${this.config.playSubdomainSuffix}${portSuffix}`;
   }
 
   private assertTitleAccessible(

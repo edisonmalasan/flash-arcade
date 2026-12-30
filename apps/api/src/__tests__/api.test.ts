@@ -739,4 +739,97 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
 
     await app.close();
   });
+
+  it("preserves non-default FA_PUBLIC_URL port in issued Title origins without duplicating an explicit suffix port", async () => {
+    const emailDelivery = new InMemoryEmailDelivery();
+    const manifests = new Map<string, TitleManifest>([
+      ["empires-and-allies", makeEmpiresManifest()],
+    ]);
+
+    const { app: portInheritedApp } = buildApp({
+      config: loadConfig({
+        FA_PUBLIC_URL: "http://localhost:8080",
+        FA_PLAY_SUBDOMAIN_SUFFIX: "play.localhost",
+      }),
+      emailDelivery,
+      initialManifests: manifests,
+    });
+
+    await portInheritedApp.inject({
+      method: "POST",
+      url: "/api/auth/signup",
+      payload: {
+        username: "port_tester",
+        email: "port_tester@gmail.com",
+        password: "Password123!",
+        turnstileToken: "ok",
+      },
+    });
+    await portInheritedApp.inject({
+      method: "POST",
+      url: "/api/auth/verify-email",
+      payload: { token: emailDelivery.sent[0]!.token },
+    });
+    const loginRes = await portInheritedApp.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { identifier: "port_tester", password: "Password123!" },
+    });
+    const cookie = extractCookie(loginRes.headers["set-cookie"], "fa_session");
+
+    const launchRes = await portInheritedApp.inject({
+      method: "POST",
+      url: "/api/titles/empires-and-allies/launch",
+      headers: { cookie: `fa_session=${cookie}` },
+      payload: { channel: "Web" },
+    });
+    expect(launchRes.statusCode).toBe(200);
+    expect(launchRes.json().titleOrigin).toBe("http://empires-and-allies.play.localhost:8080");
+    expect(launchRes.json().launchUrl).toMatch(
+      /^http:\/\/empires-and-allies\.play\.localhost:8080\/_fa\/redeem\?ticket=/,
+    );
+    await portInheritedApp.close();
+
+    const emailDelivery2 = new InMemoryEmailDelivery();
+    const { app: explicitSuffixPortApp } = buildApp({
+      config: loadConfig({
+        FA_PUBLIC_URL: "http://localhost:8080",
+        FA_PLAY_SUBDOMAIN_SUFFIX: "play.localhost:9090",
+      }),
+      emailDelivery: emailDelivery2,
+      initialManifests: manifests,
+    });
+
+    await explicitSuffixPortApp.inject({
+      method: "POST",
+      url: "/api/auth/signup",
+      payload: {
+        username: "port_tester_2",
+        email: "port_tester_2@gmail.com",
+        password: "Password123!",
+        turnstileToken: "ok",
+      },
+    });
+    await explicitSuffixPortApp.inject({
+      method: "POST",
+      url: "/api/auth/verify-email",
+      payload: { token: emailDelivery2.sent[0]!.token },
+    });
+    const loginRes2 = await explicitSuffixPortApp.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: { identifier: "port_tester_2", password: "Password123!" },
+    });
+    const cookie2 = extractCookie(loginRes2.headers["set-cookie"], "fa_session");
+
+    const launchRes2 = await explicitSuffixPortApp.inject({
+      method: "POST",
+      url: "/api/titles/empires-and-allies/launch",
+      headers: { cookie: `fa_session=${cookie2}` },
+      payload: { channel: "Web" },
+    });
+    expect(launchRes2.statusCode).toBe(200);
+    expect(launchRes2.json().titleOrigin).toBe("http://empires-and-allies.play.localhost:9090");
+    await explicitSuffixPortApp.close();
+  });
 });
