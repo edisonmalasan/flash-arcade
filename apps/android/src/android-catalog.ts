@@ -54,8 +54,20 @@ export const ANDROID_AIR_PACKAGES: Record<string, string> = {
 };
 
 const STATIC_ANDROID_CLASSIFICATION: Readonly<Record<string, StaticClassification>> = {
-  // Playable via Built-in Ruffle WebView
+  // Playable via Built-in Ruffle / HTML5 WebView
   "empires-and-allies": {
+    kind: "ruffle-webview",
+    reason: "Runs in-app inside the Flash Arcade landscape Ruffle WebView.",
+  },
+  "social-empires": {
+    kind: "ruffle-webview",
+    reason: "Runs in-app inside the Flash Arcade landscape Ruffle WebView.",
+  },
+  "social-wars": {
+    kind: "ruffle-webview",
+    reason: "Runs in-app inside the Flash Arcade landscape Ruffle WebView.",
+  },
+  "pet-society": {
     kind: "ruffle-webview",
     reason: "Runs in-app inside the Flash Arcade landscape Ruffle WebView.",
   },
@@ -63,10 +75,27 @@ const STATIC_ANDROID_CLASSIFICATION: Readonly<Record<string, StaticClassificatio
     kind: "ruffle-webview",
     reason: "Runs in-app inside the Flash Arcade landscape Ruffle WebView.",
   },
+  "millionaire-city": {
+    kind: "ruffle-webview",
+    reason: "Runs in-app inside the Flash Arcade landscape Ruffle WebView.",
+  },
   "wild-ones": {
     kind: "ruffle-webview",
     touchControlsRecommended: true,
     reason: "Runs in-app with built-in Ruffle WebView and touch D-pad/action controls.",
+  },
+  "car-town": {
+    kind: "ruffle-webview",
+    reason: "Runs natively in-app as an HTML5 Canvas game inside Flash Arcade WebView.",
+  },
+  "tetris-battle": {
+    kind: "ruffle-webview",
+    touchControlsRecommended: true,
+    reason: "Runs natively in-app as an HTML5 Canvas stacker arena with touch controls.",
+  },
+  "neon-nights-club": {
+    kind: "ruffle-webview",
+    reason: "Runs natively in-app as an HTML5 Canvas club sim inside Flash Arcade WebView.",
   },
 
   // Playable via Native Adobe AIR Android Companion
@@ -81,40 +110,10 @@ const STATIC_ANDROID_CLASSIFICATION: Readonly<Record<string, StaticClassificatio
     reason: "Launches via the native HARMAN Adobe AIR Android companion app.",
   },
 
-  // PC Desktop App Only (require Windows Flash Player 32 PPAPI)
-  "social-empires": {
-    kind: "desktop-only",
-    reason: "Requires Windows Flash Player 32 PPAPI in FlashArcade-Setup.exe (not playable on Android).",
-  },
-  "social-wars": {
-    kind: "desktop-only",
-    reason: "Requires Windows Flash Player 32 PPAPI in FlashArcade-Setup.exe (not playable on Android).",
-  },
+  // PC Desktop App Only (requires Windows Flash Player 32 PPAPI)
   farmville: {
     kind: "desktop-only",
     reason: "Requires Windows Flash Player 32 PPAPI in FlashArcade-Setup.exe (not playable on Android).",
-  },
-  "pet-society": {
-    kind: "desktop-only",
-    reason: "Requires Windows Flash Player 32 PPAPI in FlashArcade-Setup.exe (not playable on Android).",
-  },
-  "millionaire-city": {
-    kind: "desktop-only",
-    reason: "Requires Windows Flash Player 32 PPAPI in FlashArcade-Setup.exe (not playable on Android).",
-  },
-
-  // Deferred post-v1 titles
-  "car-town": {
-    kind: "deferred",
-    reason: "Deferred post-v1 for a future clean-room HTML5 build (ADR 0004).",
-  },
-  "tetris-battle": {
-    kind: "deferred",
-    reason: "Deferred post-v1 for a future clean-room HTML5 build (ADR 0004).",
-  },
-  "neon-nights-club": {
-    kind: "deferred",
-    reason: "Deferred post-v1 for a future clean-room HTML5 build (ADR 0004).",
   },
 };
 

@@ -11,7 +11,7 @@ const repoRoot = path.resolve(__dirname, "..", "..", "..");
 
 test("every Title docker-compose.title.yml resolves build context cleanly to repo root", () => {
   const specs = discoverTitleComposeSpecs(repoRoot);
-  assert.equal(specs.length, 10, `expected 10 integrated Titles, found ${specs.length}`);
+  assert.equal(specs.length, 13, `expected 13 integrated Titles, found ${specs.length}`);
   for (const spec of specs) {
     assert.equal(
       spec.resolvesToRepoRoot,

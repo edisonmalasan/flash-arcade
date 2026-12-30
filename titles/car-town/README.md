@@ -11,7 +11,7 @@ no CDN. The player-facing name is **Torque Yard**; `car-town` is only the platfo
 
 ```bash
 pnpm --filter @flash-arcade/shared build
-node titles/car-town/local.mjs        # http://127.0.0.1:5060
+node titles/car-town/local.mjs        # http://127.0.0.1:5063
 ```
 
 Without `FA_GATEWAY_HMAC_SECRET`, `local.mjs` signs in a loopback-only development Player with two

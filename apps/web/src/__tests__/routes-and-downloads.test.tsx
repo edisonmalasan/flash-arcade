@@ -11,20 +11,13 @@ import { appRuntime, installedAppUrl } from "../app-launch.js";
 
 const sampleTitles: CatalogTitleSummary[] = DEFAULT_TITLE_CATALOG.map((entry) => ({
   ...entry,
-  deliveryChannels:
-    entry.slug === "empires-and-allies" || entry.slug === "restaurant-city"
-      ? ["Web", "Desktop", "Android"]
-      : entry.slug === "wild-ones"
-        ? ["Web", "Android"]
-        : entry.slug === "ninja-saga" || entry.slug === "backyard-monsters"
-          ? ["Desktop", "Android"]
-          : [...entry.deliveryChannels],
-  desiredAvailability: entry.wave === "deferred" ? "Offline" : "Online",
-  effectiveAvailability: entry.wave === "deferred" ? "Offline" : "Online",
-  healthStatus: entry.wave === "deferred" ? "unintegrated" : "ok",
-  integrated: entry.wave !== "deferred",
+  deliveryChannels: [...entry.deliveryChannels],
+  desiredAvailability: "Online",
+  effectiveAvailability: "Online",
+  healthStatus: "ok",
+  integrated: true,
   lastHealthCheckAt: null,
-  adminGrantsSupported: entry.wave !== "deferred",
+  adminGrantsSupported: true,
 }));
 
 const sampleConfig: PublicConfigResponse = {
@@ -89,7 +82,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
     expect(html.match(/primary-btn/g)).toHaveLength(1);
     expect(html.match(/class="download-link"/g)).toHaveLength(2);
     expect(html).toContain("Flash Player 32");
-    expect(html).toContain("all 10 Titles");
+    expect(html).toContain("all 13 Titles");
     expect(html).toContain("a".repeat(64));
     expect(html).toContain("b".repeat(64));
   });
@@ -132,7 +125,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
     const air = render("backyard-monsters");
     expect(air).toContain("Adobe AIR");
     expect(air).not.toContain("Or play now on Web");
-    for (const slug of ["social-empires", "unknown-title", "neon-nights-club"]) {
+    for (const slug of ["farmville", "unknown-title"]) {
       const html = render(slug);
       expect(html).not.toContain("Already installed?");
       expect(html).not.toContain("Or play now on Web");
@@ -235,7 +228,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
     expect(html).toContain('aria-label="Inspect 07 Restaurant City" aria-pressed="true"');
     expect(html).toContain('aria-label="Inspect 13 Neon Nights Club" aria-pressed="false"');
     expect(html).toContain('aria-label="Empires &amp; Allies Delivery Channels"');
-    expect(html).toContain('class="locked" disabled="">Deferred');
+    expect(html).not.toContain('class="locked" disabled="">Deferred');
   });
 
   it("locks Desktop-only Titles as PC Desktop Only in android host mode", () => {
@@ -244,7 +237,7 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
         <ArcadeFloor
           titles={sampleTitles}
           player={null}
-          selectedSlug="social-empires"
+          selectedSlug="farmville"
           onSelect={() => {}}
           onSignIn={() => {}}
           onGetApp={() => {}}

@@ -8,7 +8,7 @@ import { createAdapter } from "./adapter/server.mjs";
 import { seedDemoFriends } from "./adapter/demo.mjs";
 
 const env = process.env;
-const port = Number(env.FA_CAR_TOWN_PORT || env.PORT || 5060);
+const port = Number(env.FA_CAR_TOWN_PORT || env.PORT || 5063);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid FA_CAR_TOWN_PORT");
 const data = resolve(env.FA_CAR_TOWN_DATA_DIR || join(homedir(), ".flash-arcade", "car-town"));
 const devMode = !env.FA_GATEWAY_HMAC_SECRET?.trim();

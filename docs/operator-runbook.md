@@ -82,8 +82,10 @@ Upload the resulting artifacts + SHA-256 checksums to Cloudflare R2 and configur
 
 ### Bundled Android App (`apps/android` — `FlashArcade.apk`)
 - One unified Android APK with Flash Arcade login, Cross-Title Friends, Profile, and Arcade Floor.
-- **Playable on Android:** *Empires & Allies*, *Restaurant City*, *Wild Ones* (built-in fullscreen landscape Ruffle WebView + optional touch controller overlay) and *Ninja Saga* / *Backyard Monsters* (native HARMAN Adobe AIR companion handoff; package user-supplied SWFs via `node apps/android/air-packager/package-air-android.mjs`).
-- **Locked on Android (`PC Desktop Only`):** *Social Empires*, *Social Wars*, *FarmVille*, *Pet Society*, and *Millionaire City* require Windows Flash Player 32 PPAPI inside `FlashArcade-Setup.exe`.
+- **Playable on Android (12 of 13 Titles):**
+  - *Built-in Ruffle / Native HTML5 WebView (10):* **Empires & Allies**, **Social Empires**, **Social Wars**, **Pet Society**, **Restaurant City**, **Millionaire City**, **Wild Ones**, **Torque Yard** (`car-town`), **Tetris Battle**, and **Neon Nights Club**.
+  - *Native HARMAN Adobe AIR companion handoff (2):* **Ninja Saga** and **Backyard Monsters** (package user-supplied SWFs via `node apps/android/air-packager/package-air-android.mjs`).
+- **Locked on Android (`PC Desktop Only`, 1 Title):** **FarmVille** requires Windows Flash Player 32 PPAPI inside `FlashArcade-Setup.exe`.
 
 ### Managed Native Desktop Client Runtimes (ADR 0001, ADR 0008 & ADR 0012)
 The Rust backend (`apps/launcher/src-tauri/src/runtime.rs`) validates every native **Client Runtime** binary's SHA-256 hash against the runtime manifest before launching and refuses to run unverified binaries or non-play-subdomain URLs:

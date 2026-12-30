@@ -8,7 +8,7 @@ The slug and catalog name exist only to match the platform catalog route.
 
 ```sh
 pnpm --filter @flash-arcade/shared build
-node titles/tetris-battle/local.mjs     # http://127.0.0.1:5061
+node titles/tetris-battle/local.mjs     # http://127.0.0.1:5064
 ```
 
 Without `FA_GATEWAY_HMAC_SECRET`, `local.mjs` signs every request as one local player

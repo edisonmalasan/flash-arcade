@@ -18,7 +18,7 @@
   "service": {
     "composeService": "title-car-town",
     "internalHost": "title-car-town",
-    "internalPort": 5060,
+    "internalPort": 5063,
     "healthPath": "/health",
     "entryPath": "/",
     "persistenceEngine": "sqlite-wal"

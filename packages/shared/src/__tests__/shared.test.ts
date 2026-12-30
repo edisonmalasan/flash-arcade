@@ -158,36 +158,36 @@ describe("@flash-arcade/shared launcher deep links & origins", () => {
 });
 
 describe("@flash-arcade/shared catalog & health schemas", () => {
-  it("seeds all 13 titles with 10 Tier 1/2 active, 3 Tier 3 deferred, and accurate Android channels", () => {
+  it("seeds all 13 active titles with verified Web/Ruffle, HTML5, Desktop, and Android channels", () => {
     expect(DEFAULT_TITLE_CATALOG).toHaveLength(13);
     expect(DEFAULT_TITLE_CATALOG.filter((t) => t.tier <= 2)).toHaveLength(10);
-    expect(DEFAULT_TITLE_CATALOG.filter((t) => t.tier === 3 && t.wave === "deferred")).toHaveLength(3);
+    expect(DEFAULT_TITLE_CATALOG.filter((t) => t.tier === 3 && t.wave === "v1")).toHaveLength(3);
 
     const bySlug = new Map(DEFAULT_TITLE_CATALOG.map((t) => [t.slug, t]));
-    expect(bySlug.get("empires-and-allies")?.deliveryChannels).toEqual(["Web", "Desktop", "Android"]);
-    expect(bySlug.get("empires-and-allies")?.androidRunner).toBe("ruffle-webview");
-    expect(bySlug.get("restaurant-city")?.deliveryChannels).toEqual(["Web", "Desktop", "Android"]);
-    expect(bySlug.get("restaurant-city")?.androidRunner).toBe("ruffle-webview");
-    expect(bySlug.get("wild-ones")?.deliveryChannels).toEqual(["Web", "Android"]);
-    expect(bySlug.get("wild-ones")?.androidRunner).toBe("ruffle-webview");
+    for (const slug of [
+      "empires-and-allies",
+      "social-empires",
+      "social-wars",
+      "pet-society",
+      "restaurant-city",
+      "millionaire-city",
+    ]) {
+      expect(bySlug.get(slug)?.deliveryChannels, slug).toEqual(["Web", "Desktop", "Android"]);
+      expect(bySlug.get(slug)?.androidRunner, slug).toBe("ruffle-webview");
+    }
+
+    for (const slug of ["wild-ones", "car-town", "tetris-battle", "neon-nights-club"]) {
+      expect(bySlug.get(slug)?.deliveryChannels, slug).toEqual(["Web", "Android"]);
+      expect(bySlug.get(slug)?.androidRunner, slug).toBe("ruffle-webview");
+    }
+
     expect(bySlug.get("ninja-saga")?.deliveryChannels).toEqual(["Desktop", "Android"]);
     expect(bySlug.get("ninja-saga")?.androidRunner).toBe("adobe-air-android");
     expect(bySlug.get("backyard-monsters")?.deliveryChannels).toEqual(["Desktop", "Android"]);
     expect(bySlug.get("backyard-monsters")?.androidRunner).toBe("adobe-air-android");
 
-    for (const slug of [
-      "social-empires",
-      "social-wars",
-      "farmville",
-      "pet-society",
-      "millionaire-city",
-    ]) {
-      expect(bySlug.get(slug)?.deliveryChannels).toEqual(["Desktop"]);
-      expect(bySlug.get(slug)?.androidRunner).toBe("none");
-    }
-    for (const slug of ["car-town", "tetris-battle", "neon-nights-club"]) {
-      expect(bySlug.get(slug)?.androidRunner).toBe("none");
-    }
+    expect(bySlug.get("farmville")?.deliveryChannels).toEqual(["Desktop"]);
+    expect(bySlug.get("farmville")?.androidRunner).toBe("none");
 
     expect(
       LoginInputSchema.parse({

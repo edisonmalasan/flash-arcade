@@ -11,4 +11,4 @@ Flash Arcade is an open-registration public portal hosting third-party preservat
 
 - Commercial monetization features cannot be added while PolyForm Noncommercial **Emulators** remain in the catalog.
 - Each **Title** must be toggleable to `Offline` and removable independently if an upstream author or rights holder issues a takedown request.
-- Tier 3 **Titles** without open-source Flash **Emulators** (*Car Town*, *Tetris Battle*, *Neon Nights Club*) remain deferred out of v0–v1 for potential future unbranded clean-room HTML5 implementations.
+- Tier 3 **Titles** without open-source Flash **Emulators** (*Torque Yard* [`car-town`], *Tetris Battle* / Block Battle [`tetris-battle`], and *Neon Nights Club* [`neon-nights-club`]) are delivered as original, unbranded clean-room `Native HTML5` Canvas games with zero third-party automotive OEM brands, official Tetris trademark assets, or copyrighted audio/art.

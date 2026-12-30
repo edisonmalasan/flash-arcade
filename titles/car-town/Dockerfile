@@ -16,5 +16,5 @@ COPY titles/car-town/adapter ./titles/car-town/adapter
 COPY titles/car-town/title.manifest.json ./titles/car-town/
 RUN mkdir /data && chown node:node /data
 USER node
-EXPOSE 5060
+EXPOSE 5063
 CMD ["node", "titles/car-town/adapter/server.mjs"]

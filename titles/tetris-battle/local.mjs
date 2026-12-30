@@ -8,7 +8,7 @@ import { createAdapter } from "./adapter/server.mjs";
 const env = process.env;
 const configured = env.FA_GATEWAY_HMAC_SECRET?.trim();
 const secret = configured || randomBytes(32).toString("hex");
-const port = Number(env.FA_TETRIS_BATTLE_PORT || env.PORT || 5061);
+const port = Number(env.FA_TETRIS_BATTLE_PORT || env.PORT || 5064);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid port");
 const data = resolve(env.FA_TETRIS_BATTLE_DATA_DIR || join(homedir(), ".flash-arcade", "tetris-battle"));
 mkdirSync(data, { recursive: true });

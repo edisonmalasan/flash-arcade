@@ -18,7 +18,7 @@
   "service": {
     "composeService": "title-tetris-battle",
     "internalHost": "title-tetris-battle",
-    "internalPort": 5061,
+    "internalPort": 5064,
     "healthPath": "/health",
     "entryPath": "/",
     "persistenceEngine": "sqlite-wal"

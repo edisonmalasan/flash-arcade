@@ -7,12 +7,12 @@ services:
     restart: unless-stopped
     environment:
       FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
-    expose: ["5061"]
+    expose: ["5064"]
     networks: [flash-arcade-internal]
     volumes:
       - fa_tetris_battle_data:/data
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5061/health').then(r=>process.exit(r.ok?0:1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5064/health').then(r=>process.exit(r.ok?0:1))"]
       interval: 30s
       timeout: 5s
       retries: 3

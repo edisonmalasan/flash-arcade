@@ -22,7 +22,7 @@ tetris-battle.play.{$FA_DOMAIN} {
       header_up X-FA-Title-Slug tetris-battle
       copy_headers X-FA-Player-Id X-FA-Player-Name X-FA-Player-Role X-FA-Title-Slug X-FA-Session-Id X-FA-Friend-Ids X-FA-Timestamp X-FA-Signature
     }
-    reverse_proxy title-tetris-battle:5061 {
+    reverse_proxy title-tetris-battle:5064 {
       header_up -Cookie
       header_up -Authorization
     }

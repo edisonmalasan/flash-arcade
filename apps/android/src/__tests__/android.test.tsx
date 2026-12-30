@@ -59,16 +59,26 @@ describe("@flash-arcade/android playability gating", () => {
     const titles = getFallbackCatalogTitles();
     const bySlug = new Map(titles.map((t) => [t.slug, t.playability]));
 
-    // Ruffle WebView playable titles
-    expect(bySlug.get("empires-and-allies")?.kind).toBe("ruffle-webview");
-    expect(bySlug.get("empires-and-allies")?.playable).toBe(true);
-    expect(bySlug.get("restaurant-city")?.kind).toBe("ruffle-webview");
-    expect(bySlug.get("restaurant-city")?.playable).toBe(true);
-    expect(bySlug.get("wild-ones")?.kind).toBe("ruffle-webview");
-    expect(bySlug.get("wild-ones")?.playable).toBe(true);
+    // Ruffle / HTML5 WebView playable titles (10 total)
+    for (const webSlug of [
+      "empires-and-allies",
+      "social-empires",
+      "social-wars",
+      "pet-society",
+      "restaurant-city",
+      "millionaire-city",
+      "wild-ones",
+      "car-town",
+      "tetris-battle",
+      "neon-nights-club",
+    ]) {
+      expect(bySlug.get(webSlug)?.kind, webSlug).toBe("ruffle-webview");
+      expect(bySlug.get(webSlug)?.playable, webSlug).toBe(true);
+    }
     expect(bySlug.get("wild-ones")?.touchControlsRecommended).toBe(true);
+    expect(bySlug.get("tetris-battle")?.touchControlsRecommended).toBe(true);
 
-    // Native Adobe AIR Android companions
+    // Native Adobe AIR Android companions (2 total)
     expect(bySlug.get("ninja-saga")?.kind).toBe("adobe-air-android");
     expect(bySlug.get("ninja-saga")?.playable).toBe(true);
     expect(bySlug.get("ninja-saga")?.companionPackageName).toBe(
@@ -80,31 +90,16 @@ describe("@flash-arcade/android playability gating", () => {
       "org.flasharcade.air.bym",
     );
 
-    // PC Desktop-only titles must be blocked on Android
-    for (const pcOnlySlug of [
-      "social-empires",
-      "social-wars",
-      "farmville",
-      "pet-society",
-      "millionaire-city",
-    ]) {
-      const info = bySlug.get(pcOnlySlug);
-      expect(info?.kind, pcOnlySlug).toBe("desktop-only");
-      expect(info?.playable, pcOnlySlug).toBe(false);
-      expect(info?.reason, pcOnlySlug).toContain("FlashArcade-Setup.exe");
-    }
-
-    // Deferred post-v1 titles
-    for (const deferredSlug of ["car-town", "tetris-battle", "neon-nights-club"]) {
-      const info = bySlug.get(deferredSlug);
-      expect(info?.kind, deferredSlug).toBe("deferred");
-      expect(info?.playable, deferredSlug).toBe(false);
-    }
+    // PC Desktop-only title must be blocked on Android
+    const fv = bySlug.get("farmville");
+    expect(fv?.kind).toBe("desktop-only");
+    expect(fv?.playable).toBe(false);
+    expect(fv?.reason).toContain("FlashArcade-Setup.exe");
   });
 
   it("dynamically respects live deliveryChannels containing 'Android'", () => {
     const promoted = classifyTitleForAndroid({
-      slug: "social-empires",
+      slug: "farmville",
       deliveryChannels: ["Desktop", "Android"],
       clientRuntimes: ["Ruffle WASM"],
     });
@@ -448,16 +443,22 @@ describe("@flash-arcade/android UI rendering & touch controller", () => {
     expect(styles).not.toMatch(/transition:\s*all\b/i);
   });
 
-  it("renders Android Arcade Floor defaulting to the 5 Android-playable Titles", () => {
+  it("renders Android Arcade Floor defaulting to the 12 Android-playable Titles", () => {
     const html = renderToStaticMarkup(<AndroidApp />);
-    expect(html).toContain("Playable on Android (5)");
+    expect(html).toContain("Playable on Android (12)");
     expect(html).toContain("Empires &amp; Allies");
+    expect(html).toContain("Social Empires");
+    expect(html).toContain("Social Wars");
+    expect(html).toContain("Pet Society");
     expect(html).toContain("Restaurant City");
+    expect(html).toContain("Millionaire City");
     expect(html).toContain("Wild Ones");
     expect(html).toContain("Ninja Saga");
     expect(html).toContain("Backyard Monsters");
-    // PC-only titles are hidden by default filter
-    expect(html).not.toContain('data-title="social-empires"');
+    expect(html).toContain("Torque Yard");
+    expect(html).toContain("Tetris Battle");
+    expect(html).toContain("Neon Nights Club");
+    // PC-only title (FarmVille) is hidden by default filter
     expect(html).not.toContain('data-title="farmville"');
   });
 
@@ -467,15 +468,7 @@ describe("@flash-arcade/android UI rendering & touch controller", () => {
     expect(html).toContain("PC Desktop Only (Windows Flash 32)");
     expect(html).toContain("FlashArcade-Setup.exe");
     expect(html).toContain("Requires PC Desktop App");
-    for (const pcSlug of [
-      "social-empires",
-      "social-wars",
-      "farmville",
-      "pet-society",
-      "millionaire-city",
-    ]) {
-      expect(html, pcSlug).toContain(`data-title="${pcSlug}"`);
-    }
+    expect(html).toContain('data-title="farmville"');
   });
 
   it("renders GameStage with TouchController enabled by default for Wild Ones", () => {

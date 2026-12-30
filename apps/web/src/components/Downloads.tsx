@@ -295,13 +295,13 @@ export function Downloads({ player, titles, config, target, resume, onSignIn }: 
       <div className="downloads-grid">
         <ReleaseCard channel="Desktop" download={downloads.Desktop} loading={loading}>
           <p>
-            Play all 10 Titles on Windows. Run the installer, sign in, and select a Title. Wild Ones opens on
-            Web.
+            Play all 13 Titles on Windows. Run the installer, sign in, and select a Title. Web-native HTML5
+            Titles and Wild Ones open on Web.
           </p>
           <dl className="download-meta">
             <dt>Flash Player 32</dt>
             <dd>
-              Social Empires, Social Wars, FarmVille, Pet Society, Millionaire City, Backyard Monsters,
+              FarmVille, Backyard Monsters, Social Empires, Social Wars, Pet Society, Millionaire City,
               Empires &amp; Allies and Restaurant City
             </dd>
             <dt>Adobe AIR</dt>
@@ -314,14 +314,17 @@ export function Downloads({ player, titles, config, target, resume, onSignIn }: 
             Friends.
           </p>
           <dl className="download-meta">
-            <dt>Built-in Ruffle WASM with touch controls</dt>
-            <dd>Empires &amp; Allies, Restaurant City and Wild Ones</dd>
+            <dt>Built-in Ruffle WASM &amp; Native HTML5 WebView</dt>
+            <dd>
+              Empires &amp; Allies, Social Empires, Social Wars, Pet Society, Restaurant City, Millionaire
+              City, Wild Ones, Torque Yard, Tetris Battle and Neon Nights Club
+            </dd>
             <dt>Native Adobe AIR handoff</dt>
             <dd>Ninja Saga and Backyard Monsters</dd>
             <dt>Windows Desktop only</dt>
             <dd>
-              Social Empires, Social Wars, FarmVille, Pet Society and Millionaire City require Flash Player 32
-              and cannot run on Android.
+              FarmVille requires Windows Flash Player 32 PPAPI in FlashArcade-Setup.exe and cannot run on
+              Android.
             </dd>
           </dl>
           {companions.length > 0 && (

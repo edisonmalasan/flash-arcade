@@ -398,7 +398,7 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     await app.close();
   });
 
-  it("discovers all 10 integrated Flash Titles from titles/, keeps 3 Tier 3 Titles deferred, and dispatches save resets", async () => {
+  it("discovers all 13 integrated Titles from titles/, launches every Title, and dispatches save resets", async () => {
     const repoTitlesDir = path.resolve(
       path.dirname(fileURLToPath(import.meta.url)),
       "..",
@@ -427,18 +427,10 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     expect(titles).toHaveLength(13);
 
     const integrated = titles.filter((t) => t.integrated);
-    expect(integrated).toHaveLength(10);
-    expect(integrated.every((t) => t.tier <= 2 && t.effectiveAvailability === "Online")).toBe(true);
+    expect(integrated).toHaveLength(13);
+    expect(integrated.every((t) => t.effectiveAvailability === "Online")).toBe(true);
 
-    const deferred = titles.filter((t) => t.wave === "deferred");
-    expect(deferred.map((t) => t.slug).sort()).toEqual([
-      "car-town",
-      "neon-nights-club",
-      "tetris-battle",
-    ]);
-    expect(deferred.every((t) => !t.integrated && t.effectiveAvailability === "Offline")).toBe(true);
-
-    // Register & login a Player to verify launching every integrated Title + blocking deferred Titles
+    // Register & login a Player to verify launching every integrated Title
     await app.inject({
       method: "POST",
       url: "/api/auth/signup",
@@ -469,7 +461,7 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
         headers: { cookie: `fa_session=${cookie}` },
         payload: { channel },
       });
-      expect(launch.statusCode).toBe(200);
+      expect(launch.statusCode, t.slug).toBe(200);
       if (channel === "Desktop") {
         const parsed = parseLauncherDeepLink(launch.json().launchUrl);
         expect(parsed.titleSlug).toBe(t.slug);
@@ -478,15 +470,6 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
         expect(launch.json().launchUrl).toContain(`://${t.slug}.play.`);
       }
     }
-
-    // Deferred Tier 3 Title cannot be launched
-    const blockedTier3 = await app.inject({
-      method: "POST",
-      url: "/api/titles/tetris-battle/launch",
-      headers: { cookie: `fa_session=${cookie}` },
-      payload: { channel: "Web" },
-    });
-    expect(blockedTier3.statusCode).toBe(503);
 
     // Save reset invokes downstream resetDispatcher
     const resetRes = await app.inject({
@@ -1151,14 +1134,14 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     expect(nsLaunch.json().launchUrl).toContain("pkg=org.flasharcade.air.ninjasaga");
 
     // Desktop-only Title rejects Android channel
-    const seLaunch = await app.inject({
+    const fvLaunch = await app.inject({
       method: "POST",
-      url: "/api/titles/social-empires/launch",
+      url: "/api/titles/farmville/launch",
       headers: { authorization: `Bearer ${androidToken}` },
       payload: { channel: "Android" },
     });
-    expect(seLaunch.statusCode).toBe(400);
-    expect(seLaunch.json().error.code).toBe("CHANNEL_NOT_SUPPORTED");
+    expect(fvLaunch.statusCode).toBe(400);
+    expect(fvLaunch.json().error.code).toBe("CHANNEL_NOT_SUPPORTED");
 
     await app.close();
   });

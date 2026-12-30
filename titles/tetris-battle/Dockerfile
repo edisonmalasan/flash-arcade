@@ -17,5 +17,5 @@ COPY titles/tetris-battle/*.manifest.json ./titles/tetris-battle/
 RUN mkdir /data && chown node:node /data
 ENV FA_TETRIS_BATTLE_DATA_DIR=/data
 USER node
-EXPOSE 5061
+EXPOSE 5064
 CMD ["node", "titles/tetris-battle/adapter/server.mjs"]
