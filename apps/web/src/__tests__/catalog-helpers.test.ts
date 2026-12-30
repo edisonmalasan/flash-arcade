@@ -4,7 +4,10 @@ import {
   canPlayerLaunchTitle,
   featuredTitle,
   filterCatalogTitles,
+  rosterPosition,
   selectPreferredChannel,
+  swipeStep,
+  verticalStep,
 } from "../catalog-helpers.js";
 
 function sampleTitle(overrides: Partial<CatalogTitleSummary> = {}): CatalogTitleSummary {
@@ -58,6 +61,31 @@ describe("@flash-arcade/web catalog helpers", () => {
 });
 
 describe("Arcade Floor", () => {
+  it("keeps the 1P cursor inside the visible page, including the last partial row", () => {
+    expect(rosterPosition(0, 13)).toEqual({ start: 0, end: 8, column: 0, row: 0 });
+    expect(rosterPosition(7, 13)).toEqual({ start: 0, end: 8, column: 3, row: 1 });
+    expect(rosterPosition(8, 13)).toEqual({ start: 8, end: 13, column: 0, row: 0 });
+    expect(rosterPosition(12, 13)).toEqual({ start: 8, end: 13, column: 0, row: 1 });
+    expect(rosterPosition(2, 3)).toEqual({ start: 0, end: 3, column: 2, row: 0 });
+  });
+
+  it("accepts short flicks and long swipes, ignoring taps, vertical scroll and a flick back", () => {
+    expect(swipeStep(-24, 3, -0.7)).toBe(1);
+    expect(swipeStep(70, 10, 0)).toBe(-1);
+    expect(swipeStep(7, 0, 0.9)).toBe(0);
+    expect(swipeStep(-35, 0, 0)).toBe(0);
+    expect(swipeStep(65, 70, 0.8)).toBe(0);
+    expect(swipeStep(-80, 2, 0.9)).toBe(0);
+  });
+
+  it("moves vertically within the active roster page and handles its wide final portrait", () => {
+    expect(verticalStep(2, 13, true)).toBe(4);
+    expect(verticalStep(6, 13, false)).toBe(-4);
+    expect(verticalStep(11, 13, true)).toBe(1);
+    expect(verticalStep(12, 13, false)).toBe(-4);
+    expect(verticalStep(12, 13, true)).toBe(0);
+  });
+
   const desktop = sampleTitle({
     slug: "social-empires",
     name: "Social Empires",
@@ -81,6 +109,15 @@ describe("Arcade Floor", () => {
     expect(featuredTitle([offline, desktop], "missing")).toBe(desktop);
     expect(featuredTitle([offline])).toBe(offline);
     expect(featuredTitle([])).toBeUndefined();
+  });
+
+  it("prefers Desktop inside the launcher, keeping Web-only Titles and manual selections available", () => {
+    const webOnly = sampleTitle({ slug: "wild-ones", deliveryChannels: ["Web"] });
+    expect(selectPreferredChannel(web, "Desktop")).toBe("Desktop");
+    expect(selectPreferredChannel(webOnly, "Desktop")).toBe("Web");
+    expect(featuredTitle([webOnly, desktop], undefined, "Desktop")).toBe(desktop);
+    expect(featuredTitle([webOnly, desktop], "wild-ones", "Desktop")).toBe(webOnly);
+    expect(featuredTitle([webOnly, offline], undefined, "Desktop")).toBe(webOnly);
   });
 
   it("never launches deferred Titles, even with an availability override", () => {

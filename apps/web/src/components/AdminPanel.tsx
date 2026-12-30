@@ -6,7 +6,21 @@ import type {
   TitleGrantResource,
 } from "@flash-arcade/shared";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { hubApi, type TitleGrantCapabilitiesResponse } from "../api.js";
+import type { TitleGrantCapabilitiesResponse } from "../api.js";
+import { useHub } from "../HubContext.js";
+
+import { Icon } from "./Icon.js";
+import { AvailabilityBoard } from "./AvailabilityBoard.js";
+
+function Balance({ grant }: { grant: AdminGrantAuditRecord }) {
+  if (grant.beforeBalance === null || grant.afterBalance === null) return <>—</>;
+  return (
+    <span className="balance number">
+      <span>{grant.beforeBalance.toLocaleString()}</span> →{" "}
+      <strong>{grant.afterBalance.toLocaleString()}</strong>
+    </span>
+  );
+}
 
 interface AdminPanelProps {
   titles: CatalogTitleSummary[];
@@ -16,12 +30,14 @@ interface AdminPanelProps {
 }
 
 export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: AdminPanelProps) {
+  const { api: hubApi } = useHub();
   const integratedTitles = useMemo(() => titles.filter((t) => t.integrated), [titles]);
 
   // Player search state
   const [playerQuery, setPlayerQuery] = useState("");
   const [playerResults, setPlayerResults] = useState<PlayerPublic[]>([]);
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerPublic | null>(null);
+  const playerRequest = useRef(0);
   const [searchingPlayers, setSearchingPlayers] = useState(false);
 
   // Title grant capabilities state
@@ -37,11 +53,21 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
   const [itemId, setItemId] = useState("");
   const [characterId, setCharacterId] = useState("");
   const [reason, setReason] = useState("");
+  const receiptRef = useRef<HTMLDivElement>(null);
+  const [receipt, setReceipt] = useState<{
+    grant: AdminGrantAuditRecord;
+    title: string;
+    resource: string;
+  } | null>(null);
+  useEffect(() => {
+    if (receipt) receiptRef.current?.scrollIntoView({ block: "nearest" });
+  }, [receipt]);
   const [submittingGrant, setSubmittingGrant] = useState(false);
-  const [revokingSession, setRevokingSession] = useState(false);
+  const [clearingSession, setClearingSession] = useState(false);
 
   // Audit log state
   const [auditFilterSlug, setAuditFilterSlug] = useState("");
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [auditRows, setAuditRows] = useState<AdminGrantAuditRecord[]>([]);
   const auditRequest = useRef(0);
   const selectedAuditFilter = useRef("");
@@ -53,20 +79,29 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
   }, [capabilities, selectedResourceKey]);
 
   async function loadPlayers(q: string) {
+    const current = ++playerRequest.current;
     setSearchingPlayers(true);
     try {
       const res = await hubApi.searchAdminPlayers(q);
-      setPlayerResults(res.players);
+      if (current === playerRequest.current) setPlayerResults(res.players);
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Failed to search Players.");
+      if (current === playerRequest.current)
+        onError(err instanceof Error ? err.message : "Failed to search Players.");
     } finally {
-      setSearchingPlayers(false);
+      if (current === playerRequest.current) setSearchingPlayers(false);
     }
+  }
+
+  function filterHistory(slug: string) {
+    setAuditFilterSlug(slug);
+    setAuditRows([]);
+    void loadAuditHistory(slug);
   }
 
   async function loadAuditHistory(slugFilter = selectedAuditFilter.current) {
     selectedAuditFilter.current = slugFilter;
     const current = ++auditRequest.current;
+    setLoadingHistory(true);
     try {
       const res = await hubApi.listAdminGrants({
         ...(slugFilter ? { titleSlug: slugFilter } : {}),
@@ -76,6 +111,8 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     } catch (err) {
       if (current !== auditRequest.current) return;
       onError(err instanceof Error ? err.message : "Failed to load Admin Grant audit history.");
+    } finally {
+      if (current === auditRequest.current) setLoadingHistory(false);
     }
   }
 
@@ -148,25 +185,6 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     }
   }
 
-  async function handleRevokeTitleSession() {
-    if (!selectedPlayer || !selectedSlug) return;
-    setRevokingSession(true);
-    onError(null);
-    onStatus(null);
-    try {
-      const res = await hubApi.revokeAdminTitleSession(selectedPlayer.id, selectedSlug);
-      onStatus(
-        res.revoked
-          ? `Revoked stale Title Session for ${selectedPlayer.username} in ${capabilities?.titleName ?? selectedSlug}.`
-          : `No active core Title Session was recorded for ${selectedPlayer.username} in ${capabilities?.titleName ?? selectedSlug}.`,
-      );
-    } catch (err) {
-      onError(err instanceof Error ? err.message : "Could not revoke Title Session.");
-    } finally {
-      setRevokingSession(false);
-    }
-  }
-
   async function handleGrantSubmit(e: FormEvent) {
     e.preventDefault();
     onError(null);
@@ -195,6 +213,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
       return;
     }
 
+    setReceipt(null);
     setSubmittingGrant(true);
     try {
       const res = await hubApi.submitAdminGrant({
@@ -209,16 +228,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
             : null,
         reason: reason.trim(),
       });
-      const balanceNote =
-        res.grant.beforeBalance !== null && res.grant.afterBalance !== null
-          ? ` (balance ${res.grant.beforeBalance.toLocaleString()} → ${res.grant.afterBalance.toLocaleString()})`
-          : "";
-      const sessionNote = res.grant.activeSessionRevoked
-        ? " Active Title Session was safely revoked before write."
-        : " No Title Session was revoked.";
-      onStatus(
-        `Granted ${res.grant.amount} ${selectedResource.label} to ${res.grant.targetUsername} in ${capabilities?.titleName ?? selectedSlug}${balanceNote}.${sessionNote}`,
-      );
+      setReceipt({ grant: res.grant, title: capabilities.titleName, resource: selectedResource.label });
       setReason("");
     } catch (err) {
       onError(err instanceof Error ? err.message : "Admin Grant failed.");
@@ -232,77 +242,97 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     capabilities?.adminGrants.requiresCharacterId || selectedResource?.requiresCharacterId,
   );
 
+  const policy = capabilities?.titleSlug === selectedSlug ? capabilities.adminGrants : null;
+
+  async function clearStaleSession() {
+    if (!selectedPlayer || policy?.activeSessionPolicy !== "reject_if_active" || clearingSession || submittingGrant) return;
+    const subject = `${selectedPlayer.username} in ${capabilities?.titleName ?? selectedSlug}`;
+    setClearingSession(true);
+    onStatus(null);
+    try {
+      const { revoked } = await hubApi.revokePlayerTitleSession(selectedPlayer.id, selectedSlug);
+      onStatus(revoked ? `Cleared the stale Title Session for ${subject}.` : `No active Title Session for ${subject}.`);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : "Couldn’t clear the Title Session.");
+    } finally {
+      setClearingSession(false);
+    }
+  }
   return (
     <main className="admin-view">
-      <h1>Admin Operations</h1>
-
+      <div className="toolbar operator-heading">
+        <h1>Admin operations</h1>
+        <div className="jump-links">
+          <a href="#grant-history">Grant history</a>
+          <a href="#availability">Title availability</a>
+        </div>
+      </div>
       <section className="admin-section" aria-label="Progress-Safe Admin Grants">
-        <h2>Progress-Safe Admin Grants</h2>
+        <h2>Progress-safe Admin Grants</h2>
         <p className="muted">
-          Add only declared resources to a Player’s Game Save. Each request is checked against the Title’s
-          limits and recorded in the audit history.
+          Each Admin Grant adds a declared resource to a Game Save and records the change in the audit
+          history.
         </p>
-
         <div className="admin-grid">
-          <div className="panel admin-card">
-            <h3>
-              <span className="plate">01</span> Select Target Player
-            </h3>
+          <div className="roster">
+            <h3>Target Player</h3>
             <form className="inline-form" onSubmit={handlePlayerSearchSubmit}>
-              <input
-                aria-label="Search Players"
-                value={playerQuery}
-                onChange={(e) => setPlayerQuery(e.target.value)}
-                placeholder="Search username, email, or UUID"
-              />
-              <button type="submit" className="secondary-btn" disabled={searchingPlayers}>
-                {searchingPlayers ? "Searching..." : "Search"}
+              <label className="search">
+                <Icon name="search" />
+                <input
+                  aria-label="Search Players"
+                  value={playerQuery}
+                  onChange={(e) => setPlayerQuery(e.target.value)}
+                  placeholder="Username, email or UUID"
+                />
+              </label>
+              <button type="submit" disabled={searchingPlayers}>
+                Search
               </button>
             </form>
-
-            {selectedPlayer && (
-              <div className="selected-target">
-                <strong>Target Player · {selectedPlayer.username}</strong>
-                <span className="muted small">
-                  {selectedPlayer.email} · {selectedPlayer.role} <code>{selectedPlayer.id}</code>
-                </span>
-              </div>
-            )}
-
-            <ul className="player-list">
+            <ul className="player-list" aria-busy={searchingPlayers}>
               {playerResults.map((p) => (
-                <li
-                  key={p.id}
-                  className={selectedPlayer?.id === p.id ? "player-row selected" : "player-row"}
-                >
+                <li key={p.id} className="player-row">
                   <div>
                     <strong>{p.username}</strong>
-                    <span className="muted small">
-                      {p.email} · {p.role}
-                      {p.banned ? " · BANNED" : ""}
-                    </span>
+                    <div className="small muted">{p.email}</div>
+                    <div className="small muted">
+                      {p.role}
+                      {p.banned ? " · Banned" : ""}
+                    </div>
                   </div>
                   <button
                     type="button"
                     aria-pressed={selectedPlayer?.id === p.id}
-                    disabled={submittingGrant}
-                    className={selectedPlayer?.id === p.id ? "primary-btn" : "secondary-btn"}
+                    disabled={submittingGrant || clearingSession}
                     onClick={() => setSelectedPlayer(p)}
                   >
-                    {selectedPlayer?.id === p.id ? "Selected" : "Select"}
+                    {selectedPlayer?.id === p.id ? (
+                      <>
+                        <Icon name="check" />
+                        Selected
+                      </>
+                    ) : (
+                      "Select"
+                    )}
                   </button>
                 </li>
               ))}
-              {playerResults.length === 0 && <li className="muted small">No matching Players found.</li>}
+              {!playerResults.length && (
+                <li className="muted small">{searchingPlayers ? "Searching…" : "No matching Players"}</li>
+              )}
             </ul>
+            {selectedPlayer && (
+              <div className="selected-target">
+                <span className="small muted">Player ID · {selectedPlayer.username}</span>
+                <code>{selectedPlayer.id}</code>
+              </div>
+            )}
           </div>
-
-          <div className="panel admin-card">
-            <h3>
-              <span className="plate">02</span> Configure Safe Grant
-            </h3>
-            <form className="auth-form" onSubmit={handleGrantSubmit}>
-              <fieldset disabled={submittingGrant}>
+          <div className="grant">
+            <h3>Grant details</h3>
+            <form onSubmit={handleGrantSubmit}>
+              <fieldset disabled={submittingGrant || clearingSession}>
                 <label>
                   Title
                   <select
@@ -317,67 +347,58 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                     ))}
                   </select>
                 </label>
-
-                {loadingCaps && <p className="muted small">Loading Title grant capabilities...</p>}
-
-                {capabilities && !capabilities.adminGrants.supported && (
-                  <div className="banner err">
-                    {capabilities.titleName} has not declared progress-safe Admin Grant capabilities yet.
+                {loadingCaps && (
+                  <p role="status" className="small muted">
+                    Loading grant limits…
+                  </p>
+                )}
+                {policy?.activeSessionPolicy === "reject_if_active" && selectedPlayer && (
+                  <div className="session-action">
+                    <p className="small muted">If <strong>{selectedPlayer.username}</strong> has closed {capabilities?.titleName} and the grant is still blocked, clear the stale Title Session.</p>
+                    <button type="button" onClick={clearStaleSession}>
+                      {clearingSession ? "Clearing Title Session…" : "Clear Stale Title Session"}
+                    </button>
                   </div>
                 )}
-
-                {capabilities && capabilities.adminGrants.supported && (
+                {policy && !policy.supported && (
+                  <div className="banner err">
+                    {capabilities?.titleName} hasn’t declared any safe resources for Admin Grants.
+                  </div>
+                )}
+                {policy?.supported && (
                   <>
-                    <aside className="inset safety muted small">
-                      <strong>Safety invariants</strong>
-                      {capabilities.adminGrants.safetyNotes && (
-                        <p>{capabilities.adminGrants.safetyNotes}</p>
-                      )}
-                      <p>
-                        Title Session policy · <code>{capabilities.adminGrants.activeSessionPolicy}</code>
-                      </p>
-                      {capabilities.adminGrants.activeSessionPolicy === "reject_if_active" &&
-                        selectedPlayer && (
-                          <p>
-                            <button
-                              type="button"
-                              className="secondary-btn"
-                              disabled={revokingSession}
-                              onClick={() => void handleRevokeTitleSession()}
-                            >
-                              {revokingSession
-                                ? "Clearing Title Session…"
-                                : `Clear Stale Title Session for ${selectedPlayer.username}`}
-                            </button>
-                          </p>
-                        )}
-                      {capabilities.adminGrants.excludedFields.length > 0 && (
-                        <p>
-                          <strong>Intentionally excluded</strong>{" "}
-                          {capabilities.adminGrants.excludedFields.join(", ")}
-                        </p>
-                      )}
-                    </aside>
-
-                    <label>
-                      Safe Resource / Item
-                      <select
-                        aria-label="Safe Resource"
-                        value={selectedResourceKey}
-                        onChange={(e) => handleResourceChange(e.target.value)}
-                      >
-                        {capabilities.adminGrants.resources.map((r) => (
-                          <option key={r.key} value={r.key}>
-                            {r.label} · {r.kind}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
+                    <div className="grant-fields">
+                      <label>
+                        Safe resource
+                        <select
+                          aria-label="Safe Resource"
+                          value={selectedResourceKey}
+                          onChange={(e) => handleResourceChange(e.target.value)}
+                        >
+                          {policy.resources.map((r) => (
+                            <option key={r.key} value={r.key}>
+                              {r.label} · {r.kind}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Amount
+                        <input
+                          aria-label="Grant Amount"
+                          type="number"
+                          min={selectedResource?.minAmount ?? 1}
+                          max={selectedResource?.maxAmount ?? 1000000}
+                          value={amount}
+                          onChange={(e) => setAmount(e.target.value)}
+                          aria-describedby="grant-limits"
+                          required
+                        />
+                      </label>
+                    </div>
                     {selectedResource && (
-                      <p className="muted small">
-                        {selectedResource.description}
-                        <span className="limits">
+                      <div id="grant-limits" className="small muted">
+                        <div className="limits">
                           <span>
                             Min <b className="number">{selectedResource.minAmount.toLocaleString()}</b>
                           </span>
@@ -390,23 +411,10 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                               {selectedResource.maxTotalBalance?.toLocaleString() ?? "Undeclared"}
                             </b>
                           </span>
-                        </span>
-                      </p>
+                        </div>
+                        {selectedResource.description}
+                      </div>
                     )}
-
-                    <label>
-                      Amount
-                      <input
-                        aria-label="Grant Amount"
-                        type="number"
-                        min={selectedResource?.minAmount ?? 1}
-                        max={selectedResource?.maxAmount ?? 1000000}
-                        value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
-                        required
-                      />
-                    </label>
-
                     {selectedResource?.requiresItemId && (
                       <label>
                         Item ID
@@ -436,7 +444,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
 
                     {needsCharacter && (
                       <label>
-                        Character Slot / ID
+                        Character ID
                         <input
                           aria-label="Character ID"
                           value={characterId}
@@ -448,51 +456,96 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                     )}
 
                     <label>
-                      Audit Reason (required)
+                      Audit reason
                       <input
                         aria-label="Grant Reason"
                         value={reason}
                         onChange={(e) => setReason(e.target.value)}
-                        placeholder="e.g., Tournament reward"
+                        placeholder="Reason for this grant"
                         minLength={3}
                         maxLength={280}
                         required
                       />
                     </label>
 
-                    <button
-                      type="submit"
-                      className="primary-btn"
-                      disabled={submittingGrant || !selectedPlayer || !selectedResource || loadingCaps}
-                    >
-                      {submittingGrant ? "Submitting Grant…" : "Submit Admin Grant"}
-                    </button>
-                    {selectedPlayer && (
-                      <p className="muted small">
-                        Target Player · <strong>{selectedPlayer.username}</strong> ·{" "}
-                        {capabilities.titleName}
+                    <aside className="safety small muted">
+                      <strong>Safety invariants</strong>
+                      {policy.safetyNotes && <p>{policy.safetyNotes}</p>}
+                      <p>
+                        Title Session policy · <code>{policy.activeSessionPolicy}</code>
                       </p>
-                    )}
+                      {policy.excludedFields.length > 0 && (
+                        <details key={selectedSlug}>
+                          <summary>
+                            Intentionally excluded{" "}
+                            <span className="number">{policy.excludedFields.length}</span>
+                          </summary>
+                          <p>{policy.excludedFields.join(", ")}</p>
+                        </details>
+                      )}
+                    </aside>
+                    <div className="submit-line">
+                      <div aria-live="polite">
+                        {selectedPlayer ? (
+                          <>
+                            <strong>{selectedPlayer.username}</strong>
+                            <div className="small muted">
+                              {capabilities?.titleName} · {selectedResource?.label} +{amount}
+                            </div>
+                          </>
+                        ) : (
+                          <span className="muted small">Select a target Player</span>
+                        )}
+                      </div>
+                      <button
+                        type="submit"
+                        className="primary-btn"
+                        disabled={submittingGrant || !selectedPlayer || !selectedResource || loadingCaps}
+                      >
+                        {submittingGrant ? "Submitting…" : "Submit Admin Grant"}
+                      </button>
+                    </div>
                   </>
                 )}
               </fieldset>
             </form>
           </div>
         </div>
+        {receipt && (
+          <div className="receipt grant-receipt" role="status" ref={receiptRef}>
+            <div className="toolbar">
+              <h3>Admin Grant · {receipt.grant.outcome}</h3>
+              <button className="ghost" aria-label="Dismiss grant receipt" onClick={() => setReceipt(null)}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <div>
+              {receipt.grant.targetUsername} · {receipt.title} · {receipt.resource} +
+              {receipt.grant.amount.toLocaleString()}
+            </div>
+            <div className="stub">
+              <div>
+                <span className="small muted">Balance</span>
+                <Balance grant={receipt.grant} />
+              </div>
+              <p className="small muted">
+                {receipt.grant.activeSessionRevoked
+                  ? "Active Title Session revoked before the write."
+                  : "No Title Session was revoked."}
+              </p>
+            </div>
+          </div>
+        )}
       </section>
 
-      <section className="admin-section" aria-label="Admin Grant Audit History">
+      <section className="admin-section" id="grant-history" aria-label="Admin Grant Audit History">
         <div className="toolbar">
-          <h2>Admin Grant Audit History</h2>
-          <div className="filters">
+          <h2>Admin Grant audit history</h2>
+          <div className="audit-controls">
             <select
               aria-label="Filter Audit by Title"
               value={auditFilterSlug}
-              onChange={(e) => {
-                setAuditFilterSlug(e.target.value);
-                setAuditRows([]);
-                void loadAuditHistory(e.target.value);
-              }}
+              onChange={(e) => filterHistory(e.target.value)}
             >
               <option value="">All Titles</option>
               {titles.map((t) => (
@@ -503,16 +556,17 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
             </select>
             <button
               type="button"
-              className="secondary-btn"
+              disabled={loadingHistory}
               onClick={() => void loadAuditHistory(auditFilterSlug)}
             >
+              <Icon name="reset" />
               Refresh
             </button>
           </div>
         </div>
 
         <div className="table-wrap">
-          <table className="audit-table">
+          <table className="audit-table" aria-busy={loadingHistory}>
             <thead>
               <tr>
                 <th>Time</th>
@@ -537,39 +591,41 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                     {titles.find((t) => t.slug === row.titleSlug)?.name ?? row.titleSlug}
                   </td>
                   <td data-label="Grant">
-                    <code>
-                      {row.resourceKey} +{row.amount.toLocaleString()}
-                    </code>
-                    {row.itemId ? ` (${row.itemId})` : ""}
-                    {row.characterId ? ` [char:${row.characterId}]` : ""}
+                    <div>
+                      <code>
+                        {row.resourceKey} +{row.amount.toLocaleString()}
+                      </code>
+                      {row.itemId ? ` (${row.itemId})` : ""}
+                      {row.characterId ? ` [char ${row.characterId}]` : ""}
+                    </div>
                   </td>
-                  <td data-label="Balance" className="number">
-                    {row.beforeBalance !== null && row.afterBalance !== null
-                      ? `${row.beforeBalance.toLocaleString()} → ${row.afterBalance.toLocaleString()}`
-                      : "—"}
+                  <td data-label="Balance">
+                    <Balance grant={row} />
                   </td>
                   <td data-label="Reason">{row.reason}</td>
                   <td data-label="Outcome">
-                    <span
-                      className={`pill ${
-                        row.outcome === "succeeded"
-                          ? "status-online"
-                          : row.outcome === "rejected"
-                            ? "status-maintenance"
-                            : "status-offline"
-                      }`}
-                    >
-                      {row.outcome}
-                    </span>
-                    {row.outcomeMessage && <div className="muted small">{row.outcomeMessage}</div>}
-                    {row.activeSessionRevoked && <div className="small">Title Session revoked</div>}
+                    <div>
+                      <span
+                        className={`pill ${
+                          row.outcome === "succeeded"
+                            ? "status-online"
+                            : row.outcome === "rejected"
+                              ? "status-maintenance"
+                              : "status-offline"
+                        }`}
+                      >
+                        {row.outcome}
+                      </span>
+                      {row.outcomeMessage && <div className="muted small">{row.outcomeMessage}</div>}
+                      {row.activeSessionRevoked && <div className="small">Title Session revoked</div>}
+                    </div>
                   </td>
                 </tr>
               ))}
               {auditRows.length === 0 && (
                 <tr>
                   <td colSpan={8} className="muted">
-                    No Admin Grant records yet.
+                    {loadingHistory ? "Loading audit history…" : "No Admin Grant records yet."}
                   </td>
                 </tr>
               )}
@@ -578,80 +634,13 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
         </div>
       </section>
 
-      <section className="admin-section" aria-label="Title Availability Controls">
-        <div className="toolbar">
-          <h2>Title Availability Controls</h2>
-          <button type="button" onClick={onTitlesChanged}>
-            Refresh status
-          </button>
-        </div>
-        <div className="table-wrap">
-          <table className="audit-table switchboard">
-            <thead>
-              <tr>
-                <th>Title</th>
-                <th>Tier / Wave</th>
-                <th>Health probe</th>
-                <th>Effective</th>
-                <th>Desired availability</th>
-              </tr>
-            </thead>
-            <tbody>
-              {titles.map((t) => (
-                <tr key={t.slug}>
-                  <td data-label="Title">
-                    <strong>{t.name}</strong>
-                    <div className="muted small">{t.slug}</div>
-                  </td>
-                  <td data-label="Tier / Wave">
-                    Tier {t.tier} · {t.wave}
-                  </td>
-                  <td data-label="Health probe">
-                    <span
-                      className={`led status-${t.healthStatus === "ok" ? "online" : t.healthStatus === "degraded" ? "offline" : "maintenance"}`}
-                    >
-                      {t.healthStatus}
-                    </span>
-                    <time className="small muted">
-                      {t.lastHealthCheckAt
-                        ? new Date(t.lastHealthCheckAt).toLocaleString()
-                        : "No probe yet"}
-                    </time>
-                  </td>
-                  <td data-label="Effective">
-                    <span className={`pill status-${t.effectiveAvailability.toLowerCase()}`}>
-                      {t.effectiveAvailability}
-                    </span>
-                    {t.desiredAvailability !== t.effectiveAvailability && (
-                      <span className="muted small"> (desired: {t.desiredAvailability})</span>
-                    )}
-                  </td>
-                  <td data-label="Desired availability">
-                    <div
-                      className="row-btns"
-                      role="group"
-                      aria-label={`Desired availability for ${t.name}`}
-                    >
-                      {(["Online", "Maintenance", "Offline"] as const).map((state) => (
-                        <button
-                          key={state}
-                          type="button"
-                          disabled={updating}
-                          aria-pressed={t.desiredAvailability === state}
-                          className={t.desiredAvailability === state ? "primary-btn" : "secondary-btn"}
-                          onClick={() => void handleAvailabilityChange(t.slug, state)}
-                        >
-                          {state}
-                        </button>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <AvailabilityBoard
+        titles={titles}
+        updating={updating}
+        onChange={handleAvailabilityChange}
+        onRefresh={onTitlesChanged}
+        onHistory={filterHistory}
+      />
     </main>
   );
 }

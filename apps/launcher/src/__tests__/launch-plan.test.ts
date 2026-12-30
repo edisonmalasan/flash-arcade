@@ -1,10 +1,7 @@
+import { buildLauncherDeepLink } from "@flash-arcade/shared";
 import { describe, expect, it, vi } from "vitest";
 import { createLauncherApi } from "../api.js";
-import {
-  buildLocalSpawnPlan,
-  derivePlaySubdomainSuffix,
-  prepareDesktopLaunch,
-} from "../launch-plan.js";
+import { buildLocalSpawnPlan, derivePlaySubdomainSuffix, prepareDesktopLaunch } from "../launch-plan.js";
 
 describe("@flash-arcade/launcher", () => {
   it("validates a trusted flasharcade:// deep link and builds spawn plans matching Rust core", () => {
@@ -77,6 +74,7 @@ describe("@flash-arcade/launcher", () => {
       if (url.endsWith("/api/auth/login")) {
         return new Response(
           JSON.stringify({
+            sessionToken: "test-launcher-session",
             player: {
               id: "00000000-0000-4000-8000-000000000001",
               username: "player_one",
@@ -114,5 +112,33 @@ describe("@flash-arcade/launcher", () => {
     expect(launched.channel).toBe("Desktop");
     expect(launched.launchUrl).toContain("runner=flash-projector");
     expect(calls.every((c) => c.credentials === "include")).toBe(true);
+  });
+});
+
+describe("@flash-arcade/launcher launch plan", () => {
+  it("accepts valid *.play.<domain> deep links and builds the /_fa/redeem URL", () => {
+    const uri = buildLauncherDeepLink({
+      titleSlug: "social-empires",
+      ticket: "0123456789abcdef0123456789abcdef",
+      origin: "https://social-empires.play.flasharcade.local",
+      runner: "ppapi-kiosk",
+    });
+
+    const plan = prepareDesktopLaunch(uri, "play.flasharcade.local");
+    expect(plan.payload.titleSlug).toBe("social-empires");
+    expect(plan.payload.runner).toBe("ppapi-kiosk");
+    expect(plan.redeemUrl).toBe(
+      "https://social-empires.play.flasharcade.local/_fa/redeem?ticket=0123456789abcdef0123456789abcdef",
+    );
+  });
+
+  it("refuses deep links pointing to untrusted external origins", () => {
+    const uri = buildLauncherDeepLink({
+      titleSlug: "social-empires",
+      ticket: "0123456789abcdef0123456789abcdef",
+      origin: "https://evil.example.com",
+      runner: "ppapi-kiosk",
+    });
+    expect(() => prepareDesktopLaunch(uri, "play.flasharcade.local")).toThrow(/untrusted Title origin/i);
   });
 });

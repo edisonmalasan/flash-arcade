@@ -10,45 +10,53 @@
   font-weight: 700;
   font-display: swap;
 }
+/* Use the proposal's native Impact where present, with an offline condensed face elsewhere. */
 @font-face {
-  font-family: Silkscreen;
-  src: url("./fonts/silkscreen.woff2") format("woff2");
+  font-family: Anton;
+  src: url("./fonts/anton.woff2") format("woff2");
+  font-weight: 400;
   font-display: swap;
 }
 
 :root {
   color-scheme: dark;
-  --bg: #101115;
-  --well: #0b0c10;
-  --surface: #1a1c22;
-  --raised: #252830;
-  --hover: #343841;
-  --line: #353841;
-  --edge: #515562;
-  --text: #faf9f5;
-  --muted: #b3b8c6;
-  --accent: #ffce42;
-  --highlight: #ffe283;
-  --ink: #17150c;
-  --ok: #64efaf;
-  --warn: #ffca77;
-  --off: #ff9393;
+  --bg: #181619;
+  --ink: #101115;
+  --well: #201e25;
+  --surface: #302932;
+  --raised: #3a323b;
+  --hover: #4a3e49;
+  --line: #554b53;
+  --edge: #94888d;
+  --text: #fff7df;
+  --muted: #d7cdd2;
+  --subtle: #c3b7bc;
+  --accent: #ffdf49;
+  --highlight: #ffed89;
+  --red: #e52637;
+  --selected: #a4192b;
+  --ok: #75e6ad;
+  --warn: #ffca75;
+  --off: #ffa6a2;
   --ui: "Space Grotesk", "Segoe UI", sans-serif;
-  --display: "Chakra Petch", "Arial Black", sans-serif;
-  --plate: Silkscreen, Consolas, monospace;
+  --brand: "Chakra Petch", "Arial Black", sans-serif;
+  --display: Impact, Anton, "Arial Black", var(--brand);
   --mono: "Cascadia Mono", Consolas, monospace;
   --small: 0.8125rem;
   --body: 1rem;
-  --heading: 1.5rem;
-  --title: clamp(2rem, 4vw, 3.5rem);
+  --heading: clamp(1.5rem, 3vw, 2rem);
+  --title: clamp(2.375rem, 5vw, 3.5rem);
   --unit: 4px;
   --gap: calc(4 * var(--unit));
   --inset: calc(6 * var(--unit));
-  --radius-sm: 6px;
-  --radius: 10px;
-  --radius-lg: 16px;
+  --slant: skewX(-9deg);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --quick: 160ms;
+  --settle: 240ms;
+  --base-depth: 4px;
 }
 
+/* Cabinet trim belongs to the physical casing, never to text or status LEDs. */
 [data-title="empires-and-allies"] {
   --trim: #ffb54b;
 }

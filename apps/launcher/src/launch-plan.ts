@@ -1,7 +1,9 @@
 import {
   isAllowedPlayOrigin,
   parseLauncherDeepLink,
+  type CatalogTitleSummary,
   type DesktopRunnerKind,
+  type LaunchResponse,
   type LauncherDeepLinkPayload,
 } from "@flash-arcade/shared";
 
@@ -23,13 +25,22 @@ export function derivePlaySubdomainSuffix(hubUrl: string): string {
   try {
     const parsed = new URL(hubUrl);
     const host = parsed.hostname.toLowerCase();
-    if (host === "localhost" || host === "127.0.0.1") {
+    if (host === "localhost" || host === "127.0.0.1" || host === "[::1]") {
       return "play.localhost";
     }
     return `play.${host}`;
   } catch {
     return "play.flasharcade.local";
   }
+}
+
+// Local development supports the edge proxy and the API's standalone default.
+export function resolveSuffix(suffix: string, deepLink: string) {
+  if (suffix === "play.localhost") {
+    const origin = parseLauncherDeepLink(deepLink).origin;
+    if (isAllowedPlayOrigin(origin, "play.flasharcade.local")) return "play.flasharcade.local";
+  }
+  return suffix;
 }
 
 export function buildLocalSpawnPlan(
@@ -67,14 +78,7 @@ export function buildLocalSpawnPlan(
       return {
         runner: "adobe-air",
         executable: `${root}/adobe-air/fa-air-runner.exe`,
-        args: [
-          "--title-slug",
-          payload.titleSlug,
-          "--ticket",
-          payload.ticket,
-          "--origin",
-          normalizedOrigin,
-        ],
+        args: ["--title-slug", payload.titleSlug, "--ticket", payload.ticket, "--origin", normalizedOrigin],
       };
     case "none":
       throw new Error(`Title '${payload.titleSlug}' does not use a Desktop runner.`);
@@ -87,7 +91,16 @@ export function prepareDesktopLaunch(
   runtimeRoot = "./runtimes",
 ): ValidatedDesktopLaunch {
   const payload = parseLauncherDeepLink(deepLinkUrl);
-  if (!isAllowedPlayOrigin(payload.origin, playSubdomainSuffix)) {
+  const origin = new URL(payload.origin);
+  if (
+    !isAllowedPlayOrigin(payload.origin, playSubdomainSuffix) ||
+    origin.hostname !== `${payload.titleSlug}.${playSubdomainSuffix}` ||
+    origin.username ||
+    origin.password ||
+    origin.pathname !== "/" ||
+    origin.search ||
+    origin.hash
+  ) {
     throw new Error(`Refused untrusted Title origin: ${payload.origin}`);
   }
   const normalizedOrigin = payload.origin.replace(/\/+$/, "");
@@ -97,4 +110,23 @@ export function prepareDesktopLaunch(
     redeemUrl,
     spawnPlan: buildLocalSpawnPlan(payload, playSubdomainSuffix, runtimeRoot),
   };
+}
+
+export function validateIssuedLaunch(
+  title: Pick<CatalogTitleSummary, "slug" | "desktopRunner">,
+  ticket: LaunchResponse,
+  suffix: string,
+) {
+  const plan = prepareDesktopLaunch(ticket.launchUrl, suffix);
+  if (
+    ticket.channel !== "Desktop" ||
+    ticket.titleSlug !== title.slug ||
+    plan.payload.titleSlug !== title.slug ||
+    plan.payload.runner !== title.desktopRunner ||
+    plan.payload.origin !== ticket.titleOrigin ||
+    plan.payload.ticket !== ticket.ticket
+  ) {
+    throw new Error("The Launch Ticket doesn’t match the selected Desktop Title.");
+  }
+  return plan;
 }

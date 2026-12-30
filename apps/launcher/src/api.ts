@@ -1,157 +1,91 @@
-import type {
-  CatalogTitleSummary,
-  LaunchResponse,
-  PlayerPublic,
-} from "@flash-arcade/shared";
+/// <reference types="vite/client" />
+import { createHubApi } from "../../web/src/api.js";
 
-export interface HubHealthResponse {
-  status: string;
-  service: string;
-  storageBackend?: string;
-  timestamp: string;
-}
+const HUB_KEY = "fa_launcher_hub_url";
 
-export class LauncherApiError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly code: string,
-    message: string,
+export function normalizeHubUrl(value: string) {
+  const url = new URL(value.trim());
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (
+    url.username ||
+    url.password ||
+    url.pathname !== "/" ||
+    url.search ||
+    url.hash ||
+    (url.protocol !== "https:" &&
+      !(url.protocol === "http:" && (local || url.origin === globalThis.location?.origin)))
   ) {
-    super(message);
+    throw new Error("Enter an HTTPS Web Hub address or a local HTTP address, without a path.");
   }
+  return url.origin;
 }
 
-export function normalizeHubUrl(raw: string): string {
-  const trimmed = raw.trim().replace(/\/+$/, "");
-  if (!trimmed) return "http://localhost:8080";
-  return trimmed;
-}
-
-const TOKEN_STORAGE_KEY = "fa_launcher_session_token";
-
-function readStoredToken(): string | null {
+export function initialHubUrl() {
   try {
-    return typeof sessionStorage !== "undefined" ? sessionStorage.getItem(TOKEN_STORAGE_KEY) : null;
+    const saved = localStorage.getItem(HUB_KEY);
+    if (saved) return normalizeHubUrl(saved);
   } catch {
-    return null;
+    // Private windows may disable storage, or a saved address may be invalid.
   }
+  if (import.meta.env.VITE_FA_HUB_URL) return normalizeHubUrl(import.meta.env.VITE_FA_HUB_URL);
+  return nativeHost() ||
+    !["http:", "https:"].includes(location.protocol) ||
+    location.hostname === "tauri.localhost"
+    ? "http://localhost:8080"
+    : location.origin;
 }
 
-function writeStoredToken(token: string | null): void {
+export function saveHubUrl(url: string) {
   try {
-    if (typeof sessionStorage === "undefined") return;
-    if (token) sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-    else sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.setItem(HUB_KEY, normalizeHubUrl(url));
   } catch {
-    // ignore storage errors
+    // The current window can still use the selected Hub.
   }
 }
 
-async function requestJson<T>(
-  hubUrl: string,
-  path: string,
-  init: RequestInit = {},
-  fetchImpl: typeof fetch = fetch,
-  bearerToken: string | null = null,
-): Promise<T> {
-  const hasBody = init.body !== undefined && init.body !== null;
-  const headers: Record<string, string> = {
-    ...(hasBody ? { "content-type": "application/json" } : {}),
-    ...(bearerToken ? { authorization: `Bearer ${bearerToken}` } : {}),
-    ...(init.headers as Record<string, string> | undefined),
-  };
-  const res = await fetchImpl(`${normalizeHubUrl(hubUrl)}${path}`, {
-    ...init,
-    credentials: "include",
-    headers,
+export function createLauncherApi(hubUrl: string, fetchImpl?: typeof fetch) {
+  const baseUrl = normalizeHubUrl(hubUrl);
+  // The local Vite proxy uses the same HttpOnly cookie as the Web Hub.
+  // Native webviews can instead receive a session bound to one Hub and window.
+  const key = "fa_launcher_session_token:" + baseUrl;
+  let token: string | null = null;
+  try {
+    token = sessionStorage.getItem(key);
+  } catch {
+    // Use memory only if session storage is unavailable.
+  }
+  const api = createHubApi({
+    baseUrl,
+    fetchImpl,
+    clientMode: "desktop-launcher",
+    desktopSession:
+      baseUrl === globalThis.location?.origin
+        ? undefined
+        : {
+            getToken: () => token,
+            setToken(value) {
+              token = value;
+              try {
+                if (token) sessionStorage.setItem(key, token);
+                else sessionStorage.removeItem(key);
+              } catch {
+                // Keep the in-memory session until this window closes.
+              }
+            },
+          },
   });
-  let payload: unknown = null;
-  try {
-    payload = await res.json();
-  } catch {
-    payload = null;
-  }
-  if (!res.ok) {
-    const errObj =
-      payload && typeof payload === "object" && "error" in payload
-        ? (payload as { error?: { code?: string; message?: string } }).error
-        : undefined;
-    throw new LauncherApiError(
-      res.status,
-      errObj?.code ?? "REQUEST_FAILED",
-      errObj?.message ?? `Request failed with HTTP ${res.status}`,
-    );
-  }
-  return payload as T;
-}
-
-export function createLauncherApi(hubUrl: string, fetchImpl: typeof fetch = fetch) {
-  let sessionToken: string | null = readStoredToken();
-
   return {
-    health: () => requestJson<HubHealthResponse>(hubUrl, "/api/health", { method: "GET" }, fetchImpl),
-    me: () =>
-      requestJson<{ player: PlayerPublic }>(hubUrl, "/api/auth/me", { method: "GET" }, fetchImpl, sessionToken),
-    login: async (identifier: string, password: string) => {
-      const res = await requestJson<{ player: PlayerPublic; sessionToken?: string }>(
-        hubUrl,
-        "/api/auth/login",
-        {
-          method: "POST",
-          body: JSON.stringify({ identifier, password, clientMode: "desktop-launcher" }),
-        },
-        fetchImpl,
-      );
-      if (res.sessionToken) {
-        sessionToken = res.sessionToken;
-        writeStoredToken(res.sessionToken);
-      }
-      return res;
-    },
-    logout: async () => {
-      try {
-        return await requestJson<{ ok: true }>(
-          hubUrl,
-          "/api/auth/logout",
-          { method: "POST" },
-          fetchImpl,
-          sessionToken,
-        );
-      } finally {
-        sessionToken = null;
-        writeStoredToken(null);
-      }
-    },
-    listTitles: () =>
-      requestJson<{ titles: CatalogTitleSummary[] }>(hubUrl, "/api/titles", { method: "GET" }, fetchImpl),
-    issueDesktopLaunch: (slug: string) =>
-      requestJson<LaunchResponse>(
-        hubUrl,
-        `/api/titles/${encodeURIComponent(slug)}/launch`,
-        {
-          method: "POST",
-          body: JSON.stringify({ channel: "Desktop" }),
-        },
-        fetchImpl,
-        sessionToken,
-      ),
+    ...api,
+    issueDesktopLaunch: (slug: string) => api.launchTitle(slug, "Desktop"),
   };
 }
 
-interface TauriInternals {
-  invoke?: <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+interface TauriHost {
+  invoke(command: string, args: Record<string, string>): Promise<unknown>;
 }
 
-export function isTauriNativeHost(): boolean {
-  return typeof window !== "undefined" && Boolean((window as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__?.invoke);
-}
-
-export async function invokeTauriCommand<T>(
-  cmd: string,
-  args: Record<string, unknown> = {},
-): Promise<T | null> {
-  if (!isTauriNativeHost()) return null;
-  const internals = (window as unknown as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__;
-  if (!internals?.invoke) return null;
-  return internals.invoke<T>(cmd, args);
+export function nativeHost() {
+  const host = (globalThis.window as (Window & { __TAURI_INTERNALS__?: TauriHost }) | undefined)
+    ?.__TAURI_INTERNALS__;
+  return typeof host?.invoke === "function" ? host : undefined;
 }

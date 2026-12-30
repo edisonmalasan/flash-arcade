@@ -1,11 +1,10 @@
 const icons = {
+  menu: <path d="M4 5h16M4 12h16M4 19h16" />,
   floor: (
-    <path
-      fill="currentColor"
-      stroke="none"
-      d="M9 1h6v2h2v6h-2v2h-2v4h6v2h3v6H2v-6h3v-2h6v-4H9V9H7V3h2zm1 3v3h2V6h2V4zM5 19v2h14v-2z"
-      fillRule="evenodd"
-    />
+    <>
+      <path d="M12 9v6m-6-2h12l4 5v3H2v-3l4-5m-4 5h20M6 16h1" />
+      <circle cx="12" cy="6" r="3" />
+    </>
   ),
   friends: (
     <>
@@ -40,13 +39,13 @@ const icons = {
       <path d="M11 18h2" />
     </>
   ),
-  star: (
-    <path
-      fill="currentColor"
-      stroke="none"
-      d="M10 1h4v4h2v3h7v4h-3v2h-3v3h2v6h-4v-2H9v2H5v-6h2v-3H4v-2H1V8h7V5h2z"
-    />
+  copy: (
+    <>
+      <rect x="8" y="8" width="13" height="13" rx="3" />
+      <path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2" />
+    </>
   ),
+  check: <path d="m4 12 5 5L20 6" />,
   search: (
     <>
       <circle cx="10" cy="10" r="7" />
@@ -76,7 +75,7 @@ export function Icon({ name, size = 18 }: { name: keyof typeof icons; size?: num
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2"
+      strokeWidth="1.65"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
