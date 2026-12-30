@@ -40,6 +40,9 @@ export class PostgresCoreDataStore implements CoreDataStore {
 
   constructor(databaseUrl: string) {
     this.pool = new Pool({ connectionString: databaseUrl });
+    this.pool.on("error", (err) => {
+      console.error("[postgres-pool] Idle client error:", err.message);
+    });
     this.db = drizzle(this.pool, { schema });
   }
 

@@ -9,6 +9,14 @@
 }
 
 {$FA_DOMAIN} {
+  handle /api/gateway/* {
+    respond "Not Found" 404
+  }
+
+  handle /api/internal/* {
+    respond "Not Found" 404
+  }
+
   handle /api/* {
     reverse_proxy api:4000
   }

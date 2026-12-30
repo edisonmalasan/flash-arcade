@@ -66,6 +66,11 @@ services:
       - flash-arcade-internal
     expose:
       - "4000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
 
   web:
     build:
@@ -78,10 +83,14 @@ services:
       - "80"
 
   caddy:
-    image: caddy:2.9-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.caddy
     restart: unless-stopped
     environment:
       FA_DOMAIN: ${FA_DOMAIN:-flasharcade.local}
+      FA_ACME_EMAIL: ${FA_ACME_EMAIL:-admin@flasharcade.local}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?Set a Cloudflare DNS-edit API token for wildcard TLS}
     ports:
       - "80:80"
       - "443:443"
@@ -91,7 +100,9 @@ services:
       - fa_caddy_data:/data
       - fa_caddy_config:/config
     depends_on:
-      - api
-      - web
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
     networks:
       - flash-arcade-internal

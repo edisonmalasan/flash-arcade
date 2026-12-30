@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import {
@@ -132,7 +133,7 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     options.healthFetcher,
   );
 
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, trustProxy: true });
 
   const allowedPublicOrigin = new URL(config.publicUrl).origin.toLowerCase();
   const tauriOrigins = new Set([
@@ -430,7 +431,9 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     "/api/internal/players/:playerId/friends",
     async (request) => {
       const secret = request.headers[GATEWAY_HEADERS.internalSecret];
-      if (secret !== config.gatewayHmacSecret) {
+      const expected = Buffer.from(config.gatewayHmacSecret, "utf8");
+      const actual = typeof secret === "string" ? Buffer.from(secret, "utf8") : Buffer.alloc(0);
+      if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
         throw new DomainError(401, "INVALID_INTERNAL_SECRET", "Unauthorized internal request.");
       }
       const overview = await friendService.getOverview(request.params.playerId);

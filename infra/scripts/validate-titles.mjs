@@ -98,6 +98,23 @@ function validateCaddySnippet(caddyText, slug, requireInternalBlock = false) {
 async function main() {
   const { TitleManifestSchema, AssetManifestSchema } = await loadSharedSchemas();
 
+  // Whole-repo ADR 0003 prohibited binary scan across all Git-tracked files
+  const gitList = spawnSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" });
+  if (gitList.status === 0 && gitList.stdout) {
+    const repoViolations = gitList.stdout
+      .split("\0")
+      .filter(Boolean)
+      .filter((rel) => FORBIDDEN_EXTENSIONS.some((ext) => rel.toLowerCase().endsWith(ext)));
+    if (repoViolations.length > 0) {
+      console.error("\n[FAIL] Whole-repo ADR 0003 prohibited binary scan:");
+      for (const rel of repoViolations) {
+        console.error(`  - Forbidden tracked binary in Git: ${rel}`);
+      }
+      process.exit(1);
+    }
+    console.log("[PASS] Whole-repo Git tracked-file scan: 0 prohibited binaries (ADR 0003)");
+  }
+
   if (!existsSync(titlesRoot)) {
     console.log("No titles/ directory found.");
     return;

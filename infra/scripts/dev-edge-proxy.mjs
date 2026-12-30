@@ -297,6 +297,12 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (urlPath.startsWith("/api/gateway/") || urlPath.startsWith("/api/internal/")) {
+    res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    res.end("Not Found");
+    return;
+  }
+
   if (urlPath.startsWith("/api/") || urlPath.startsWith("/_fa/redeem")) {
     proxyHttp(req, res, API_URL);
     return;
