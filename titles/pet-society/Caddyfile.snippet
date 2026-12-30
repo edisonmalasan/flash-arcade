@@ -11,6 +11,10 @@ pet-society.play.{$FA_DOMAIN} {
     respond "Not Found" 404
   }
 
+  handle /_fa/internal* {
+    respond "Not Found" 404
+  }
+
   handle {
     request_header -X-FA-*
     forward_auth api:4000 {

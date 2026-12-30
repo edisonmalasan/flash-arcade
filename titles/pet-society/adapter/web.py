@@ -4,29 +4,33 @@ from urllib.parse import urlencode, urlsplit
 from flash_arcade_adapter import GatewayAuthError, build_health_payload, verify_gateway_headers
 
 from .game import playfish_uid, session_token
+from .grants import CONFIG, admin_grant
 from .storage import validate_player
 
 SLUG = "pet-society"
 MAX_BODY = 2 * 1024 * 1024
 
 
-def https_base(url: str) -> str:
+def asset_base(url: str) -> str:
     parsed = urlsplit(url)
-    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+    local = parsed.hostname in ("127.0.0.1", "localhost", "::1", "pet-society.play.localhost")
+    if (not (parsed.scheme == "https" or parsed.scheme == "http" and local)
+            or not parsed.hostname or parsed.username is not None
             or parsed.query or parsed.fragment):
         raise ValueError("Expected an HTTPS base URL")
     return url.rstrip("/")
 
 
 class Adapter:
-    def __init__(self, game, secret, public_url, cdn_base, loader):
-        if not secret.strip() or not loader:
-            raise ValueError("Missing gateway secret or Flash loader")
+    def __init__(self, game, secret, public_url, cdn_base, loader, *, local_asset=None):
+        if not secret.strip():
+            raise ValueError("Missing gateway secret")
         self.game = game
         self.secret = secret
-        self.origin = https_base(public_url)
-        self.cdn = https_base(cdn_base) + "/pet-society"
+        self.origin = asset_base(public_url)
+        self.cdn = asset_base(cdn_base) + "/pet-society"
         self.loader = loader
+        self.local_asset = local_asset
 
     def index(self, identity):
         variables = urlencode({
@@ -50,9 +54,13 @@ class Adapter:
             code, data = build_health_payload(
                 title_slug=SLUG, repo="https://github.com/DexterX12/mascotsociety",
                 pinned_commit="1c6de79",
-                checks={"storage": "ok" if self.game.store.check_writable() else "error"},
+                checks={"storage": "ok" if self.game.store.check_writable() else "error",
+                        "assets": "ok" if self.loader else "error"},
             )
             return data, code
+
+        if (method, path) == ("POST", CONFIG["endpoint"]):
+            return admin_grant(self.game, self.secret, headers, read_body())
 
         try:
             identity = verify_gateway_headers(headers, expected_title_slug=SLUG, secret=self.secret)
@@ -65,7 +73,11 @@ class Adapter:
         if method == "GET" and path in ("/", "/index.html"):
             return self.index(identity), 200
         if method == "GET" and path == "/loader.swf":
+            if not self.loader:
+                return {"error": "External loader not provisioned"}, 503
             return self.loader, 200, {"Content-Type": "application/x-shockwave-flash"}
+        if method == "GET" and self.local_asset and path.startswith("/pet-society/"):
+            return self.local_asset(path.removeprefix("/pet-society/"))
         if method == "POST" and path == "/_fa/reset":
             if headers.get("X-Confirm-Reset") != SLUG:
                 return {}, 403

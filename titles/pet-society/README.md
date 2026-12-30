@@ -28,7 +28,82 @@ Back up the volume daily with encrypted off-box retention per ADR 0013.
 An authenticated `POST /_fa/reset` with `X-Confirm-Reset: pet-society` replaces
 the caller's save with a fresh seed. There is no save picker, upload, import
 or download route. The internal `GET /health` tests storage replacement and
-returns 200 or 503. It does not probe the remote CDN.
+loader presence and returns 200 or 503. It does not probe the remote CDN.
+
+## Progress-safe Admin Grants
+
+The Core API revokes the active Title Session before sending a signed JSON
+`POST /_fa/internal/admin-grant`. This matters because the client's SAVE request
+contains absolute balances. Reload the Title after a grant. Caddy returns 404
+for all public `/_fa/internal*` requests. The adapter verifies the dedicated
+Admin Grant HMAC, timestamp, slug, actor and operation against the body.
+The Core API owns the audit reason. It is outside the signed payload and never
+selects a field. No item or character selectors are supported.
+
+| Key | Native balance | Allowed addition | Maximum total |
+| --- | --- | ---: | ---: |
+| `coins` | `Profile.user.credits` | 1–100,000 | 10,000,000 |
+| `cash` | `Profile.cash` | 1–1,000 | 1,000,000 |
+| `coin_shovels` | `Profile.user.coinShovels` | 1–20 | 500 |
+| `cash_shovels` | `Profile.user.cashShovels` | 1–10 | 250 |
+
+At the pinned revision, `profile.py` writes Cash first, then house data, the
+Player's `UserInfo` and the NPC array. The Playfish codec in
+`utils/pets/rpc_request.py` and `rpc_response.py` stores the other three
+balances under `SCORE_AND_STATS`. All four use unsigned 31-bit variable-length
+integers (0 through 2,147,483,647). The digging handler also returns both
+currency balances as signed intvar32 and both shovel counts as uintvar31.
+The limits above are conservative adapter policy. The seed already has
+1,000,150 Coins and 100,000 Cash. Neither shovel count requires an inventory
+object, a map change or a purchase receipt in these handlers.
+
+All other fields are excluded. Paw Points (`petPoints`), level (`petLevel`),
+cooking and recipe data affect progression. Recycling and sticker balances
+have paired lifetime totals. Wins, spending, race allowances and daily profits
+are historical or time-limited counters. The adapter also leaves achievements,
+tutorials, quests, completed sets, profile flags, properties, identity, NPCs,
+pet traits, care meters, inventory, furniture, room counts and plot bounds alone.
+Raw profile imports remain disabled.
+
+The same Player lock protects grants, gameplay and resets. The adapter rejects
+missing, foreign, truncated or non-round-tripping saves with
+`404 GAME_SAVE_NOT_FOUND`. It decodes the full profile, checks ownership and
+the seed's field mask, changes one balance and checks that reversing just that
+field restores every original byte. It never patches a fixed binary offset.
+
+Back up the **whole save volume**, including `.grants/`. A single pending
+receipt records the operation and both file hashes before the atomic save
+replacement. Publishing the receipt under its grant UUID completes the write.
+An I/O failure triggers rollback. After an interruption, startup compares the
+save hash to both recorded versions, finalizes or discards the pending receipt,
+and stops on an ambiguous result. Replays return the original balances with
+`idempotentReplay: true` across restarts and resets. Reusing a grant UUID for a
+different operation returns 409.
+
+## Local runner
+
+Run from the repository root with Python 3.11+, pip, Git and network access.
+Set `FA_GATEWAY_HMAC_SECRET` in the shell to the local Core API secret.
+The runner fetches only the pinned Python source, license, seed and three
+verified server catalogs. The checkout and Python dependencies are temporary.
+The save directory persists.
+
+```powershell
+$env:PORT = "5055"
+$env:FA_DATA_DIR = Join-Path $env:LOCALAPPDATA "FlashArcade\pet-society\saves"
+$env:PUBLIC_URL = "http://pet-society.play.localhost:8080"
+python titles/pet-society/run_local.py
+```
+
+Waitress binds to `127.0.0.1`. The example public URL targets the development
+edge proxy. Omit `PUBLIC_URL` for direct signed localhost requests.
+Without external assets the runner supports RPC and grant checks, reports
+degraded health and returns 503 for the loader. For Desktop play set
+`FA_PET_SOCIETY_STATIC_DIR` to the authorized external directory with
+`loader.swf`, `res/` and `assets/`. Without a CDN setting the runner rewrites
+the two XML files into temporary storage and serves local resources through
+authenticated routes. Alternatively set `FA_ASSET_CDN_BASE_URL` and stage the
+loader locally with the remaining resources on the CDN as below.
 
 ## External assets and deployment
 
@@ -73,9 +148,12 @@ pnpm install --frozen-lockfile
 pnpm --filter @flash-arcade/shared build
 python -m unittest discover -s titles/pet-society/tests -p "test_*.py" -v
 node infra/scripts/validate-titles.mjs --run-tests --only pet-society
+python titles/pet-society/run_local.py --smoke
 ```
 
-The Docker build additionally runs `tests/native_smoke.py` against Flask,
-the patched upstream codec, real seed and native handlers. This test uses a
-synthetic catalog entry and loader stub, so it needs no CDN credentials.
+The last command and Docker build run `tests/native_smoke.py` against Flask,
+the patched upstream codec, real seed and native handlers. This repeats the
+grant tests on native saves and checks that crossing 127 to 128 changes only
+the selected varint. The suite uses a synthetic catalog entry and loader stub
+and needs no CDN credentials.
 See [patch notes](patches/README.md) for the integration points and RPC limits.
