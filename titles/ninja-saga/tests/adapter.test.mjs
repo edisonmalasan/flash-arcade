@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request } from "node:http";
 import { once } from "node:events";
+import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { AdapterHealthResponseSchema, AssetManifestSchema } from "../../../packages/shared/dist/index.js";
 import { gateway } from "../adapter/gateway.mjs";
 import { endpoints, verify } from "../adapter/identity.mjs";
-import { canJoin, current, secureEngine, secureNamespace } from "../patches/realtime.mjs";
-import { database, env, listen, signed } from "./support.mjs";
+import { canJoin, current, evict, secureEngine, secureNamespace } from "../patches/realtime.mjs";
+import { database, env, grant, listen, send, signed } from "./support.mjs";
 
 if (process.env.FA_NS_LARAVEL) await import("./laravel.mjs");
 
@@ -15,6 +16,7 @@ const identity = headers => verify(Object.fromEntries(new Headers(headers)), env
 
 async function setup(t) {
   const db = database(t);
+  db.engine = "mysql"; // Use the production health check label for this fixture.
   const deps = {};
   const down = new Set();
   const seen = [];
@@ -22,6 +24,9 @@ async function setup(t) {
     const server = createServer(async (req, res) => {
       const body = await Array.fromAsync(req);
       seen.push({ name, headers: req.headers, url: req.url, body: Buffer.concat(body) });
+      if (req.url === "/_fa/internal/evict" && !down.has(name)) {
+        return evict({ engine: { clients: {} } }, req, res, env.FA_GATEWAY_HMAC_SECRET);
+      }
       res.writeHead(down.has(name) ? 503 : 200, { "set-cookie": "session_id=unsafe" });
       res.end("ok");
     });
@@ -121,6 +126,58 @@ test("a new launch rotates the native key, evicts both live sockets and prevents
   assert.equal((await call("/launch")).status, 403);
   assert.equal((await call("/amf", signed(), "stale")).status, 403);
   assert.equal(await upgrade(base, "/chat", signed()), 403);
+});
+
+test("grants require both eviction acknowledgements, revoke guild tokens and close only the target bridges", async t => {
+  const { base, db, down, seen, launch, call } = await setup(t);
+  const player = randomUUID();
+  const headers = signed(player, randomUUID());
+  const other = signed(randomUUID(), randomUUID());
+  const save = await launch(headers);
+  const unaffected = await launch(other);
+  for (const guild of ["clan", "crew"]) {
+    await db.query("INSERT INTO " + guild + "_auth_tokens VALUES (?), (?)", [save.account_id, unaffected.account_id]);
+  }
+  const bridges = [];
+  for (const path of ["/pvp", "/chat"]) {
+    for (const owner of [headers, other]) {
+      const socket = await upgrade(base, path + "?transport=websocket&EIO=4", owner);
+      t.after(() => socket.destroy());
+      socket.resume();
+      bridges.push({ socket, owner });
+    }
+  }
+  const award = grant(player);
+  down.add("chat");
+  assert.equal((await send(base, award, 503)).code, "GRANT_UNAVAILABLE");
+  assert.deepEqual(await launch(headers), save);
+  assert.deepEqual(await db.query("SELECT * FROM fa_grant_receipts"), []);
+  down.clear();
+  seen.length = 0;
+  const closed = bridges.filter(b => b.owner === headers)
+    .map(b => once(b.socket, "close", { signal: AbortSignal.timeout(3000) }));
+  assert.equal((await send(base, award)).idempotentReplay, false);
+  await Promise.all(closed);
+  assert.deepEqual(seen.map(r => r.name).sort(), ["chat", "pvp"]);
+  assert.ok(seen.every(r => r.headers["x-fa-session-hash"] === identity(headers).session));
+  for (const { socket, owner } of bridges) if (owner === other) {
+    socket.write("echo");
+    assert.equal(String((await once(socket, "data"))[0]), "echo");
+  }
+  for (const guild of ["clan", "crew"]) {
+    const rows = await db.query("SELECT user_id FROM " + guild + "_auth_tokens");
+    assert.deepEqual(rows.map(r => r.user_id), [unaffected.account_id]);
+  }
+  assert.equal((await call("/launch", headers)).status, 403);
+  assert.equal((await call("/amf", headers, "stale")).status, 403);
+  assert.equal(await upgrade(base, "/pvp", headers), 403);
+  const fresh = signed(player, randomUUID());
+  const updated = await launch(fresh);
+  assert.notEqual(updated.session_key, save.session_key);
+  assert.equal(updated.tokens, 3);
+  assert.equal((await send(base, award)).idempotentReplay, true);
+  assert.deepEqual(await launch(fresh), updated);
+  assert.deepEqual(await launch(other), unaffected);
 });
 
 test("one canonical save, six native slots, strict owner check and scoped confirmed reset", async t => {
@@ -254,4 +311,5 @@ test("external client and asset packs only, private services with no published p
   assert.deepEqual(readdirSync(dir, { recursive: true }).filter(p => /\.(swf|warc(?:\.gz)?|exe|dll|msi|apk|air)$/i.test(p)), []);
   assert.doesNotMatch(read("docker-compose.title.yml"), /^\s*ports:/m);
   assert.match(read("Caddyfile.snippet"), /handle \/health\*[\s\S]*404/);
+  assert.match(read("Caddyfile.snippet"), /handle \/_fa\/internal\*\s*\{\s*respond "Not Found" 404/);
 });

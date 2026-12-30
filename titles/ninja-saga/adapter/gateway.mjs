@@ -1,5 +1,6 @@
 import { createServer, request } from "node:http";
-import { verify, endpoints, requireAccess, slug } from "./identity.mjs";
+import { verify, endpoints, evictionSignature, requireAccess, slug } from "./identity.mjs";
+import { adminGrant } from "./grants.mjs";
 import { active, launch, reset } from "./saves.mjs";
 import manifest from "../title.manifest.json" with { type: "json" };
 
@@ -22,12 +23,11 @@ async function health(res, db, env, servers) {
   };
   const checks = {};
   const tests = {
-    mysql: async () => (await db.query("SELECT COUNT(*) AS n FROM fa_launches WHERE 1 = 0")).length === 1,
-    php: () => probe(servers.php + "/up"),
-    pvp: () => probe(servers.pvp + "/health"),
-    chat: () => probe(servers.chat + "/health"),
-    assets: () => endpoints(env).cdn,
+    [db.engine ?? "mysql"]: async () =>
+      (await db.query("SELECT COUNT(*) AS n FROM fa_launches, fa_grant_receipts WHERE 1 = 0")).length === 1,
+    ...Object.fromEntries(Object.entries(servers).map(([key, url]) => [key, () => probe(url + (key === "php" ? "/up" : "/health"))])),
   };
+  if (servers.php || env.FA_ASSET_CDN_BASE_URL) tests.assets = () => endpoints(env).cdn;
   await Promise.all(Object.entries(tests).map(async ([name, test]) => {
     const timeout = AbortSignal.timeout(2000);
     try {
@@ -101,16 +101,36 @@ function proxy(req, res, head, url, identity, sockets) {
 
 export function gateway(db, env = process.env, servers = targets) {
   const sockets = new Map();
+  async function evict(player, session) {
+    const time = String(Math.floor(Date.now() / 1000));
+    const headers = {
+      "x-fa-timestamp": time, "x-fa-session-hash": session,
+      "x-fa-signature": evictionSignature(session, time, env.FA_GATEWAY_HMAC_SECRET),
+    };
+    await Promise.all([servers.pvp, servers.chat].filter(Boolean).map(async origin => {
+      const reply = await fetch(origin + "/_fa/internal/evict", {
+        method: "POST", headers, redirect: "error", signal: AbortSignal.timeout(1800),
+      });
+      if (reply.status !== 204) throw new Error("Realtime eviction unavailable");
+    }));
+    for (const [socket, owner] of sockets) {
+      if (owner.player === player && owner.session === session) socket.destroy();
+    }
+  }
   async function handle(req, res, head) {
     const [path, search] = req.url.split("?");
     if (!head && path === "/health" && req.method === "GET") return health(res, db, env, servers);
+    if (path.startsWith("/_fa/internal")) {
+      requireAccess(!head && req.method === "POST" && req.url === manifest.adminGrants.endpoint, 404);
+      return json(res, ...await adminGrant(db, req, env.FA_GATEWAY_HMAC_SECRET, evict));
+    }
     const identity = verify(req.headers, env.FA_GATEWAY_HMAC_SECRET);
     const channel = /^\/(pvp|chat)(?:\/socket\.io)?\/?$/.exec(path)?.[1];
     if (head) requireAccess(channel && req.method === "GET" && req.headers.upgrade?.toLowerCase() === "websocket", 404);
     const launching = path === "/launch" && req.method === "GET";
     if (launching || (path === "/save/reset" && req.method === "POST")) {
       const result = launching
-        ? await launch(db, identity, endpoints(env))
+        ? await launch(db, identity, servers.php || env.FA_ASSET_CDN_BASE_URL ? endpoints(env) : {})
         : await reset(db, identity, await resetBody(req));
       for (const [socket, owner] of sockets) {
         if (owner.player === identity.player && (!launching || owner.session !== identity.session)) socket.destroy();
@@ -120,6 +140,7 @@ export function gateway(db, env = process.env, servers = targets) {
     const rpc = /^\/(?:amf|gateway\.php|(?:clan|crew)\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*)$/i.test(path);
     requireAccess((rpc && req.method === "POST") || (channel && ["GET", "POST"].includes(req.method)), 404);
     await active(db, identity);
+    requireAccess(servers[channel ?? "php"], 503);
     const url = new URL(channel ? "/socket.io/" : path, servers[channel ?? "php"]);
     if (channel) {
       const params = new URLSearchParams(search);

@@ -13,7 +13,7 @@ export async function launch(db, identity, urls) {
       "INSERT INTO users (fa_player, username, name, email, password, account_type, created_at, updated_at) " +
       "VALUES (?, ?, ?, ?, ?, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE id = id",
       [player, username, username, username + "@invalid.example", "!" + freshKey()]);
-    const [user] = await query("SELECT id, fa_session, session_key FROM users WHERE fa_player = ? FOR UPDATE", [player]);
+    const [user] = await query("SELECT id, tokens, fa_session, session_key FROM users WHERE fa_player = ? FOR UPDATE", [player]);
     requireAccess(user, 503);
     let key = user.session_key;
     if (user.fa_session !== session) {
@@ -26,8 +26,8 @@ export async function launch(db, identity, urls) {
     }
     await query("UPDATE users SET fa_session = ?, session_key = ?, fa_friends = ? WHERE id = ?",
       [session, key, JSON.stringify(friends), user.id]);
-    const characters = await query("SELECT id, name, fa_slot FROM characters WHERE user_id = ? ORDER BY fa_slot", [user.id]);
-    return { account_id: user.id, session_key: key, characters, ...urls };
+    const characters = await query("SELECT id, name, fa_slot, gold, tp, ss FROM characters WHERE user_id = ? ORDER BY fa_slot", [user.id]);
+    return { account_id: user.id, session_key: key, tokens: user.tokens, characters, ...urls };
   });
 }
 
@@ -35,6 +35,11 @@ async function revokeTokens(query, uid) {
   for (const table of ["clan_auth_tokens", "crew_auth_tokens"]) {
     await query("DELETE FROM " + table + " WHERE user_id = ?", [uid]);
   }
+}
+
+export async function invalidate(query, uid) {
+  await revokeTokens(query, uid);
+  await query("UPDATE users SET session_key = ?, fa_session = NULL WHERE id = ?", [freshKey(), uid]);
 }
 
 export async function active(db, { player, session, friends }) {
@@ -58,13 +63,12 @@ export async function reset(db, { player, session }, body) {
         " WHERE master_id IN (SELECT id FROM characters WHERE user_id = ?)", [user.id]);
       requireAccess(!leaders.length, 409);
     }
-    await revokeTokens(query, user.id);
+    await invalidate(query, user.id);
     for (const table of ["clan_members", "clan_requests", "character_recruits", "giveaway_participants"]) {
       await query("DELETE FROM " + table + " WHERE character_id IN (SELECT id FROM characters WHERE user_id = ?)", [user.id]);
     }
     await query("DELETE FROM characters WHERE user_id = ?", [user.id]);
-    await query("UPDATE users SET tokens = 0, account_type = 1, session_key = ?, fa_session = NULL WHERE id = ?",
-      [freshKey(), user.id]);
+    await query("UPDATE users SET tokens = 0, account_type = 1 WHERE id = ?", [user.id]);
     return { reset: true };
   });
 }

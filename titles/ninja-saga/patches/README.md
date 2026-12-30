@@ -6,7 +6,9 @@ The Docker source stage checks out only the required paths under `Database/Larag
 
 * `Gateway.php` runs before Laravel routing and native Clan/Crew token lookup. It verifies signed headers again and locks the canonical row for the request. Native tokens must match that row and an owned character.
 * `AmfPolicy.php` replaces the upstream scan for any matching numeric argument. SabreAMF retains decoding, response encoding and argument unwrapping. The policy uses each reflected service signature to bind character, account and session arguments, including packed calls. It filters native social records before reads. The public opponent view omits private balances.
-* The two migrations add identity and slot constraints, then seed the game catalog once. The overlay supplies the missing event image default for upstream gacha migrations. The upstream Composer lock includes Symfony 8 packages requiring PHP 8.4. The build removes Filament, its provider, the admin seed and development dependencies, then resolves Laravel 12 on PHP 8.2. Transitive PHP versions may change on rebuild. Both Node services use upstream npm locks.
+* Three migrations add identity and slot constraints, seed the game catalog once and persist grant receipts independently of character deletion. The overlay supplies the missing event image default for upstream gacha migrations. The upstream Composer lock includes Symfony 8 packages requiring PHP 8.4. The build removes Filament, its provider, the admin seed and development dependencies, then resolves Laravel 12 on PHP 8.2. Transitive PHP versions may change on rebuild. Both Node services use upstream npm locks.
+* The adapter handles grants directly under the Laravel user row lock. Each realtime service accepts signed internal eviction requests only for the specified session digest. The PvP battle patch cancels a forced disconnect without calling the ranking writer.
+* The event seeder deletes rows inside the catalog migration transaction to avoid MySQL's implicit commit on truncate. The AMF character response reads tokens from the owning account, matching the account selection screen.
 * `realtime.mjs` checks the signed handshake and binds each Engine.IO sid to its original Player and session. It replaces client credentials in PvP `System.auth` and chat `auth` before upstream validation. Password-protected and private/friend rooms require mutual Friends. Public matchmaking uses the native queue. The overlay removes the raw Flash policy listener on port 843.
 
 For the extended test, prepare a separate temporary sparse checkout at the full pin listed in the Title README. Use the paths in the Dockerfile. With the working directory set to `Database/Laragon/ninjasage`, run the following using absolute paths and a PHP 8.2 CLI with PDO SQLite, mbstring and Composer. The commands below use a POSIX shell.
@@ -15,7 +17,7 @@ For the extended test, prepare a separate temporary sparse checkout at the full 
 node "$ARCADE/titles/ninja-saga/patches/apply.mjs"
 mkdir -p storage/app/private/game_data
 cp public/game_data/56/*.json storage/app/private/game_data/
-cp public/game_data/56/talents.json public/game_data/
+cp public/game_data/56/*.json public/game_data/
 composer update --no-dev --no-scripts --no-interaction --prefer-dist
 npm ci --prefix pvp-server --omit=dev --ignore-scripts
 npm ci --prefix chat-server --omit=dev --ignore-scripts

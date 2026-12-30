@@ -18,6 +18,7 @@ overlay("Gateway.php", "app/Http/Middleware");
 overlay("AmfPolicy.php", "app/Http/Controllers");
 overlay("2026_12_30_000001_flash_arcade.php", "database/migrations");
 overlay("2026_12_30_000002_seed_catalog.php", "database/migrations");
+overlay("2026_12_30_000003_grant_receipts.php", "database/migrations");
 edit("bootstrap/app.php", ["$middleware->validateCsrfTokens", String.raw`$middleware->prepend(\App\Http\Middleware\Gateway::class);
         $middleware->validateCsrfTokens`]);
 edit("bootstrap/providers.php", [/^.*AdminPanelProvider.*\n/m, ""]);
@@ -29,6 +30,8 @@ edit("app/Models/User.php", [/^use Filament.*\n/gm, ""], [" implements FilamentU
   ["'remember_token',", "'remember_token', 'session_key', 'fa_player', 'fa_session', 'fa_friends',"]);
 edit("app/Models/Character.php", ["'user_id',", "'user_id', 'fa_slot',"]);
 edit("database/seeders/DatabaseSeeder.php", [/^.*AdminUserSeeder.*\n/m, ""]);
+// TRUNCATE implicitly commits MySQL's catalog migration transaction.
+edit("database/seeders/GameEventSeeder.php", ["GameEvent::truncate();", "GameEvent::query()->delete();"]);
 // Both 2026-02-27 gacha migrations insert events with no image_url.
 edit("database/migrations/2026_01_01_000004_create_game_data_table.php",
   ["string('image_url');", "string('image_url')->default('');"]);
@@ -61,6 +64,8 @@ edit("app/Http/Controllers/AmfController.php",
   ["$message = $target . ' failed: ' . $e->getMessage();", "$message = 'Service failed';"]);
 
 const amf = "app/Services/Amf/";
+// CharacterDataService eager-loads the account. Only users has a token balance.
+edit(amf + "SystemLoginService/CharacterDataService.php", ["'tokens' => $char->tokens,", "'tokens' => $char->user->tokens,"]);
 edit(amf + "SystemLoginService/LoginService.php",
   [/        Log::info[\s\S]*?(?=        \$events = )/, "        $user = request()->attributes->get('fa_user');\n"],
   [/\$sessionKey = bin2hex.*\n/, "$sessionKey = $user->session_key;\n"],
@@ -88,6 +93,21 @@ const guard = `const fa = require('../patches/realtime.mjs');
 const db = require('./src/db');
 fa.secureEngine(io, db);
 `;
+for (const server of ["pvp-server", "chat-server"]) {
+  edit(server + "/index.js", ["  if (req.url === '/health') {",
+    "  if (req.url === '/_fa/internal/evict') return fa.evict(io, req, res);\n  if (req.url === '/health') {"]);
+}
+// A forced Admin Grant disconnect must never count as a ranked forfeit.
+edit("pvp-server/src/battle/Battle.js", ["      // Disconnected participant loses", `      if (socket.fa?.grantRevoked) {
+        this.running = false;
+        this._stopTurnTimer();
+        this._stopAnimationTimer();
+        this._broadcastParticipants('Notification.disconnect', 'Match cancelled. No ranking change.');
+        this._broadcastSpectators('Notification.disconnect', 'Match cancelled.');
+        this.onEnd?.(this);
+        return;
+      }
+      // Disconnected participant loses`]);
 edit("pvp-server/index.js", ["const pvp = io.of('/pvp');", guard + "const pvp = io.of('/pvp');\nfa.secureNamespace(pvp, db);"]);
 edit("chat-server/index.js",
   [/const policyServer = [\s\S]*?(?=\/\/ Namespace references)/, ""],

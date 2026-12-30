@@ -2,6 +2,12 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export const slug = "ninja-saga";
 
+// The private realtime services receive only a session digest and a
+// short-lived, purpose-specific MAC. No grant or bearer is forwarded.
+export function evictionSignature(session, time, secret) {
+  return createHmac("sha256", secret).update(["evict", slug, time, session].join(".")).digest("hex");
+}
+
 export function requireAccess(condition, status = 403) {
   if (!condition) throw Object.assign(new Error("Request denied"), { status });
 }
@@ -36,7 +42,7 @@ export function verify(headers, secret) {
 }
 
 export function endpoints({ FA_DOMAIN: domain, FA_ASSET_CDN_BASE_URL: base }) {
-  requireAccess(/^[a-z\d-]+(?:\.[a-z\d-]+)+$/i.test(domain ?? ""), 503);
+  requireAccess(domain === "localhost" || /^[a-z\d-]+(?:\.[a-z\d-]+)+$/i.test(domain ?? ""), 503);
   const cdn = new URL(base);
   requireAccess(cdn.protocol === "https:" && !cdn.username && !cdn.password && !cdn.search && !cdn.hash, 503);
   const origin = "wss://" + slug + ".play." + domain;
