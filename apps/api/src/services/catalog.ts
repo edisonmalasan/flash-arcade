@@ -95,6 +95,7 @@ export class CatalogService {
       clientRuntimes: manifest?.runtime.clientRuntimes ?? [...seed!.clientRuntimes],
       deliveryChannels: manifest?.runtime.deliveryChannels ?? [...seed!.deliveryChannels],
       desktopRunner: manifest?.runtime.desktopRunner ?? seed!.desktopRunner,
+      androidRunner: manifest?.runtime.androidRunner ?? seed!.androidRunner,
       socialProjectionMode: manifest?.social.projectionMode ?? seed!.socialProjectionMode,
       desiredAvailability,
       effectiveAvailability,

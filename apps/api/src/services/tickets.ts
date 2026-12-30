@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+  buildAndroidAirDeepLink,
   buildLauncherDeepLink,
   type DeliveryChannel,
   type LaunchResponse,
@@ -120,7 +121,13 @@ export class TicketGatewayService {
             origin: titleOrigin,
             runner: resolved.summary.desktopRunner,
           })
-        : `${titleOrigin}/_fa/redeem?ticket=${encodeURIComponent(ticket)}`;
+        : channel === "Android" && resolved.summary.androidRunner === "adobe-air-android"
+          ? buildAndroidAirDeepLink({
+              titleSlug,
+              ticket,
+              origin: titleOrigin,
+            })
+          : `${titleOrigin}/_fa/redeem?ticket=${encodeURIComponent(ticket)}`;
 
     return {
       titleSlug,
@@ -129,6 +136,8 @@ export class TicketGatewayService {
       expiresAt: new Date(expiresAtMs).toISOString(),
       launchUrl,
       titleOrigin,
+      desktopRunner: resolved.summary.desktopRunner,
+      androidRunner: resolved.summary.androidRunner,
     };
   }
 

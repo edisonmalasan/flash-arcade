@@ -19,9 +19,11 @@
     ],
     "deliveryChannels": [
       "Web",
-      "Desktop"
+      "Desktop",
+      "Android"
     ],
-    "desktopRunner": "ppapi-kiosk"
+    "desktopRunner": "ppapi-kiosk",
+    "androidRunner": "ruffle-webview"
   },
   "social": {
     "projectionMode": "friend_filtered",

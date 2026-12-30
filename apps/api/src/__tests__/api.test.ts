@@ -1,6 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  PublicConfigResponseSchema,
   TitleManifestSchema,
   parseLauncherDeepLink,
   type CatalogTitleSummary,
@@ -910,6 +911,15 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     });
     expect(okTauri.headers["access-control-allow-origin"]).toBe("tauri://localhost");
 
+    for (const androidOrigin of ["capacitor://localhost", "https://localhost", "http://localhost"]) {
+      const okAndroid = await prodApp.inject({
+        method: "GET",
+        url: "/api/health",
+        headers: { origin: androidOrigin },
+      });
+      expect(okAndroid.headers["access-control-allow-origin"]).toBe(androidOrigin);
+    }
+
     const badOrigin = await prodApp.inject({
       method: "GET",
       url: "/api/health",
@@ -996,5 +1006,160 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     });
     expect(meAfterLogout.statusCode).toBe(401);
     await rlApp.close();
+  });
+
+  it("serves public config & downloads metadata, supports android-app session tokens, and issues Android launch responses", async () => {
+    const repoTitlesDir = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "..",
+      "..",
+      "..",
+      "..",
+      "titles",
+    );
+    const emailDelivery = new InMemoryEmailDelivery();
+    const { app } = buildApp({
+      config: loadConfig({
+        FA_TITLES_DIR: repoTitlesDir,
+        FA_TURNSTILE_SITE_KEY: "0x4AAAAAAA-public-key",
+        FA_DOWNLOAD_WINDOWS_URL: "https://assets.flasharcade.local/FlashArcade-Setup.exe",
+        FA_DOWNLOAD_WINDOWS_VERSION: "0.2.1",
+        FA_DOWNLOAD_WINDOWS_SHA256: "a".repeat(64),
+        FA_DOWNLOAD_ANDROID_URL: "https://assets.flasharcade.local/FlashArcade.apk",
+        FA_DOWNLOAD_ANDROID_VERSION: "0.2.0",
+        FA_DOWNLOAD_ANDROID_SHA256: "b".repeat(64),
+        FA_DOWNLOAD_ANDROID_NINJA_SAGA_URL:
+          "https://assets.flasharcade.local/FlashArcade-NinjaSaga-AIR.apk",
+        FA_DOWNLOAD_ANDROID_NINJA_SAGA_SHA256: "c".repeat(64),
+      }),
+      emailDelivery,
+    });
+
+    const pubRes = await app.inject({
+      method: "GET",
+      url: "/api/config/public",
+    });
+    expect(pubRes.statusCode).toBe(200);
+    const pub = PublicConfigResponseSchema.parse(pubRes.json());
+    expect(pub.turnstileSiteKey).toBe("0x4AAAAAAA-public-key");
+    expect(pub.downloads.windows).toMatchObject({
+      available: true,
+      filename: "FlashArcade-Setup.exe",
+      version: "0.2.1",
+      url: "https://assets.flasharcade.local/FlashArcade-Setup.exe",
+      sha256: "a".repeat(64),
+    });
+    expect(pub.downloads.android).toMatchObject({
+      available: true,
+      filename: "FlashArcade.apk",
+      version: "0.2.0",
+      url: "https://assets.flasharcade.local/FlashArcade.apk",
+      sha256: "b".repeat(64),
+    });
+    expect(pub.downloads.androidAirRunners["ninja-saga"]).toMatchObject({
+      available: true,
+      filename: "FlashArcade-NinjaSaga-AIR.apk",
+      version: "0.2.0",
+      url: "https://assets.flasharcade.local/FlashArcade-NinjaSaga-AIR.apk",
+      sha256: "c".repeat(64),
+    });
+    expect(pub.downloads.androidAirRunners["backyard-monsters"]).toMatchObject({
+      available: false,
+      filename: "FlashArcade-BackyardMonsters-AIR.apk",
+      url: null,
+      sha256: null,
+    });
+
+    await app.inject({
+      method: "POST",
+      url: "/api/auth/signup",
+      payload: {
+        username: "android_player",
+        email: "android_player@gmail.com",
+        password: "Password123!",
+        turnstileToken: "ok",
+      },
+    });
+    await app.inject({
+      method: "POST",
+      url: "/api/auth/verify-email",
+      payload: { token: emailDelivery.sent[0]!.token },
+    });
+
+    const webLogin = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: {
+        identifier: "android_player",
+        password: "Password123!",
+        clientMode: "web",
+      },
+    });
+    expect(webLogin.statusCode).toBe(200);
+    expect(webLogin.json().sessionToken).toBeUndefined();
+
+    const androidLogin = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      payload: {
+        identifier: "android_player",
+        password: "Password123!",
+        clientMode: "android-app",
+      },
+    });
+    expect(androidLogin.statusCode).toBe(200);
+    const androidToken = androidLogin.json().sessionToken as string;
+    expect(typeof androidToken).toBe("string");
+    expect(androidToken.length).toBeGreaterThan(20);
+
+    const androidHeaderLogin = await app.inject({
+      method: "POST",
+      url: "/api/auth/login",
+      headers: { "x-fa-client-mode": "android-app" },
+      payload: {
+        identifier: "android_player",
+        password: "Password123!",
+      },
+    });
+    expect(androidHeaderLogin.statusCode).toBe(200);
+    expect(typeof androidHeaderLogin.json().sessionToken).toBe("string");
+
+    // Ruffle WebView Android launch
+    const eaLaunch = await app.inject({
+      method: "POST",
+      url: "/api/titles/empires-and-allies/launch",
+      headers: { authorization: `Bearer ${androidToken}` },
+      payload: { channel: "Android" },
+    });
+    expect(eaLaunch.statusCode).toBe(200);
+    expect(eaLaunch.json().androidRunner).toBe("ruffle-webview");
+    expect(eaLaunch.json().desktopRunner).toBe("ppapi-kiosk");
+    expect(eaLaunch.json().launchUrl).toContain("/_fa/redeem?ticket=");
+
+    // Adobe AIR Android launch
+    const nsLaunch = await app.inject({
+      method: "POST",
+      url: "/api/titles/ninja-saga/launch",
+      headers: { authorization: `Bearer ${androidToken}` },
+      payload: { channel: "Android" },
+    });
+    expect(nsLaunch.statusCode).toBe(200);
+    expect(nsLaunch.json().androidRunner).toBe("adobe-air-android");
+    expect(nsLaunch.json().desktopRunner).toBe("adobe-air");
+    expect(nsLaunch.json().launchUrl).toContain("flasharcade://launch?");
+    expect(nsLaunch.json().launchUrl).toContain("runner=adobe-air-android");
+    expect(nsLaunch.json().launchUrl).toContain("pkg=org.flasharcade.air.ninjasaga");
+
+    // Desktop-only Title rejects Android channel
+    const seLaunch = await app.inject({
+      method: "POST",
+      url: "/api/titles/social-empires/launch",
+      headers: { authorization: `Bearer ${androidToken}` },
+      payload: { channel: "Android" },
+    });
+    expect(seLaunch.statusCode).toBe(400);
+    expect(seLaunch.json().error.code).toBe("CHANNEL_NOT_SUPPORTED");
+
+    await app.close();
   });
 });

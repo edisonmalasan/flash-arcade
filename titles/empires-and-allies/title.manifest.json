@@ -10,8 +10,9 @@
   },
   "runtime": {
     "clientRuntimes": ["Ruffle WASM", "Flash Player 32"],
-    "deliveryChannels": ["Web", "Desktop"],
-    "desktopRunner": "ppapi-kiosk"
+    "deliveryChannels": ["Web", "Desktop", "Android"],
+    "desktopRunner": "ppapi-kiosk",
+    "androidRunner": "ruffle-webview"
   },
   "social": {
     "projectionMode": "friend_filtered",

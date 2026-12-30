@@ -11,8 +11,9 @@
   },
   "runtime": {
     "clientRuntimes": ["Ruffle WASM"],
-    "deliveryChannels": ["Web"],
-    "desktopRunner": "none"
+    "deliveryChannels": ["Web", "Android"],
+    "desktopRunner": "none",
+    "androidRunner": "ruffle-webview"
   },
   "social": { "projectionMode": "friend_filtered", "multiCharacterSlots": false },
   "adminGrants": {
