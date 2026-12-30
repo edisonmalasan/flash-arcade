@@ -94,7 +94,10 @@ async function start() {
     const { MongoMemoryServer } = load("mongodb-memory-server-core");
     const mongo = await MongoMemoryServer.create({
       binary: { version: "8.2.1", downloadDir: join(data, "bin") },
-      instance: { dbPath, ip: host, storageEngine: "wiredTiger" }
+      instance: {
+        dbPath, ip: host, storageEngine: "wiredTiger",
+        launchTimeout: Number(env.FA_WILD_ONES_MONGO_TIMEOUT_MS || 45000)
+      }
     });
     env.MONGO_URI = mongo.getUri();
     const stop = async () => {
