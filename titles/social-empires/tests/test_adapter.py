@@ -48,7 +48,7 @@ def collect(amount):
     return {"commands": [{"cmd": "collect", "args": [amount]}]}
 
 
-class AdapterTests(unittest.TestCase):
+class AdapterCase(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -59,8 +59,8 @@ class AdapterTests(unittest.TestCase):
         for name, pid in [("initial", 1000), ("NPC", "1111"), ("Arthur", "100000030")]:
             (villages / f"{name}.json").write_text(json.dumps({
                 "playerInfo": {"pid": pid, "cash": 123},
-                "maps": [dict(coins=0, xp=0, level=1, wood=0, stone=0, food=0)],
-                "privateState": {"secret": "private"},
+                "maps": [dict(id=0, coins=0, xp=0, level=1, wood=0, stone=0, food=0)],
+                "privateState": {"secret": "private", "potion": 0},
             }))
         self.villages = Villages(villages, root / "saves", "test")
         self.store = self.villages.store
@@ -89,6 +89,8 @@ class AdapterTests(unittest.TestCase):
         self.assertNotIn("Set-Cookie", response)
         return json.loads(result) if result and response["Content-Type"] == "application/json" else result
 
+
+class AdapterTests(AdapterCase):
     def test_auth_required_before_routing(self):
         for path in ["/play.html", COMMAND, INFO, STATIC + "movie.swf", "/new.html",
                      "/_fa/reset", "/null", DYNAMIC + "get_game_config.php"]:
