@@ -12,8 +12,10 @@ import {
   filterCatalogTitles,
   selectPreferredChannel,
 } from "./catalog-helpers.js";
+import { AdminPanel } from "./components/AdminPanel.js";
 
-type ActiveTab = "catalog" | "friends" | "auth";
+type ActiveTab = "catalog" | "friends" | "profile" | "admin" | "auth";
+type AuthMode = "login" | "signup" | "verify";
 
 export function App() {
   const [titles, setTitles] = useState<CatalogTitleSummary[]>([]);
@@ -24,12 +26,13 @@ export function App() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Auth form state
-  const [authMode, setAuthMode] = useState<"login" | "signup">("login");
+  // Auth & verification form state
+  const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [identifier, setIdentifier] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [verifyToken, setVerifyToken] = useState("");
   const [friendTarget, setFriendTarget] = useState("");
 
   async function refreshAll() {
@@ -51,6 +54,13 @@ export function App() {
   }
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const urlToken = params.get("token");
+    if (urlToken) {
+      setVerifyToken(urlToken);
+      setAuthMode("verify");
+      setActiveTab("auth");
+    }
     void refreshAll();
   }, []);
 
@@ -86,16 +96,29 @@ export function App() {
         setActiveTab("catalog");
         setStatusMessage(`Welcome back, ${res.player.username}.`);
         await refreshAll();
-      } else {
-        await hubApi.signup({
+      } else if (authMode === "signup") {
+        const res = await hubApi.signup({
           username,
           email,
           password,
           turnstileToken: "dev-turnstile-token",
         });
-        setStatusMessage(
-          "Account created. Check your inbox to verify your email before signing in.",
-        );
+        if (res.devVerificationToken) {
+          setVerifyToken(res.devVerificationToken);
+          setAuthMode("verify");
+          setStatusMessage(
+            "Account created. Local dev verification token prefilled — click Verify Email to activate.",
+          );
+        } else {
+          setStatusMessage(
+            "Account created. Check your inbox to verify your email before signing in.",
+          );
+          setAuthMode("verify");
+        }
+      } else {
+        const res = await hubApi.verifyEmail(verifyToken.trim());
+        setStatusMessage(`Email verified for ${res.player.username}. You can now sign in.`);
+        setIdentifier(res.player.username);
         setAuthMode("login");
       }
     } catch (err) {
@@ -143,6 +166,22 @@ export function App() {
           >
             Friends ({friends?.friends.length ?? 0})
           </button>
+          {player && (
+            <button
+              className={activeTab === "profile" ? "nav-btn active" : "nav-btn"}
+              onClick={() => setActiveTab("profile")}
+            >
+              Profile
+            </button>
+          )}
+          {player?.role === "Admin" && (
+            <button
+              className={activeTab === "admin" ? "nav-btn active" : "nav-btn"}
+              onClick={() => setActiveTab("admin")}
+            >
+              Admin
+            </button>
+          )}
           {player ? (
             <button
               className="nav-btn"
@@ -150,6 +189,9 @@ export function App() {
                 await hubApi.logout();
                 setPlayer(null);
                 setFriends(null);
+                if (activeTab === "admin" || activeTab === "profile") {
+                  setActiveTab("catalog");
+                }
               }}
             >
               {player.username} · Sign out
@@ -173,7 +215,7 @@ export function App() {
           <section className="toolbar">
             <h1>Title Catalog</h1>
             <div className="filters">
-              {(["All", "Web", "Desktop"] as const).map((channel) => (
+              {(["All", "Web", "Desktop", "Android"] as const).map((channel) => (
                 <button
                   key={channel}
                   className={channelFilter === channel ? "chip active" : "chip"}
@@ -199,7 +241,9 @@ export function App() {
                   </div>
                   <p className="desc">{title.description}</p>
                   <div className="meta">
-                    <span>Tier {title.tier} · {title.wave}</span>
+                    <span>
+                      Tier {title.tier} · {title.wave}
+                    </span>
                     <span>{title.clientRuntimes.join(" / ")}</span>
                   </div>
                   <div className="channels">
@@ -314,11 +358,49 @@ export function App() {
         </main>
       )}
 
+      {activeTab === "profile" && player && (
+        <main className="content panel-view">
+          <h1>Player Profile</h1>
+          <div className="admin-card">
+            <p>
+              <strong>Username:</strong> {player.username}
+            </p>
+            <p>
+              <strong>Email:</strong> {player.email} ({player.emailVerified ? "Verified" : "Unverified"})
+            </p>
+            <p>
+              <strong>Role:</strong> {player.role}
+            </p>
+            <p>
+              <strong>Canonical Player ID:</strong> <code>{player.id}</code>
+            </p>
+            <p>
+              <strong>Mutual Friends:</strong> {friends?.friends.length ?? 0}
+            </p>
+          </div>
+        </main>
+      )}
+
+      {activeTab === "admin" && player?.role === "Admin" && (
+        <AdminPanel
+          titles={titles}
+          onTitlesChanged={refreshAll}
+          onStatus={setStatusMessage}
+          onError={setErrorMessage}
+        />
+      )}
+
       {activeTab === "auth" && (
         <main className="content panel-view">
-          <h1>{authMode === "login" ? "Sign in to Flash Arcade" : "Create Player Account"}</h1>
+          <h1>
+            {authMode === "login"
+              ? "Sign in to Flash Arcade"
+              : authMode === "signup"
+                ? "Create Player Account"
+                : "Verify Email Address"}
+          </h1>
           <form className="auth-form" onSubmit={handleAuthSubmit}>
-            {authMode === "signup" ? (
+            {authMode === "signup" && (
               <>
                 <label>
                   Username
@@ -341,38 +423,76 @@ export function App() {
                 <p className="muted small">
                   Supported providers: {DEFAULT_TRUSTED_EMAIL_DOMAINS.join(", ")}
                 </p>
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </label>
               </>
-            ) : (
+            )}
+
+            {authMode === "login" && (
+              <>
+                <label>
+                  Username or Email
+                  <input
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    required
+                  />
+                </label>
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                  />
+                </label>
+              </>
+            )}
+
+            {authMode === "verify" && (
               <label>
-                Username or Email
+                Email Verification Token
                 <input
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  value={verifyToken}
+                  onChange={(e) => setVerifyToken(e.target.value)}
+                  placeholder="Paste verification token"
                   required
                 />
               </label>
             )}
-            <label>
-              Password
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </label>
+
             <button type="submit" className="primary-btn">
-              {authMode === "login" ? "Sign in" : "Create Account"}
+              {authMode === "login"
+                ? "Sign in"
+                : authMode === "signup"
+                  ? "Create Account"
+                  : "Verify Email"}
             </button>
           </form>
-          <button
-            className="link-btn"
-            onClick={() => setAuthMode(authMode === "login" ? "signup" : "login")}
-          >
-            {authMode === "login"
-              ? "Need an account? Register with a verified email"
-              : "Already registered? Sign in"}
-          </button>
+
+          <div className="row-btns" style={{ marginTop: "12px" }}>
+            <button
+              className="link-btn"
+              onClick={() => setAuthMode(authMode === "login" ? "signup" : "login")}
+            >
+              {authMode === "login"
+                ? "Need an account? Register with a verified email"
+                : "Already registered? Sign in"}
+            </button>
+            {authMode !== "verify" && (
+              <button className="link-btn" onClick={() => setAuthMode("verify")}>
+                Have a verification token?
+              </button>
+            )}
+          </div>
         </main>
       )}
     </div>

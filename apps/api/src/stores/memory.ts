@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { PlayerRole, TitleAvailability } from "@flash-arcade/shared";
 import type {
+  AdminGrantAuditRecord,
+  PlayerRole,
+  TitleAvailability,
+} from "@flash-arcade/shared";
+import type {
+  AdminGrantFilter,
   AuditLogEntry,
   CoreDataStore,
   EmailDelivery,
@@ -23,6 +28,7 @@ export class InMemoryCoreDataStore implements CoreDataStore {
   private readonly friendships = new Map<string, Map<string, FriendshipEntity>>();
   private readonly titleAvailability = new Map<string, TitleAvailability>();
   private readonly auditLogs: AuditLogEntry[] = [];
+  private readonly adminGrants: AdminGrantAuditRecord[] = [];
 
   async createPlayer(input: Omit<PlayerRecord, "id" | "createdAt">): Promise<PlayerRecord> {
     const existingEmail = await this.findPlayerByEmail(input.email);
@@ -57,6 +63,22 @@ export class InMemoryCoreDataStore implements CoreDataStore {
       if (player.email.toLowerCase() === target) return player;
     }
     return null;
+  }
+
+  async searchPlayers(query: string, limit = 20): Promise<PlayerRecord[]> {
+    const q = query.trim().toLowerCase();
+    const all = [...this.players.values()].sort((a, b) =>
+      a.username.localeCompare(b.username),
+    );
+    const filtered = q
+      ? all.filter(
+          (p) =>
+            p.username.toLowerCase().includes(q) ||
+            p.email.toLowerCase().includes(q) ||
+            p.id.toLowerCase() === q,
+        )
+      : all;
+    return filtered.slice(0, Math.max(1, Math.min(limit, 50)));
   }
 
   async markPlayerEmailVerified(playerId: string): Promise<PlayerRecord | null> {
@@ -206,6 +228,27 @@ export class InMemoryCoreDataStore implements CoreDataStore {
   async listAuditLogs(): Promise<AuditLogEntry[]> {
     return [...this.auditLogs];
   }
+
+  async recordAdminGrant(record: AdminGrantAuditRecord): Promise<AdminGrantAuditRecord> {
+    const copy = { ...record };
+    this.adminGrants.unshift(copy);
+    return copy;
+  }
+
+  async listAdminGrants(filter: AdminGrantFilter = {}): Promise<AdminGrantAuditRecord[]> {
+    const limit = Math.max(1, Math.min(filter.limit ?? 50, 200));
+    return this.adminGrants
+      .filter((entry) => {
+        if (filter.targetPlayerId && entry.targetPlayerId !== filter.targetPlayerId) {
+          return false;
+        }
+        if (filter.titleSlug && entry.titleSlug !== filter.titleSlug) {
+          return false;
+        }
+        return true;
+      })
+      .slice(0, limit);
+  }
 }
 
 export class InMemoryEphemeralStore implements EphemeralStore {
@@ -281,6 +324,27 @@ export class InMemoryEphemeralStore implements EphemeralStore {
       return null;
     }
     return rec;
+  }
+
+  async hasActiveTitleSession(
+    playerId: string,
+    titleSlug: string,
+    nowMs: number,
+  ): Promise<boolean> {
+    const activeKey = `${playerId}:${titleSlug}`;
+    const sessionId = this.activeTitleSessionByKey.get(activeKey);
+    if (!sessionId) return false;
+    const rec = await this.getTitleSession(sessionId, nowMs);
+    return rec !== null;
+  }
+
+  async revokeActiveTitleSession(playerId: string, titleSlug: string): Promise<boolean> {
+    const activeKey = `${playerId}:${titleSlug}`;
+    const sessionId = this.activeTitleSessionByKey.get(activeKey);
+    if (!sessionId) return false;
+    this.activeTitleSessionByKey.delete(activeKey);
+    this.titleSessions.delete(sessionId);
+    return true;
   }
 
   async revokeAllTitleSessionsForPlayer(playerId: string): Promise<void> {

@@ -72,7 +72,7 @@ function validateComposeFile(composeText, slug) {
   return errors;
 }
 
-function validateCaddySnippet(caddyText, slug) {
+function validateCaddySnippet(caddyText, slug, requireInternalBlock = false) {
   const errors = [];
   if (!caddyText.includes(`${slug}.play.`)) {
     errors.push(`Caddyfile.snippet must declare subdomain '${slug}.play.{$FA_DOMAIN}'.`);
@@ -88,6 +88,9 @@ function validateCaddySnippet(caddyText, slug) {
   }
   if (!caddyText.includes("/health")) {
     errors.push("Caddyfile.snippet must block public '/health' access (ADR 0005).");
+  }
+  if (requireInternalBlock && !caddyText.includes("/_fa/internal")) {
+    errors.push("Caddyfile.snippet must explicitly block public '/_fa/internal*' access when adminGrants.supported is true.");
   }
   return errors;
 }
@@ -174,6 +177,9 @@ async function main() {
         } else {
           seenServices.set(manifest.service.composeService, dirName);
         }
+        if (manifest.adminGrants?.supported && manifest.adminGrants.resources.length === 0) {
+          errors.push("title.manifest.json declares adminGrants.supported=true but defines zero safe resources.");
+        }
       } catch (err) {
         errors.push(`Invalid title.manifest.json: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -198,7 +204,13 @@ async function main() {
 
     const caddyPath = path.join(titleDir, "Caddyfile.snippet");
     if (existsSync(caddyPath)) {
-      errors.push(...validateCaddySnippet(readFileSync(caddyPath, "utf8"), dirName));
+      errors.push(
+        ...validateCaddySnippet(
+          readFileSync(caddyPath, "utf8"),
+          dirName,
+          Boolean(manifest?.adminGrants?.supported),
+        ),
+      );
     }
 
     const dockerfilePath = path.join(titleDir, "Dockerfile");

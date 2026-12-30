@@ -24,6 +24,7 @@ function sampleTitle(overrides: Partial<CatalogTitleSummary> = {}): CatalogTitle
     integrated: true,
     healthStatus: "ok",
     lastHealthCheckAt: null,
+    adminGrantsSupported: false,
     ...overrides,
   };
 }

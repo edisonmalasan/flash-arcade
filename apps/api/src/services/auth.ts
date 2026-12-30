@@ -71,7 +71,11 @@ export class AuthService {
     password: string;
     turnstileToken: string;
     remoteIp?: string;
-  }): Promise<{ player: PlayerPublic; verificationSent: true }> {
+  }): Promise<{
+    player: PlayerPublic;
+    verificationSent: true;
+    devVerificationToken?: string;
+  }> {
     const human = await this.turnstile.verify(input.turnstileToken, input.remoteIp);
     if (!human) {
       throw new DomainError(400, "TURNSTILE_FAILED", "Bot verification failed.");
@@ -120,7 +124,39 @@ export class AuthService {
       verifyUrl,
     });
 
-    return { player: toPublicPlayer(created), verificationSent: true };
+    return {
+      player: toPublicPlayer(created),
+      verificationSent: true,
+      ...(this.config.devExposeVerifyToken ? { devVerificationToken: token } : {}),
+    };
+  }
+
+  async ensureSeedAdmin(): Promise<PlayerRecord | null> {
+    if (!this.config.seedAdmin) return null;
+    const { username, email, password } = this.config.seedAdmin;
+    const existing =
+      (await this.dataStore.findPlayerByUsername(username)) ??
+      (await this.dataStore.findPlayerByEmail(email));
+    if (existing) {
+      let current = existing;
+      if (!current.emailVerified) {
+        current = (await this.dataStore.markPlayerEmailVerified(current.id)) ?? current;
+      }
+      if (current.role !== "Admin") {
+        current = (await this.dataStore.setPlayerRole(current.id, "Admin")) ?? current;
+      }
+      return current;
+    }
+    return this.dataStore.createPlayer({
+      username,
+      email,
+      emailVerified: true,
+      passwordHash: hashPassword(password),
+      role: "Admin",
+      banned: false,
+      banReason: null,
+      saveRetainedUntil: null,
+    });
   }
 
   async verifyEmail(token: string): Promise<PlayerPublic> {

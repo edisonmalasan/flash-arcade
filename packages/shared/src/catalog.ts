@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TitleAdminGrantsConfigSchema } from "./admin-grants.js";
 import {
   ClientRuntimeSchema,
   DeliveryChannelSchema,
@@ -40,6 +41,7 @@ export const TitleManifestSchema = z.object({
   testing: z.object({
     command: z.string().min(1),
   }),
+  adminGrants: TitleAdminGrantsConfigSchema.optional(),
 });
 export type TitleManifest = z.infer<typeof TitleManifestSchema>;
 
@@ -79,6 +81,7 @@ export const CatalogTitleSummarySchema = z.object({
   integrated: z.boolean(),
   healthStatus: z.enum(["ok", "degraded", "unknown", "unintegrated"]),
   lastHealthCheckAt: z.string().nullable(),
+  adminGrantsSupported: z.boolean().default(false),
 });
 export type CatalogTitleSummary = z.infer<typeof CatalogTitleSummarySchema>;
 

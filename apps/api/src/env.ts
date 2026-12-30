@@ -25,6 +25,11 @@ const EnvSchema = z.object({
   FA_HEALTH_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).default(15000),
   FA_HEALTH_FAILURE_THRESHOLD: z.coerce.number().int().min(1).default(3),
   FA_TITLES_DIR: z.string().optional(),
+  FA_TITLE_UPSTREAM_OVERRIDES: z.string().optional(),
+  FA_SEED_ADMIN_USERNAME: z.string().optional(),
+  FA_SEED_ADMIN_EMAIL: z.string().optional(),
+  FA_SEED_ADMIN_PASSWORD: z.string().optional(),
+  FA_DEV_EXPOSE_VERIFY_TOKEN: z.enum(["true", "false"]).optional(),
 });
 
 export interface AppConfig {
@@ -45,10 +50,63 @@ export interface AppConfig {
   healthPollIntervalMs: number;
   healthFailureThreshold: number;
   titlesDir?: string;
+  titleUpstreamOverrides: Record<string, string>;
+  seedAdmin?: {
+    username: string;
+    email: string;
+    password: string;
+  };
+  devExposeVerifyToken: boolean;
+}
+
+export function parseTitleUpstreamOverrides(raw: string | undefined): Record<string, string> {
+  if (!raw || !raw.trim()) return {};
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) {
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string" && v.trim()) {
+        out[k.trim().toLowerCase()] = v.trim().replace(/\/+$/, "");
+      }
+    }
+    return out;
+  }
+  const out: Record<string, string> = {};
+  for (const part of trimmed.split(",")) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    const slug = part.slice(0, eq).trim().toLowerCase();
+    const url = part.slice(eq + 1).trim().replace(/\/+$/, "");
+    if (slug && url) out[slug] = url;
+  }
+  return out;
+}
+
+export function resolveTitleUpstreamBaseUrl(
+  config: AppConfig,
+  slug: string,
+  internalHost: string,
+  internalPort: number,
+): string {
+  const override = config.titleUpstreamOverrides[slug.toLowerCase()];
+  if (override) return override;
+  return `http://${internalHost}:${internalPort}`;
 }
 
 export function loadConfig(rawEnv: Record<string, string | undefined> = process.env): AppConfig {
   const parsed = EnvSchema.parse(rawEnv);
+  const seedAdmin =
+    parsed.FA_SEED_ADMIN_USERNAME &&
+    parsed.FA_SEED_ADMIN_EMAIL &&
+    parsed.FA_SEED_ADMIN_PASSWORD
+      ? {
+          username: parsed.FA_SEED_ADMIN_USERNAME.trim(),
+          email: parsed.FA_SEED_ADMIN_EMAIL.trim().toLowerCase(),
+          password: parsed.FA_SEED_ADMIN_PASSWORD,
+        }
+      : undefined;
+
   return {
     nodeEnv: parsed.NODE_ENV,
     port: parsed.PORT,
@@ -67,5 +125,9 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
     healthPollIntervalMs: parsed.FA_HEALTH_POLL_INTERVAL_MS,
     healthFailureThreshold: parsed.FA_HEALTH_FAILURE_THRESHOLD,
     titlesDir: parsed.FA_TITLES_DIR,
+    titleUpstreamOverrides: parseTitleUpstreamOverrides(parsed.FA_TITLE_UPSTREAM_OVERRIDES),
+    seedAdmin,
+    devExposeVerifyToken:
+      parsed.NODE_ENV !== "production" && parsed.FA_DEV_EXPOSE_VERIFY_TOKEN === "true",
   };
 }

@@ -101,6 +101,7 @@ export class CatalogService {
       integrated,
       healthStatus,
       lastHealthCheckAt: health?.lastCheckedAt ?? null,
+      adminGrantsSupported: Boolean(manifest?.adminGrants?.supported),
     };
 
     return { summary, manifest };

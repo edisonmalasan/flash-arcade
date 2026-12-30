@@ -1,9 +1,15 @@
-import { and, eq, or } from "drizzle-orm";
+import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
-import type { PlayerRole, TitleAvailability } from "@flash-arcade/shared";
+import type {
+  AdminGrantAuditRecord,
+  AdminGrantOutcome,
+  PlayerRole,
+  TitleAvailability,
+} from "@flash-arcade/shared";
 import * as schema from "../db/schema.js";
 import type {
+  AdminGrantFilter,
   AuditLogEntry,
   CoreDataStore,
   EmailVerificationRecord,
@@ -78,6 +84,35 @@ export class PostgresCoreDataStore implements CoreDataStore {
       where: eq(schema.players.email, email.trim().toLowerCase()),
     });
     return row ? mapPlayer(row) : null;
+  }
+
+  async searchPlayers(query: string, limit = 20): Promise<PlayerRecord[]> {
+    const safeLimit = Math.max(1, Math.min(limit, 50));
+    const q = query.trim();
+    if (!q) {
+      const rows = await this.db.query.players.findMany({
+        limit: safeLimit,
+        orderBy: (table, { asc }) => [asc(table.usernameLower)],
+      });
+      return rows.map(mapPlayer);
+    }
+    const pattern = `%${q.replace(/[%_]/g, "\\$&")}%`;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q);
+    const rows = await this.db.query.players.findMany({
+      where: isUuid
+        ? or(
+            eq(schema.players.id, q),
+            ilike(schema.players.username, pattern),
+            ilike(schema.players.email, pattern),
+          )
+        : or(
+            ilike(schema.players.username, pattern),
+            ilike(schema.players.email, pattern),
+          ),
+      limit: safeLimit,
+      orderBy: (table, { asc }) => [asc(table.usernameLower)],
+    });
+    return rows.map(mapPlayer);
   }
 
   async markPlayerEmailVerified(playerId: string): Promise<PlayerRecord | null> {
@@ -320,6 +355,89 @@ export class PostgresCoreDataStore implements CoreDataStore {
       targetType: row.targetType,
       targetId: row.targetId,
       metadata: row.metadataJson ? (JSON.parse(row.metadataJson) as Record<string, unknown>) : undefined,
+      createdAt: row.createdAt.toISOString(),
+    }));
+  }
+
+  async recordAdminGrant(record: AdminGrantAuditRecord): Promise<AdminGrantAuditRecord> {
+    const [row] = await this.db
+      .insert(schema.adminGrants)
+      .values({
+        id: record.id,
+        adminPlayerId: record.adminPlayerId,
+        adminUsername: record.adminUsername,
+        targetPlayerId: record.targetPlayerId,
+        targetUsername: record.targetUsername,
+        titleSlug: record.titleSlug,
+        resourceKey: record.resourceKey,
+        amount: record.amount,
+        itemId: record.itemId,
+        characterId: record.characterId,
+        reason: record.reason,
+        outcome: record.outcome,
+        outcomeCode: record.outcomeCode,
+        outcomeMessage: record.outcomeMessage,
+        beforeBalance: record.beforeBalance,
+        afterBalance: record.afterBalance,
+        activeSessionRevoked: record.activeSessionRevoked,
+        createdAt: new Date(record.createdAt),
+      })
+      .returning();
+    if (!row) throw new Error("ADMIN_GRANT_INSERT_FAILED");
+    return {
+      id: row.id,
+      adminPlayerId: row.adminPlayerId,
+      adminUsername: row.adminUsername,
+      targetPlayerId: row.targetPlayerId,
+      targetUsername: row.targetUsername,
+      titleSlug: row.titleSlug,
+      resourceKey: row.resourceKey,
+      amount: row.amount,
+      itemId: row.itemId ?? null,
+      characterId: row.characterId ?? null,
+      reason: row.reason,
+      outcome: row.outcome as AdminGrantOutcome,
+      outcomeCode: row.outcomeCode ?? null,
+      outcomeMessage: row.outcomeMessage ?? null,
+      beforeBalance: row.beforeBalance ?? null,
+      afterBalance: row.afterBalance ?? null,
+      activeSessionRevoked: row.activeSessionRevoked,
+      createdAt: row.createdAt.toISOString(),
+    };
+  }
+
+  async listAdminGrants(filter: AdminGrantFilter = {}): Promise<AdminGrantAuditRecord[]> {
+    const limit = Math.max(1, Math.min(filter.limit ?? 50, 200));
+    const conditions = [];
+    if (filter.targetPlayerId) {
+      conditions.push(eq(schema.adminGrants.targetPlayerId, filter.targetPlayerId));
+    }
+    if (filter.titleSlug) {
+      conditions.push(eq(schema.adminGrants.titleSlug, filter.titleSlug));
+    }
+    const rows = await this.db.query.adminGrants.findMany({
+      where: conditions.length > 0 ? and(...conditions) : undefined,
+      orderBy: [desc(schema.adminGrants.createdAt)],
+      limit,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      adminPlayerId: row.adminPlayerId,
+      adminUsername: row.adminUsername,
+      targetPlayerId: row.targetPlayerId,
+      targetUsername: row.targetUsername,
+      titleSlug: row.titleSlug,
+      resourceKey: row.resourceKey,
+      amount: row.amount,
+      itemId: row.itemId ?? null,
+      characterId: row.characterId ?? null,
+      reason: row.reason,
+      outcome: row.outcome as AdminGrantOutcome,
+      outcomeCode: row.outcomeCode ?? null,
+      outcomeMessage: row.outcomeMessage ?? null,
+      beforeBalance: row.beforeBalance ?? null,
+      afterBalance: row.afterBalance ?? null,
+      activeSessionRevoked: row.activeSessionRevoked,
       createdAt: row.createdAt.toISOString(),
     }));
   }

@@ -47,3 +47,7 @@ _Avoid_: Buddy, connection
 **Neighbor**:
 An in-game visitable world, base, or space inside a **Title**, owned by a **Friend**, another **Player**, or a non-player character.
 _Avoid_: Friend (when referring to in-game worlds), ally
+
+**Admin Grant**:
+An audited, progress-safe addition of explicitly declared resources or items applied by an administrator to a specific **Player**'s **Game Save** inside a **Title**.
+_Avoid_: Cheat, save edit, top-up, gift hack

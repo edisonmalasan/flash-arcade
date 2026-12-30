@@ -1,13 +1,23 @@
 import type {
+  AdminGrantAuditRecord,
+  AdminGrantRequestInput,
   CatalogTitleSummary,
   DeliveryChannel,
   FriendsOverview,
   LaunchResponse,
   PlayerPublic,
+  TitleAdminGrantsConfig,
   TitleAvailability,
 } from "@flash-arcade/shared";
 
 const API_BASE = "";
+
+export interface TitleGrantCapabilitiesResponse {
+  titleSlug: string;
+  titleName: string;
+  integrated: boolean;
+  adminGrants: TitleAdminGrantsConfig;
+}
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -36,7 +46,11 @@ export const hubApi = {
     password: string;
     turnstileToken: string;
   }) =>
-    apiRequest<{ player: PlayerPublic; verificationSent: true }>("/api/auth/signup", {
+    apiRequest<{
+      player: PlayerPublic;
+      verificationSent: true;
+      devVerificationToken?: string;
+    }>("/api/auth/signup", {
       method: "POST",
       body: JSON.stringify(payload),
     }),
@@ -56,6 +70,14 @@ export const hubApi = {
       method: "POST",
       body: JSON.stringify({ channel }),
     }),
+  resetGameSave: (slug: string) =>
+    apiRequest<{ titleSlug: string; resetApproved: true; nextAllowedResetAt: string }>(
+      `/api/titles/${encodeURIComponent(slug)}/save/reset`,
+      {
+        method: "POST",
+        body: JSON.stringify({ confirmed: true }),
+      },
+    ),
   getFriends: () => apiRequest<FriendsOverview>("/api/friends"),
   sendFriendRequest: (targetUsername: string) =>
     apiRequest<{ request: unknown }>("/api/friends/requests", {
@@ -71,12 +93,38 @@ export const hubApi = {
     apiRequest<{ ok: true }>(`/api/friends/${encodeURIComponent(friendId)}`, {
       method: "DELETE",
     }),
-  setTitleAvailability: (slug: string, availability: TitleAvailability) =>
+
+  // --- Admin endpoints ---
+  setTitleAvailability: (slug: string, availability: TitleAvailability, reason?: string) =>
     apiRequest<{ title: CatalogTitleSummary }>(
       `/api/admin/titles/${encodeURIComponent(slug)}/availability`,
       {
         method: "PATCH",
-        body: JSON.stringify({ availability }),
+        body: JSON.stringify({ availability, ...(reason ? { reason } : {}) }),
       },
     ),
+  searchAdminPlayers: (q: string) =>
+    apiRequest<{ players: PlayerPublic[] }>(
+      `/api/admin/players?q=${encodeURIComponent(q)}&limit=20`,
+    ),
+  getTitleGrantCapabilities: (slug: string) =>
+    apiRequest<TitleGrantCapabilitiesResponse>(
+      `/api/admin/titles/${encodeURIComponent(slug)}/grants/capabilities`,
+    ),
+  submitAdminGrant: (payload: AdminGrantRequestInput) =>
+    apiRequest<{ grant: AdminGrantAuditRecord; idempotentReplay: boolean }>(
+      "/api/admin/grants",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    ),
+  listAdminGrants: (filter?: { targetPlayerId?: string; titleSlug?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (filter?.targetPlayerId) qs.set("targetPlayerId", filter.targetPlayerId);
+    if (filter?.titleSlug) qs.set("titleSlug", filter.titleSlug);
+    if (filter?.limit) qs.set("limit", String(filter.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return apiRequest<{ grants: AdminGrantAuditRecord[] }>(`/api/admin/grants${suffix}`);
+  },
 };

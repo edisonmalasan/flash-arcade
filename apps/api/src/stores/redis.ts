@@ -100,6 +100,29 @@ export class RedisEphemeralStore implements EphemeralStore {
     return activeId === sessionId ? parsed : null;
   }
 
+  async hasActiveTitleSession(
+    playerId: string,
+    titleSlug: string,
+    nowMs: number,
+  ): Promise<boolean> {
+    const activeId = await this.redis.get(`fa:active-tsess:${playerId}:${titleSlug}`);
+    if (!activeId) return false;
+    const rec = await this.getTitleSession(activeId, nowMs);
+    return rec !== null;
+  }
+
+  async revokeActiveTitleSession(playerId: string, titleSlug: string): Promise<boolean> {
+    const activeKey = `fa:active-tsess:${playerId}:${titleSlug}`;
+    const activeId = await this.redis.get(activeKey);
+    if (!activeId) return false;
+    const tx = this.redis.multi();
+    tx.del(activeKey);
+    tx.del(`fa:tsess:${activeId}`);
+    tx.srem(`fa:player:tsess:${playerId}`, `${activeId}|${titleSlug}`);
+    await tx.exec();
+    return true;
+  }
+
   async revokeAllTitleSessionsForPlayer(playerId: string): Promise<void> {
     const setKey = `fa:player:tsess:${playerId}`;
     const members = await this.redis.smembers(setKey);

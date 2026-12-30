@@ -1,4 +1,5 @@
 import type {
+  AdminGrantAuditRecord,
   DeliveryChannel,
   PlayerRole,
   TitleAvailability,
@@ -79,11 +80,18 @@ export interface AuditLogEntry {
   createdAt: string;
 }
 
+export interface AdminGrantFilter {
+  targetPlayerId?: string;
+  titleSlug?: string;
+  limit?: number;
+}
+
 export interface CoreDataStore {
   createPlayer(input: Omit<PlayerRecord, "id" | "createdAt">): Promise<PlayerRecord>;
   findPlayerById(id: string): Promise<PlayerRecord | null>;
   findPlayerByUsername(username: string): Promise<PlayerRecord | null>;
   findPlayerByEmail(email: string): Promise<PlayerRecord | null>;
+  searchPlayers(query: string, limit?: number): Promise<PlayerRecord[]>;
   markPlayerEmailVerified(playerId: string): Promise<PlayerRecord | null>;
   setPlayerBan(
     playerId: string,
@@ -119,6 +127,9 @@ export interface CoreDataStore {
 
   recordAuditLog(entry: Omit<AuditLogEntry, "id" | "createdAt">): Promise<void>;
   listAuditLogs(): Promise<AuditLogEntry[]>;
+
+  recordAdminGrant(record: AdminGrantAuditRecord): Promise<AdminGrantAuditRecord>;
+  listAdminGrants(filter?: AdminGrantFilter): Promise<AdminGrantAuditRecord[]>;
 }
 
 export interface EphemeralStore {
@@ -132,6 +143,8 @@ export interface EphemeralStore {
 
   setActiveTitleSession(record: TitleSessionRecord): Promise<void>;
   getTitleSession(sessionId: string, nowMs: number): Promise<TitleSessionRecord | null>;
+  hasActiveTitleSession(playerId: string, titleSlug: string, nowMs: number): Promise<boolean>;
+  revokeActiveTitleSession(playerId: string, titleSlug: string): Promise<boolean>;
   revokeAllTitleSessionsForPlayer(playerId: string): Promise<void>;
 
   getTitleHealth(slug: string): Promise<TitleHealthState | null>;

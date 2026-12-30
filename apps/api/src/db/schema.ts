@@ -1,6 +1,8 @@
 import {
+  bigint,
   boolean,
   index,
+  integer,
   pgTable,
   primaryKey,
   text,
@@ -79,3 +81,36 @@ export const auditLogs = pgTable("audit_logs", {
   metadataJson: text("metadata_json"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+export const adminGrants = pgTable(
+  "admin_grants",
+  {
+    id: uuid("id").primaryKey(),
+    adminPlayerId: uuid("admin_player_id")
+      .notNull()
+      .references(() => players.id),
+    adminUsername: text("admin_username").notNull(),
+    targetPlayerId: uuid("target_player_id")
+      .notNull()
+      .references(() => players.id),
+    targetUsername: text("target_username").notNull(),
+    titleSlug: text("title_slug").notNull(),
+    resourceKey: text("resource_key").notNull(),
+    amount: integer("amount").notNull(),
+    itemId: text("item_id"),
+    characterId: text("character_id"),
+    reason: text("reason").notNull(),
+    outcome: text("outcome").notNull(),
+    outcomeCode: text("outcome_code"),
+    outcomeMessage: text("outcome_message"),
+    beforeBalance: bigint("before_balance", { mode: "number" }),
+    afterBalance: bigint("after_balance", { mode: "number" }),
+    activeSessionRevoked: boolean("active_session_revoked").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("admin_grants_target_player_idx").on(table.targetPlayerId),
+    index("admin_grants_title_slug_idx").on(table.titleSlug),
+    index("admin_grants_created_at_idx").on(table.createdAt),
+  ],
+);

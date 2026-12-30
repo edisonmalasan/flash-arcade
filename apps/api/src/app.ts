@@ -1,6 +1,7 @@
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import {
+  AdminGrantRequestInputSchema,
   FriendRequestInputSchema,
   GATEWAY_HEADERS,
   LaunchRequestSchema,
@@ -14,6 +15,10 @@ import {
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { z, ZodError } from "zod";
 import { loadConfig, type AppConfig } from "./env.js";
+import {
+  AdminGrantService,
+  type AdminGrantDispatcher,
+} from "./services/admin-grants.js";
 import { AuthService, DomainError, toPublicPlayer } from "./services/auth.js";
 import { CatalogService } from "./services/catalog.js";
 import { FriendService } from "./services/friends.js";
@@ -43,6 +48,7 @@ export interface BuildAppOptions {
   turnstile?: TurnstileVerifier;
   healthFetcher?: HealthFetcher;
   resetDispatcher?: SaveResetDispatcher;
+  adminGrantDispatcher?: AdminGrantDispatcher;
   initialManifests?: Map<string, TitleManifest>;
   now?: () => number;
   startHealthPoller?: boolean;
@@ -58,6 +64,7 @@ export interface BuiltFlashArcadeApp {
   catalogService: CatalogService;
   friendService: FriendService;
   gatewayService: TicketGatewayService;
+  adminGrantService: AdminGrantService;
   healthPoller: HealthPollerService;
 }
 
@@ -106,6 +113,14 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     friendService,
     now,
     options.resetDispatcher,
+  );
+  const adminGrantService = new AdminGrantService(
+    config,
+    dataStore,
+    ephemeralStore,
+    catalogService,
+    now,
+    options.adminGrantDispatcher,
   );
   const healthPoller = new HealthPollerService(
     config,
@@ -400,6 +415,46 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     },
   );
 
+  app.get("/api/admin/players", async (request) => {
+    const actor = await requirePlayer(request);
+    const query = z
+      .object({
+        q: z.string().max(120).optional().default(""),
+        limit: z.coerce.number().int().min(1).max(50).optional().default(20),
+      })
+      .parse(request.query ?? {});
+    const players = await adminGrantService.searchPlayers(actor, query.q, query.limit);
+    return { players };
+  });
+
+  app.get<{ Params: { slug: string } }>(
+    "/api/admin/titles/:slug/grants/capabilities",
+    async (request) => {
+      const actor = await requirePlayer(request);
+      return adminGrantService.getTitleCapabilities(actor, request.params.slug);
+    },
+  );
+
+  app.post("/api/admin/grants", async (request, reply) => {
+    const actor = await requirePlayer(request);
+    const body = AdminGrantRequestInputSchema.parse(request.body ?? {});
+    const result = await adminGrantService.executeGrant(actor, body);
+    return reply.status(201).send(result);
+  });
+
+  app.get("/api/admin/grants", async (request) => {
+    const actor = await requirePlayer(request);
+    const query = z
+      .object({
+        targetPlayerId: z.string().uuid().optional(),
+        titleSlug: z.string().min(2).max(64).optional(),
+        limit: z.coerce.number().int().min(1).max(200).optional().default(50),
+      })
+      .parse(request.query ?? {});
+    const grants = await adminGrantService.listAuditHistory(actor, query);
+    return { grants };
+  });
+
   if (options.startHealthPoller) {
     healthPoller.start();
     app.addHook("onClose", async () => {
@@ -417,6 +472,7 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     catalogService,
     friendService,
     gatewayService,
+    adminGrantService,
     healthPoller,
   };
 }

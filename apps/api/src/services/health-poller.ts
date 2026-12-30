@@ -1,5 +1,5 @@
 import { AdapterHealthResponseSchema } from "@flash-arcade/shared";
-import type { AppConfig } from "../env.js";
+import { resolveTitleUpstreamBaseUrl, type AppConfig } from "../env.js";
 import type { EphemeralStore } from "../stores/interfaces.js";
 import type { CatalogService } from "./catalog.js";
 
@@ -21,7 +21,8 @@ export class HealthPollerService {
     if (resolved.summary.desiredAvailability !== "Online") return;
 
     const { internalHost, internalPort, healthPath } = resolved.manifest.service;
-    const url = `http://${internalHost}:${internalPort}${healthPath}`;
+    const baseUrl = resolveTitleUpstreamBaseUrl(this.config, slug, internalHost, internalPort);
+    const url = `${baseUrl}${healthPath}`;
     const prev = await this.ephemeralStore.getTitleHealth(slug);
     const nowIso = new Date().toISOString();
 

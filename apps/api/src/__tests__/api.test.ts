@@ -6,7 +6,7 @@ import {
   type CatalogTitleSummary,
   type TitleManifest,
 } from "@flash-arcade/shared";
-import { verifyGatewayHeaders } from "@flash-arcade/shared/node";
+import { verifyAdminGrantHeaders, verifyGatewayHeaders } from "@flash-arcade/shared/node";
 import { describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import { loadConfig } from "../env.js";
@@ -498,6 +498,244 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     expect(dispatchedResets).toHaveLength(1);
     expect(dispatchedResets[0]!.titleSlug).toBe("social-empires");
     expect(dispatchedResets[0]!.internalPort).toBe(5051);
+
+    await app.close();
+  });
+
+  it("enforces Admin-only progress-safe Admin Grants with HMAC signing, active-session revocation, bounds checks, and audit history", async () => {
+    const emailDelivery = new InMemoryEmailDelivery();
+    const config = loadConfig({
+      FA_TITLE_UPSTREAM_OVERRIDES: "empires-and-allies=http://127.0.0.1:5050",
+    });
+
+    const manifestWithGrants = TitleManifestSchema.parse({
+      ...makeEmpiresManifest(),
+      adminGrants: {
+        supported: true,
+        endpoint: "/_fa/internal/admin-grant",
+        activeSessionPolicy: "revoke_before_grant",
+        requiresCharacterId: false,
+        resources: [
+          {
+            key: "coins",
+            label: "Coins",
+            kind: "currency",
+            minAmount: 1,
+            maxAmount: 100000,
+            maxTotalBalance: 1000000,
+            description: "Safe coin balance addition.",
+          },
+          {
+            key: "booster_pack",
+            label: "Safe Consumable Item",
+            kind: "consumable",
+            minAmount: 1,
+            maxAmount: 5,
+            requiresItemId: true,
+            allowedItemIds: ["energy_pack_small", "energy_pack_large"],
+            description: "Safe allowlisted consumable item.",
+          },
+        ],
+        excludedFields: ["xp", "level", "tutorial_step"],
+        safetyNotes: "Locked SQLite WAL write; active Title Session revoked before write.",
+      },
+    });
+
+    const dispatched: Array<{ url: string; resourceKey: string; amount: number }> = [];
+    let balance = 1200;
+
+    const { app, authService } = buildApp({
+      config,
+      emailDelivery,
+      initialManifests: new Map([["empires-and-allies", manifestWithGrants]]),
+      adminGrantDispatcher: async ({ url, headers, payload }) => {
+        const verified = verifyAdminGrantHeaders(headers, payload, {
+            expectedTitleSlug: "empires-and-allies",
+            secret: config.gatewayHmacSecret,
+          },
+        );
+        expect(verified.ok).toBe(true);
+        dispatched.push({ url, resourceKey: payload.resourceKey, amount: payload.amount });
+        const before = balance;
+        balance += payload.amount;
+        return {
+          status: 200,
+          body: {
+            ok: true,
+            grantId: payload.grantId,
+            idempotentReplay: false,
+            titleSlug: payload.titleSlug,
+            targetPlayerId: payload.targetPlayerId,
+            resourceKey: payload.resourceKey,
+            amountApplied: payload.amount,
+            itemId: payload.itemId ?? null,
+            characterId: payload.characterId ?? null,
+            beforeBalance: before,
+            afterBalance: balance,
+            message: "Applied safely.",
+          },
+        };
+      },
+    });
+
+    async function registerAndLogin(username: string, email: string) {
+      await app.inject({
+        method: "POST",
+        url: "/api/auth/signup",
+        payload: { username, email, password: "Password123!", turnstileToken: "ok" },
+      });
+      const token = emailDelivery.sent[emailDelivery.sent.length - 1]!.token;
+      await app.inject({ method: "POST", url: "/api/auth/verify-email", payload: { token } });
+      const loginRes = await app.inject({
+        method: "POST",
+        url: "/api/auth/login",
+        payload: { identifier: username, password: "Password123!" },
+      });
+      return {
+        player: loginRes.json().player as { id: string; username: string },
+        cookie: extractCookie(loginRes.headers["set-cookie"], "fa_session"),
+      };
+    }
+
+    const alice = await registerAndLogin("alice_target", "alice_target@gmail.com");
+    const admin = await registerAndLogin("arcade_admin", "arcade_admin@outlook.com");
+    await authService.promoteRole(admin.player.id, "Admin");
+
+    // Non-admin cannot search players, inspect capabilities, or issue grants
+    const nonAdminSearch = await app.inject({
+      method: "GET",
+      url: "/api/admin/players?q=alice",
+      headers: { cookie: `fa_session=${alice.cookie}` },
+    });
+    expect(nonAdminSearch.statusCode).toBe(403);
+
+    const nonAdminGrant = await app.inject({
+      method: "POST",
+      url: "/api/admin/grants",
+      headers: { cookie: `fa_session=${alice.cookie}` },
+      payload: {
+        targetPlayerId: alice.player.id,
+        titleSlug: "empires-and-allies",
+        resourceKey: "coins",
+        amount: 500,
+        reason: "Self grant attempt",
+      },
+    });
+    expect(nonAdminGrant.statusCode).toBe(403);
+
+    // Admin searches players and inspects safe grant capabilities
+    const searchRes = await app.inject({
+      method: "GET",
+      url: "/api/admin/players?q=alice_target",
+      headers: { cookie: `fa_session=${admin.cookie}` },
+    });
+    expect(searchRes.statusCode).toBe(200);
+    expect(searchRes.json().players).toHaveLength(1);
+    expect(searchRes.json().players[0].id).toBe(alice.player.id);
+
+    const capsRes = await app.inject({
+      method: "GET",
+      url: "/api/admin/titles/empires-and-allies/grants/capabilities",
+      headers: { cookie: `fa_session=${admin.cookie}` },
+    });
+    expect(capsRes.statusCode).toBe(200);
+    expect(capsRes.json().adminGrants.supported).toBe(true);
+    expect(capsRes.json().adminGrants.excludedFields).toContain("xp");
+
+    // Out-of-bounds and unknown resources are rejected and still audited
+    const badBounds = await app.inject({
+      method: "POST",
+      url: "/api/admin/grants",
+      headers: { cookie: `fa_session=${admin.cookie}` },
+      payload: {
+        targetPlayerId: alice.player.id,
+        titleSlug: "empires-and-allies",
+        resourceKey: "coins",
+        amount: 9999999,
+        reason: "Way too large",
+      },
+    });
+    expect(badBounds.statusCode).toBe(400);
+    expect(badBounds.json().error.code).toBe("AMOUNT_OUT_OF_BOUNDS");
+
+    const badResource = await app.inject({
+      method: "POST",
+      url: "/api/admin/grants",
+      headers: { cookie: `fa_session=${admin.cookie}` },
+      payload: {
+        targetPlayerId: alice.player.id,
+        titleSlug: "empires-and-allies",
+        resourceKey: "xp",
+        amount: 100,
+        reason: "Attempt excluded field",
+      },
+    });
+    expect(badResource.statusCode).toBe(400);
+    expect(badResource.json().error.code).toBe("UNKNOWN_RESOURCE");
+
+    // Give Alice an active Title Session first; revoke_before_grant MUST invalidate it before granting
+    const launch = await app.inject({
+      method: "POST",
+      url: "/api/titles/empires-and-allies/launch",
+      headers: { cookie: `fa_session=${alice.cookie}` },
+      payload: { channel: "Web" },
+    });
+    const redeem = await app.inject({
+      method: "GET",
+      url: `/_fa/redeem?ticket=${launch.json().ticket}`,
+      headers: { "x-fa-title-slug": "empires-and-allies" },
+    });
+    const activeTitleCookie = extractCookie(redeem.headers["set-cookie"], "fa_title_session");
+
+    // Valid grant succeeds, revokes active Title Session, and uses FA_TITLE_UPSTREAM_OVERRIDES
+    const grantRes = await app.inject({
+      method: "POST",
+      url: "/api/admin/grants",
+      headers: { cookie: `fa_session=${admin.cookie}` },
+      payload: {
+        targetPlayerId: alice.player.id,
+        titleSlug: "empires-and-allies",
+        resourceKey: "coins",
+        amount: 5000,
+        reason: "Tournament winner reward",
+      },
+    });
+    expect(grantRes.statusCode).toBe(201);
+    const grantRecord = grantRes.json().grant;
+    expect(grantRecord.outcome).toBe("succeeded");
+    expect(grantRecord.beforeBalance).toBe(1200);
+    expect(grantRecord.afterBalance).toBe(6200);
+    expect(grantRecord.activeSessionRevoked).toBe(true);
+    expect(dispatched).toEqual([
+      {
+        url: "http://127.0.0.1:5050/_fa/internal/admin-grant",
+        resourceKey: "coins",
+        amount: 5000,
+      },
+    ]);
+
+    // Old active Title Session is now invalidated so stale Flash client cannot overwrite grant
+    const fwdAfterGrant = await app.inject({
+      method: "GET",
+      url: "/api/gateway/forward-auth",
+      headers: {
+        cookie: `fa_title_session=${activeTitleCookie}`,
+        "x-fa-title-slug": "empires-and-allies",
+      },
+    });
+    expect(fwdAfterGrant.statusCode).toBe(401);
+
+    // Audit history contains succeeded + rejected entries
+    const historyRes = await app.inject({
+      method: "GET",
+      url: `/api/admin/grants?targetPlayerId=${alice.player.id}`,
+      headers: { cookie: `fa_session=${admin.cookie}` },
+    });
+    expect(historyRes.statusCode).toBe(200);
+    const history = historyRes.json().grants as Array<{ outcome: string; outcomeCode: string }>;
+    expect(history).toHaveLength(3);
+    expect(history[0]!.outcome).toBe("succeeded");
+    expect(history.filter((g) => g.outcome === "rejected")).toHaveLength(2);
 
     await app.close();
   });

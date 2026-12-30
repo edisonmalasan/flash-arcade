@@ -13,8 +13,10 @@ from flash_arcade_adapter import (
     build_health_payload,
     enable_sqlite_wal,
     filter_neighbors_by_friends,
+    sign_admin_grant_headers,
     sign_gateway_headers,
     strip_untrusted_identity_fields,
+    verify_admin_grant_headers,
     verify_gateway_headers,
 )
 
@@ -148,6 +150,70 @@ class PythonAdapterKitTests(unittest.TestCase):
         )
         self.assertEqual(code_bad, 503)
         self.assertEqual(bad_body["status"], "degraded")
+
+    def test_admin_grant_hmac_sign_and_verify_roundtrip_and_rejections(self) -> None:
+        body = {
+            "grantId": "33333333-3333-4333-8333-333333333333",
+            "titleSlug": "empires-and-allies",
+            "targetPlayerId": "11111111-1111-4111-8111-111111111111",
+            "adminPlayerId": "22222222-2222-4222-8222-222222222222",
+            "resourceKey": "coins",
+            "amount": 5000,
+            "itemId": None,
+            "characterId": None,
+        }
+        headers = sign_admin_grant_headers(
+            grant_id=body["grantId"],
+            admin_player_id=body["adminPlayerId"],
+            target_player_id=body["targetPlayerId"],
+            title_slug=body["titleSlug"],
+            resource_key=body["resourceKey"],
+            amount=body["amount"],
+            secret=self.SECRET,
+            timestamp=1700000000,
+        )
+        ctx = verify_admin_grant_headers(
+            headers,
+            body,
+            expected_title_slug="empires-and-allies",
+            secret=self.SECRET,
+            now_seconds=1700000020,
+        )
+        self.assertEqual(ctx.grant_id, body["grantId"])
+        self.assertEqual(ctx.admin_player_id, body["adminPlayerId"])
+
+        # Tampered amount fails
+        with self.assertRaises(GatewayAuthError) as ctx_amt:
+            verify_admin_grant_headers(
+                headers,
+                {**body, "amount": 999999},
+                expected_title_slug="empires-and-allies",
+                secret=self.SECRET,
+                now_seconds=1700000020,
+            )
+        self.assertEqual(ctx_amt.exception.code, "INVALID_SIGNATURE")
+
+        # Wrong slug fails
+        with self.assertRaises(GatewayAuthError) as ctx_slug:
+            verify_admin_grant_headers(
+                headers,
+                body,
+                expected_title_slug="social-empires",
+                secret=self.SECRET,
+                now_seconds=1700000020,
+            )
+        self.assertEqual(ctx_slug.exception.code, "TITLE_SLUG_MISMATCH")
+
+        # Expired timestamp fails
+        with self.assertRaises(GatewayAuthError) as ctx_exp:
+            verify_admin_grant_headers(
+                headers,
+                body,
+                expected_title_slug="empires-and-allies",
+                secret=self.SECRET,
+                now_seconds=1700001000,
+            )
+        self.assertEqual(ctx_exp.exception.code, "EXPIRED_TIMESTAMP")
 
 
 if __name__ == "__main__":

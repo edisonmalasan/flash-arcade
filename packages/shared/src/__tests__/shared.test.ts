@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   AdapterHealthResponseSchema,
   DEFAULT_TITLE_CATALOG,
+  TitleAdminGrantsConfigSchema,
   TitleManifestSchema,
   buildLauncherDeepLink,
   isAllowedPlayOrigin,
@@ -9,7 +10,12 @@ import {
   parseLauncherDeepLink,
   parseTrustedEmailDomains,
 } from "../index.js";
-import { signGatewayHeaders, verifyGatewayHeaders } from "../headers-node.js";
+import {
+  signAdminGrantHeaders,
+  signGatewayHeaders,
+  verifyAdminGrantHeaders,
+  verifyGatewayHeaders,
+} from "../headers-node.js";
 
 describe("@flash-arcade/shared gateway HMAC headers", () => {
   const secret = "super-secret-gateway-hmac-key-32bytes";
@@ -172,5 +178,68 @@ describe("@flash-arcade/shared catalog & health schemas", () => {
       timestamp: new Date().toISOString(),
     });
     expect(health.status).toBe("ok");
+  });
+
+  it("validates adminGrants config and signs/verifies internal Admin Grant HMAC headers", () => {
+    const cfg = TitleAdminGrantsConfigSchema.parse({
+      supported: true,
+      endpoint: "/_fa/internal/admin-grant",
+      activeSessionPolicy: "revoke_before_grant",
+      resources: [
+        {
+          key: "coins",
+          label: "Coins",
+          kind: "currency",
+          minAmount: 1,
+          maxAmount: 500000,
+          maxTotalBalance: 99999999,
+          description: "Safe coins addition",
+        },
+      ],
+      excludedFields: ["xp", "level", "tutorial_step"],
+      safetyNotes: "Locked via SQLite WAL transaction.",
+    });
+    expect(cfg.resources).toHaveLength(1);
+
+    const secret = "super-secret-gateway-hmac-key-32bytes";
+    const body = {
+      grantId: "33333333-3333-4333-8333-333333333333",
+      titleSlug: "empires-and-allies",
+      targetPlayerId: "11111111-1111-4111-8111-111111111111",
+      adminPlayerId: "22222222-2222-4222-8222-222222222222",
+      resourceKey: "coins",
+      amount: 5000,
+      itemId: null,
+      characterId: null,
+    };
+    const headers = signAdminGrantHeaders({ ...body, timestamp: 1_700_000_000 }, secret);
+    const ok = verifyAdminGrantHeaders(headers, body, {
+      expectedTitleSlug: "empires-and-allies",
+      secret,
+      nowSeconds: 1_700_000_020,
+    });
+    expect(ok.ok).toBe(true);
+
+    // Tampered amount fails
+    const tampered = verifyAdminGrantHeaders(
+      headers,
+      { ...body, amount: 999999 },
+      {
+        expectedTitleSlug: "empires-and-allies",
+        secret,
+        nowSeconds: 1_700_000_020,
+      },
+    );
+    expect(tampered.ok).toBe(false);
+    if (!tampered.ok) expect(tampered.code).toBe("INVALID_SIGNATURE");
+
+    // Wrong slug fails
+    const wrongSlug = verifyAdminGrantHeaders(headers, body, {
+      expectedTitleSlug: "social-empires",
+      secret,
+      nowSeconds: 1_700_000_020,
+    });
+    expect(wrongSlug.ok).toBe(false);
+    if (!wrongSlug.ok) expect(wrongSlug.code).toBe("TITLE_SLUG_MISMATCH");
   });
 });
