@@ -42,13 +42,14 @@ def signed(player="alice", friends=(), slug="social-wars", timestamp=None):
 
 def village(pid):
     return {
-        "playerInfo": {"pid": pid, "pic": "", "name": pid},
-        "maps": [{"xp": 0, "level": 1, "gold": 5, "wood": 0, "oil": 0, "steel": 0}],
-        "privateState": {"hidden": True},
+        "playerInfo": {"pid": pid, "pic": "", "name": pid, "cash": 5, "completed_tutorial": 0},
+        "maps": [{"xp": 4, "level": 1, "gold": 5, "wood": 0, "oil": 0, "steel": 0,
+                  "idCurrentMission": 7, "items": {"1": [1, 2, 3]}, "currentQuestVars": {"id": 4}}],
+        "privateState": {"hidden": True, "mana": 0, "energy": 50, "goals": [[1, 2]]},
     }
 
 
-class AdapterTests(unittest.TestCase):
+class AdapterFixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -90,6 +91,8 @@ class AdapterTests(unittest.TestCase):
         status, headers = response[0]
         return int(status[:3]), json.loads(raw) if headers["Content-Type"] == "application/json" else raw
 
+
+class AdapterTests(AdapterFixture):
     def test_gateway_required_before_routing(self):
         for path in ("/", "/play.html", STATIC + LOADER, INFO, COMMAND, "/_fa/reset",
                      DYNAMIC + "get_game_config.php", DYNAMIC + "track_game_status.php"):

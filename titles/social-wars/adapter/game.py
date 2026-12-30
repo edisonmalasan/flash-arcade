@@ -5,7 +5,9 @@ import time
 from copy import deepcopy
 from pathlib import Path
 
-from flash_arcade_adapter import LockedAtomicJsonSaveStore, filter_neighbors_by_friends
+from flash_arcade_adapter import filter_neighbors_by_friends
+
+from .grants import VillageStore
 
 MIKE = ("100000030", "100000031")
 RESOURCES = ("xp", "level", "gold", "wood", "oil", "steel")
@@ -21,7 +23,7 @@ def load_villages(directory):
 
 
 class Game:
-    def __init__(self, root, *, command, reset_stuff, migrate, config):
+    def __init__(self, root, *, command, reset_stuff, migrate, config, saves_dir=None):
         villages = Path(root) / "villages"
         self.initial = json.loads((villages / "initial.json").read_bytes())
         self.npcs = load_villages(villages)
@@ -30,7 +32,7 @@ class Game:
         self.reset_stuff = reset_stuff
         self.migrate = migrate
         self.config = config
-        self.store = LockedAtomicJsonSaveStore(Path(root) / "saves", self.new_save)
+        self.store = VillageStore(saves_dir or Path(root) / "saves", self.new_save)
 
     def new_save(self, player_id):
         save = deepcopy(self.initial)

@@ -25,6 +25,75 @@ to encrypted off-box storage per ADR 0013. The only reset operation is an
 authenticated `POST /_fa/reset` with header `X-Confirm-Reset: social-wars`.
 It overwrites only the caller's Game Save. No save picker or import is mounted.
 
+## Admin Grants
+
+The Core API revokes the target's Title Session before sending a signed
+`POST /_fa/internal/admin-grant`. Caddy returns 404 for public
+`/_fa/internal*` requests. Only the internal Admin Grant signature is accepted.
+The shared HMAC binds the operation, actor and target. The Core API audits
+the reason separately. The adapter validates its length and never uses it to
+select a balance.
+
+The [manifest](title.manifest.json) supplies all limits. These six fields
+are independent integer balances in the pinned `villages/initial.json` and
+receive deltas in `engine.py` under `apply_resources`.
+
+| Resource | Save location | Per grant | Maximum resulting balance |
+| --- | --- | ---: | ---: |
+| Cash | `playerInfo.cash` | 1–100 | 10,000 |
+| Gold, wood, oil, steel | `maps[0]` under each resource name | 1–5,000 each | 20,000 each |
+| Mana | `privateState.mana` | 1–25 | 1,000 |
+
+The home map ceiling follows `globals.BASE_RESOURCE_LIMITS` in
+`config/main.json`, independent of any depot upgrades. A single grant is
+at most the smallest 5,000-unit resource pack. Cash and mana limits are
+conservative adapter choices, well below signed 32-bit limits. Mana grants
+stop at five standard purchases of five units each. Grants never clamp a
+larger existing balance or create a missing village. A missing Game Save
+returns `404 GAME_SAVE_NOT_FOUND` until the Player first launches the Title.
+
+The adapter excludes XP, level, tutorial completion, goals, mission and quest
+state, research, unlocks and timers because these track progression. Energy
+starts at 50 while the regular maximum is 30 and regeneration is timed.
+Map items, stores, inventory, collections, magic unlocks, heroes, units and
+attack or spying packs have separate ownership, cooldown or placement rules.
+There is no separate coins balance. Identity fields, other maps, character
+and item selectors and all unlisted resources are rejected.
+
+The same per-Player lock serializes commands, resets and grants. One atomic
+replacement writes the balance and the private top-level `_fa_grants`
+receipt. A retry returns the original before and after balances with
+`idempotentReplay: true`, even after restart or reset. Reusing the ID for a
+different operation on the same save returns 409. Receipts stay out of client
+responses. The adapter drops the upstream `flash_debug` absolute balance
+snapshot so an in-flight request cannot overwrite a grant. Normal command
+deltas still apply. The Player relaunches to see the updated balance.
+
+## Local server without Docker
+
+Use Python 3.11+ with pip and Git. Set `FA_GATEWAY_HMAC_SECRET` to the same
+value used by the local Core API. From the repository root in PowerShell run
+
+```powershell
+$env:PORT = "5052"
+$env:FA_DATA_DIR = Join-Path $env:LOCALAPPDATA "FlashArcade\social-wars\saves"
+python titles/social-wars/run_local.py
+```
+
+The launcher fetches the pinned sparse checkout, applies the patch and
+installs Waitress and jsonpatch in an OS temporary directory on each start.
+It requires network access and leaves the Python installation unchanged.
+Saves persist in `FA_DATA_DIR` (default `titles/social-wars/saves`).
+The default bind address is `127.0.0.1`. Set `PUBLIC_URL` if the client uses
+a different origin. For a local Core API, set
+`FA_TITLE_UPSTREAM_OVERRIDES=social-wars=http://127.0.0.1:5052` on the API.
+
+Check `GET http://127.0.0.1:5052/health`. With pending assets the service
+reports 503 with `storage: ok` and `assets: error`. Signed API requests still
+work. For Desktop playback, provision the CDN below and set
+`FA_ASSET_MANIFEST` to a local copy of the asset manifest containing verified
+hashes. Both entry movies must load for healthy status.
+
 ## External assets and deployment
 
 1. Provision the two movies and two data packs listed in

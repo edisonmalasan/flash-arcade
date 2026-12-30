@@ -12,7 +12,8 @@ from flash_arcade_adapter import (
 )
 from flash_arcade_adapter.auth import UNTRUSTED_IDENTITY_KEYS
 
-SLUG = "social-wars"
+from .grants import CONFIG, SLUG, admin_grant
+
 DYNAMIC = "/dynamic/menvswomen/srvsexwars/"
 STATIC = "/static/socialwars/"
 LOADER = "flash/SWLoader.swf"
@@ -20,11 +21,14 @@ BASE = "flash/Basesec_1.5.4.swf"
 MAX_BODY = 2 * 1024 * 1024
 
 
-def authenticate(env, secret):
-    headers = {
+def gateway_headers(env):
+    return {
         key[5:].replace("_", "-"): value
         for key, value in env.items() if key.startswith("HTTP_X_FA_")
     }
+
+
+def authenticate(headers, secret):
     # The shared verifier treats omission like an empty list. Require the header.
     if "X-FA-FRIEND-IDS" not in headers:
         raise GatewayAuthError("MISSING_HEADERS", "Missing Friend list")
@@ -74,11 +78,14 @@ def command_data(params):
             return [clean(v) for v in value]
         return value
 
-    # Forward only the fields used by the pinned command handler.
+    # A pre-revocation request may already be in flight. Never accept a stale
+    # flash_debug snapshot of absolute balances, even inside a normal batch.
+    commands = [entry for entry in data["commands"] if entry[1] != "flash_debug"]
     return {
         "USERID": params["USERID"], "user_key": params["user_key"],
         "fb_sig_user": params["fb_sig_user"], "accessToken": "",
-        **clean({key: data[key] for key in ("first_number", "publishActions", "ts", "tries", "commands")}),
+        **clean({key: data[key] for key in ("first_number", "publishActions", "ts", "tries")}),
+        "commands": clean(commands),
     }
 
 
@@ -124,7 +131,10 @@ class Application:
                     "assets": "ok" if LOADER in self.movies and BASE in self.movies else "error",
                 },
             )
-        identity = authenticate(env, self.secret)
+        headers = gateway_headers(env)
+        if (method, path) == ("POST", CONFIG["endpoint"]):
+            return admin_grant(env, headers, self.secret, self.game.store)
+        identity = authenticate(headers, self.secret)
         if method == "GET":
             if path == "/play.html":
                 return 200, self.play(identity)
