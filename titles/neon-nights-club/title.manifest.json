@@ -1,0 +1,60 @@
+{
+  "slug": "neon-nights-club",
+  "name": "Neon Nights Club",
+  "tier": 3,
+  "wave": "v1",
+  "upstream": {
+    "repo": "https://github.com/flash-arcade/clean-room-html5",
+    "pinnedCommit": "clean-room-v1",
+    "license": "MIT"
+  },
+  "runtime": {
+    "clientRuntimes": ["Native HTML5"],
+    "deliveryChannels": ["Web", "Android"],
+    "desktopRunner": "none",
+    "androidRunner": "ruffle-webview"
+  },
+  "social": {
+    "projectionMode": "friend_filtered",
+    "multiCharacterSlots": false
+  },
+  "service": {
+    "composeService": "title-neon-nights-club",
+    "internalHost": "title-neon-nights-club",
+    "internalPort": 5062,
+    "healthPath": "/health",
+    "entryPath": "/",
+    "persistenceEngine": "sqlite-wal"
+  },
+  "adminGrants": {
+    "supported": true,
+    "endpoint": "/_fa/internal/admin-grant",
+    "activeSessionPolicy": "revoke_before_grant",
+    "requiresCharacterId": false,
+    "resources": [
+      {
+        "key": "coins",
+        "label": "Coins",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 100000000,
+        "description": "Add spendable club coins without touching XP, hype or the floor layout."
+      },
+      {
+        "key": "vip_passes",
+        "label": "VIP Passes",
+        "kind": "tokens",
+        "minAmount": 1,
+        "maxAmount": 500,
+        "maxTotalBalance": 50000,
+        "description": "Add VIP Passes, each of which fills the Player's hype meter once."
+      }
+    ],
+    "excludedFields": ["xp", "level", "hype", "layout", "tracksUnlocked", "totalGuests"],
+    "safetyNotes": "Existing clubs only. One SQLite WAL transaction writes the balance and grant receipt. Gameplay is server authoritative, so a stale tab cannot overwrite a grant."
+  },
+  "testing": {
+    "command": "node --test titles/neon-nights-club/tests/*.test.mjs"
+  }
+}
