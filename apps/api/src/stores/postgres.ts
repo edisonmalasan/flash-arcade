@@ -7,6 +7,7 @@ import type {
   PlayerRole,
   TitleAvailability,
 } from "@flash-arcade/shared";
+import { runPostgresMigrations } from "../db/migrate.js";
 import * as schema from "../db/schema.js";
 import type {
   AdminGrantFilter,
@@ -40,6 +41,15 @@ export class PostgresCoreDataStore implements CoreDataStore {
   constructor(databaseUrl: string) {
     this.pool = new Pool({ connectionString: databaseUrl });
     this.db = drizzle(this.pool, { schema });
+  }
+
+  async ensureSchema(): Promise<void> {
+    await runPostgresMigrations(this.pool);
+  }
+
+  async ping(): Promise<boolean> {
+    const res = await this.pool.query("SELECT 1");
+    return res.rowCount === 1;
   }
 
   async close(): Promise<void> {

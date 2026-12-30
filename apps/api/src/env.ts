@@ -29,7 +29,17 @@ const EnvSchema = z.object({
   FA_SEED_ADMIN_USERNAME: z.string().optional(),
   FA_SEED_ADMIN_EMAIL: z.string().optional(),
   FA_SEED_ADMIN_PASSWORD: z.string().optional(),
+  FA_SEED_PLAYER_USERNAME: z.string().optional(),
+  FA_SEED_PLAYER_EMAIL: z.string().optional(),
+  FA_SEED_PLAYER_PASSWORD: z.string().optional(),
   FA_DEV_EXPOSE_VERIFY_TOKEN: z.enum(["true", "false"]).optional(),
+  FA_RATE_LIMIT_ENABLED: z.enum(["true", "false"]).optional(),
+  FA_SMTP_HOST: z.string().optional(),
+  FA_SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  FA_SMTP_SECURE: z.enum(["true", "false"]).optional(),
+  FA_SMTP_USER: z.string().optional(),
+  FA_SMTP_PASS: z.string().optional(),
+  FA_SMTP_FROM: z.string().default("no-reply@flasharcade.local"),
 });
 
 export interface AppConfig {
@@ -56,7 +66,21 @@ export interface AppConfig {
     email: string;
     password: string;
   };
+  seedPlayer?: {
+    username: string;
+    email: string;
+    password: string;
+  };
   devExposeVerifyToken: boolean;
+  rateLimitEnabled: boolean;
+  smtp?: {
+    host: string;
+    port: number;
+    secure: boolean;
+    user?: string;
+    pass?: string;
+    from: string;
+  };
 }
 
 export function parseTitleUpstreamOverrides(raw: string | undefined): Record<string, string> {
@@ -96,6 +120,31 @@ export function resolveTitleUpstreamBaseUrl(
 
 export function loadConfig(rawEnv: Record<string, string | undefined> = process.env): AppConfig {
   const parsed = EnvSchema.parse(rawEnv);
+
+  if (parsed.NODE_ENV === "production") {
+    if (
+      parsed.FA_GATEWAY_HMAC_SECRET.startsWith("dev-change-me") ||
+      parsed.FA_GATEWAY_HMAC_SECRET.length < 32
+    ) {
+      throw new Error(
+        "Production FA_GATEWAY_HMAC_SECRET must be a non-default secret of at least 32 characters.",
+      );
+    }
+    if (
+      parsed.FA_COOKIE_SECRET.startsWith("dev-change-me") ||
+      parsed.FA_COOKIE_SECRET.length < 32
+    ) {
+      throw new Error(
+        "Production FA_COOKIE_SECRET must be a non-default secret of at least 32 characters.",
+      );
+    }
+    if (parsed.FA_TURNSTILE_SECRET_KEY === "dev-bypass") {
+      throw new Error(
+        "Production FA_TURNSTILE_SECRET_KEY must be configured (dev-bypass is forbidden in production).",
+      );
+    }
+  }
+
   const seedAdmin =
     parsed.FA_SEED_ADMIN_USERNAME &&
     parsed.FA_SEED_ADMIN_EMAIL &&
@@ -104,6 +153,30 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
           username: parsed.FA_SEED_ADMIN_USERNAME.trim(),
           email: parsed.FA_SEED_ADMIN_EMAIL.trim().toLowerCase(),
           password: parsed.FA_SEED_ADMIN_PASSWORD,
+        }
+      : undefined;
+
+  const seedPlayer =
+    parsed.NODE_ENV !== "production" &&
+    parsed.FA_SEED_PLAYER_USERNAME &&
+    parsed.FA_SEED_PLAYER_EMAIL &&
+    parsed.FA_SEED_PLAYER_PASSWORD
+      ? {
+          username: parsed.FA_SEED_PLAYER_USERNAME.trim(),
+          email: parsed.FA_SEED_PLAYER_EMAIL.trim().toLowerCase(),
+          password: parsed.FA_SEED_PLAYER_PASSWORD,
+        }
+      : undefined;
+
+  const smtp =
+    parsed.FA_SMTP_HOST && parsed.FA_SMTP_HOST.trim()
+      ? {
+          host: parsed.FA_SMTP_HOST.trim(),
+          port: parsed.FA_SMTP_PORT ?? (parsed.FA_SMTP_SECURE === "true" ? 465 : 587),
+          secure: parsed.FA_SMTP_SECURE === "true",
+          user: parsed.FA_SMTP_USER?.trim() || undefined,
+          pass: parsed.FA_SMTP_PASS || undefined,
+          from: parsed.FA_SMTP_FROM,
         }
       : undefined;
 
@@ -127,7 +200,10 @@ export function loadConfig(rawEnv: Record<string, string | undefined> = process.
     titlesDir: parsed.FA_TITLES_DIR,
     titleUpstreamOverrides: parseTitleUpstreamOverrides(parsed.FA_TITLE_UPSTREAM_OVERRIDES),
     seedAdmin,
+    seedPlayer,
     devExposeVerifyToken:
       parsed.NODE_ENV !== "production" && parsed.FA_DEV_EXPOSE_VERIFY_TOKEN === "true",
+    rateLimitEnabled: parsed.FA_RATE_LIMIT_ENABLED !== "false",
+    smtp,
   };
 }

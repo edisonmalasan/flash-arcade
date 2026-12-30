@@ -86,7 +86,14 @@ export interface AdminGrantFilter {
   limit?: number;
 }
 
+export interface RateLimitResult {
+  count: number;
+  resetAtMs: number;
+}
+
 export interface CoreDataStore {
+  ensureSchema?(): Promise<void>;
+  close?(): Promise<void>;
   createPlayer(input: Omit<PlayerRecord, "id" | "createdAt">): Promise<PlayerRecord>;
   findPlayerById(id: string): Promise<PlayerRecord | null>;
   findPlayerByUsername(username: string): Promise<PlayerRecord | null>;
@@ -152,6 +159,9 @@ export interface EphemeralStore {
 
   getLastSaveResetAt(playerId: string, titleSlug: string): Promise<number | null>;
   setLastSaveResetAt(playerId: string, titleSlug: string, timestampMs: number): Promise<void>;
+
+  incrementRateLimit(key: string, windowMs: number, nowMs: number): Promise<RateLimitResult>;
+  close?(): Promise<void>;
 }
 
 export interface EmailDelivery {

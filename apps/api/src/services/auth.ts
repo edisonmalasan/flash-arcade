@@ -159,6 +159,30 @@ export class AuthService {
     });
   }
 
+  async ensureSeedPlayer(): Promise<PlayerRecord | null> {
+    if (!this.config.seedPlayer) return null;
+    const { username, email, password } = this.config.seedPlayer;
+    const existing =
+      (await this.dataStore.findPlayerByUsername(username)) ??
+      (await this.dataStore.findPlayerByEmail(email));
+    if (existing) {
+      if (!existing.emailVerified) {
+        return (await this.dataStore.markPlayerEmailVerified(existing.id)) ?? existing;
+      }
+      return existing;
+    }
+    return this.dataStore.createPlayer({
+      username,
+      email,
+      emailVerified: true,
+      passwordHash: hashPassword(password),
+      role: "Player",
+      banned: false,
+      banReason: null,
+      saveRetainedUntil: null,
+    });
+  }
+
   async verifyEmail(token: string): Promise<PlayerPublic> {
     const consumed = await this.dataStore.consumeEmailVerification(token, this.now());
     if (!consumed) {

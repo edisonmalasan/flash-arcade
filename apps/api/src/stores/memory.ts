@@ -16,6 +16,7 @@ import type {
   LaunchTicketRecord,
   PlatformSessionRecord,
   PlayerRecord,
+  RateLimitResult,
   TitleHealthState,
   TitleSessionRecord,
   TurnstileVerifier,
@@ -258,6 +259,7 @@ export class InMemoryEphemeralStore implements EphemeralStore {
   private readonly activeTitleSessionByKey = new Map<string, string>();
   private readonly titleHealth = new Map<string, TitleHealthState>();
   private readonly saveResets = new Map<string, number>();
+  private readonly rateLimits = new Map<string, { count: number; resetAtMs: number }>();
 
   async createPlatformSession(record: PlatformSessionRecord): Promise<void> {
     this.platformSessions.set(record.sessionId, { ...record });
@@ -374,6 +376,22 @@ export class InMemoryEphemeralStore implements EphemeralStore {
     timestampMs: number,
   ): Promise<void> {
     this.saveResets.set(`${playerId}:${titleSlug}`, timestampMs);
+  }
+
+  async incrementRateLimit(
+    key: string,
+    windowMs: number,
+    nowMs: number,
+  ): Promise<RateLimitResult> {
+    const existing = this.rateLimits.get(key);
+    if (!existing || existing.resetAtMs <= nowMs) {
+      const fresh = { count: 1, resetAtMs: nowMs + windowMs };
+      this.rateLimits.set(key, fresh);
+      return fresh;
+    }
+    const updated = { count: existing.count + 1, resetAtMs: existing.resetAtMs };
+    this.rateLimits.set(key, updated);
+    return updated;
   }
 }
 

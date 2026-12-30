@@ -832,4 +832,95 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     expect(launchRes2.json().titleOrigin).toBe("http://empires-and-allies.play.localhost:9090");
     await explicitSuffixPortApp.close();
   });
+
+  it("enforces rate limiting, production secret guards, and strict CORS origin allowlisting", async () => {
+    // Production fails closed on placeholder secrets / dev-bypass Turnstile
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "production",
+        FA_GATEWAY_HMAC_SECRET: "dev-change-me-at-least-32-bytes-hmac-secret",
+        FA_COOKIE_SECRET: "a-real-production-cookie-secret-32-chars!",
+        FA_TURNSTILE_SECRET_KEY: "real-turnstile-secret",
+      }),
+    ).toThrow(/FA_GATEWAY_HMAC_SECRET/);
+
+    expect(() =>
+      loadConfig({
+        NODE_ENV: "production",
+        FA_GATEWAY_HMAC_SECRET: "a-real-production-hmac-secret-32-chars-ok!",
+        FA_COOKIE_SECRET: "a-real-production-cookie-secret-32-chars!",
+        FA_TURNSTILE_SECRET_KEY: "dev-bypass",
+      }),
+    ).toThrow(/FA_TURNSTILE_SECRET_KEY/);
+
+    // Production CORS allows hub, *.play suffix, and Tauri launcher, but rejects untrusted origins
+    const prodConfig = loadConfig({
+      NODE_ENV: "production",
+      FA_PUBLIC_URL: "https://arcade.example.org",
+      FA_PLAY_SUBDOMAIN_SUFFIX: "play.arcade.example.org",
+      FA_GATEWAY_HMAC_SECRET: "a-real-production-hmac-secret-32-chars-ok!",
+      FA_COOKIE_SECRET: "a-real-production-cookie-secret-32-chars!",
+      FA_TURNSTILE_SECRET_KEY: "real-turnstile-secret",
+    });
+    const { app: prodApp } = buildApp({ config: prodConfig });
+
+    const okHub = await prodApp.inject({
+      method: "GET",
+      url: "/api/health",
+      headers: { origin: "https://arcade.example.org" },
+    });
+    expect(okHub.headers["access-control-allow-origin"]).toBe("https://arcade.example.org");
+
+    const okTauri = await prodApp.inject({
+      method: "GET",
+      url: "/api/health",
+      headers: { origin: "tauri://localhost" },
+    });
+    expect(okTauri.headers["access-control-allow-origin"]).toBe("tauri://localhost");
+
+    const badOrigin = await prodApp.inject({
+      method: "GET",
+      url: "/api/health",
+      headers: { origin: "https://evil.example.net" },
+    });
+    expect(badOrigin.headers["access-control-allow-origin"]).toBeUndefined();
+    await prodApp.close();
+
+    // Rate limiting returns 429 RATE_LIMITED with Retry-After on repeated verify attempts
+    const { app: rlApp, authService } = buildApp({
+      config: loadConfig({
+        FA_SEED_ADMIN_USERNAME: "seeded_admin",
+        FA_SEED_ADMIN_EMAIL: "seeded_admin@gmail.com",
+        FA_SEED_ADMIN_PASSWORD: "AdminPassword123!",
+        FA_SEED_PLAYER_USERNAME: "seeded_player",
+        FA_SEED_PLAYER_EMAIL: "seeded_player@gmail.com",
+        FA_SEED_PLAYER_PASSWORD: "Password123!",
+      }),
+    });
+
+    const a1 = await authService.ensureSeedAdmin();
+    const a2 = await authService.ensureSeedAdmin();
+    expect(a1?.id).toBe(a2?.id);
+    const p1 = await authService.ensureSeedPlayer();
+    const p2 = await authService.ensureSeedPlayer();
+    expect(p1?.id).toBe(p2?.id);
+    expect(p1?.role).toBe("Player");
+
+    let hit429 = false;
+    for (let i = 0; i < 22; i += 1) {
+      const r = await rlApp.inject({
+        method: "POST",
+        url: "/api/auth/verify-email",
+        payload: { token: "00000000000000000000" },
+      });
+      if (r.statusCode === 429) {
+        expect(r.json().error.code).toBe("RATE_LIMITED");
+        expect(r.headers["retry-after"]).toBeTruthy();
+        hit429 = true;
+        break;
+      }
+    }
+    expect(hit429).toBe(true);
+    await rlApp.close();
+  });
 });

@@ -10,9 +10,10 @@ import {
   SignupInputSchema,
   TitleAvailabilitySchema,
   VerifyEmailInputSchema,
+  isAllowedPlayOrigin,
   type TitleManifest,
 } from "@flash-arcade/shared";
-import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { z, ZodError } from "zod";
 import { loadConfig, type AppConfig } from "./env.js";
 import {
@@ -39,6 +40,7 @@ import {
 } from "./stores/memory.js";
 import { PostgresCoreDataStore } from "./stores/postgres.js";
 import { RedisEphemeralStore } from "./stores/redis.js";
+import { SmtpEmailDelivery } from "./stores/smtp.js";
 
 export interface BuildAppOptions {
   config?: AppConfig;
@@ -85,7 +87,8 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
       : new InMemoryEphemeralStore());
 
   const emailDelivery: EmailDelivery =
-    options.emailDelivery ?? new InMemoryEmailDelivery();
+    options.emailDelivery ??
+    (config.smtp ? new SmtpEmailDelivery(config.smtp) : new InMemoryEmailDelivery());
 
   const turnstile: TurnstileVerifier =
     options.turnstile ?? new ConfigurableTurnstileVerifier(config.turnstileSecretKey);
@@ -131,11 +134,59 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
 
   const app = Fastify({ logger: false });
 
+  const allowedPublicOrigin = new URL(config.publicUrl).origin.toLowerCase();
+  const tauriOrigins = new Set([
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+  ]);
+
+  function isCorsOriginAllowed(origin: string | undefined): boolean {
+    if (!origin) return true;
+    const normalized = origin.toLowerCase().replace(/\/$/, "");
+    if (normalized === allowedPublicOrigin || tauriOrigins.has(normalized)) return true;
+    if (isAllowedPlayOrigin(normalized, config.playSubdomainSuffix)) return true;
+    if (config.nodeEnv !== "production") {
+      try {
+        const parsed = new URL(normalized);
+        if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+          return true;
+        }
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }
+
   app.register(cookie, { secret: config.cookieSecret });
   app.register(cors, {
-    origin: true,
+    origin: (origin, cb) => {
+      cb(null, isCorsOriginAllowed(origin));
+    },
     credentials: true,
   });
+
+  async function enforceRateLimit(
+    reply: FastifyReply,
+    bucket: string,
+    subject: string,
+    maxHits: number,
+    windowMs: number,
+  ): Promise<void> {
+    if (!config.rateLimitEnabled) return;
+    const nowMs = now();
+    const res = await ephemeralStore.incrementRateLimit(`${bucket}:${subject}`, windowMs, nowMs);
+    if (res.count > maxHits) {
+      const retryAfterSec = Math.max(1, Math.ceil((res.resetAtMs - nowMs) / 1000));
+      reply.header("Retry-After", String(retryAfterSec));
+      throw new DomainError(
+        429,
+        "RATE_LIMITED",
+        `Too many requests. Try again in ${retryAfterSec} second(s).`,
+      );
+    }
+  }
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof DomainError) {
@@ -177,11 +228,13 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
   app.get("/api/health", async () => ({
     status: "ok",
     service: "flash-arcade-api",
+    storageBackend: config.storageBackend,
     timestamp: new Date(now()).toISOString(),
   }));
 
   // --- Auth routes ---
   app.post("/api/auth/signup", async (request, reply) => {
+    await enforceRateLimit(reply, "auth:signup", request.ip || "local", 15, 60_000);
     const body = SignupInputSchema.parse(request.body);
     const result = await authService.signup({
       ...body,
@@ -190,13 +243,15 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     return reply.status(201).send(result);
   });
 
-  app.post("/api/auth/verify-email", async (request) => {
+  app.post("/api/auth/verify-email", async (request, reply) => {
+    await enforceRateLimit(reply, "auth:verify", request.ip || "local", 20, 60_000);
     const body = VerifyEmailInputSchema.parse(request.body);
     const player = await authService.verifyEmail(body.token);
     return { player };
   });
 
   app.post("/api/auth/login", async (request, reply) => {
+    await enforceRateLimit(reply, "auth:login", request.ip || "local", 30, 60_000);
     const body = LoginInputSchema.parse(request.body);
     const { player, sessionId } = await authService.login(body);
     reply.setCookie(config.sessionCookieName, sessionId, {
@@ -234,8 +289,9 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     return { title: resolved.summary };
   });
 
-  app.post<{ Params: { slug: string } }>("/api/titles/:slug/launch", async (request) => {
+  app.post<{ Params: { slug: string } }>("/api/titles/:slug/launch", async (request, reply) => {
     const player = await requirePlayer(request);
+    await enforceRateLimit(reply, "title:launch", player.id, 30, 60_000);
     const body = LaunchRequestSchema.parse(request.body ?? {});
     return gatewayService.issueLaunchTicket(player, request.params.slug, body.channel);
   });
@@ -314,6 +370,7 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
 
   app.post("/api/friends/requests", async (request, reply) => {
     const player = await requirePlayer(request);
+    await enforceRateLimit(reply, "friends:request", player.id, 30, 60_000);
     const body = FriendRequestInputSchema.parse(request.body);
     const created = await friendService.sendRequest(player, body.targetUsername);
     return reply.status(201).send({ request: created });
@@ -437,6 +494,7 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
 
   app.post("/api/admin/grants", async (request, reply) => {
     const actor = await requirePlayer(request);
+    await enforceRateLimit(reply, "admin:grant", actor.id, 60, 60_000);
     const body = AdminGrantRequestInputSchema.parse(request.body ?? {});
     const result = await adminGrantService.executeGrant(actor, body);
     return reply.status(201).send(result);
@@ -457,10 +515,17 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
 
   if (options.startHealthPoller) {
     healthPoller.start();
-    app.addHook("onClose", async () => {
-      healthPoller.stop();
-    });
   }
+
+  app.addHook("onClose", async () => {
+    healthPoller.stop();
+    if (!options.dataStore && dataStore.close) {
+      await dataStore.close();
+    }
+    if (!options.ephemeralStore && ephemeralStore.close) {
+      await ephemeralStore.close();
+    }
+  });
 
   return {
     app,

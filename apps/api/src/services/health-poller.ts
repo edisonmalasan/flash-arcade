@@ -64,6 +64,7 @@ export class HealthPollerService {
 
   start(): void {
     if (this.timer) return;
+    void this.pollAll();
     this.timer = setInterval(() => {
       void this.pollAll();
     }, this.config.healthPollIntervalMs);

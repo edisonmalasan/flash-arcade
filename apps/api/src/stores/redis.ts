@@ -3,6 +3,7 @@ import type {
   EphemeralStore,
   LaunchTicketRecord,
   PlatformSessionRecord,
+  RateLimitResult,
   TitleHealthState,
   TitleSessionRecord,
 } from "./interfaces.js";
@@ -160,5 +161,23 @@ export class RedisEphemeralStore implements EphemeralStore {
       "EX",
       86400,
     );
+  }
+
+  async incrementRateLimit(
+    key: string,
+    windowMs: number,
+    nowMs: number,
+  ): Promise<RateLimitResult> {
+    const redisKey = `fa:rl:${key}`;
+    const count = await this.redis.incr(redisKey);
+    if (count === 1) {
+      await this.redis.pexpire(redisKey, windowMs);
+      return { count, resetAtMs: nowMs + windowMs };
+    }
+    const ttlMs = await this.redis.pttl(redisKey);
+    return {
+      count,
+      resetAtMs: nowMs + (ttlMs > 0 ? ttlMs : windowMs),
+    };
   }
 }

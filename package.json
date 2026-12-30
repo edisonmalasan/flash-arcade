@@ -11,12 +11,19 @@
     "build": "pnpm -r --if-present build",
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "pnpm -r --if-present test",
+    "test:infra": "node --test infra/scripts/__tests__/*.test.mjs",
     "test:python-kit": "python -m unittest discover -s infra/python-adapter-kit/tests -p \"test_*.py\" -v",
     "validate:titles": "node infra/scripts/validate-titles.mjs",
     "validate:titles:test": "node infra/scripts/validate-titles.mjs --run-tests",
     "compose:files": "node infra/scripts/compose-merge.mjs",
+    "db:migrate": "pnpm --filter @flash-arcade/api db:migrate",
+    "assets:status": "node infra/scripts/sync-assets.mjs --status",
+    "assets:verify": "node infra/scripts/sync-assets.mjs --verify",
+    "assets:provision": "node infra/scripts/sync-assets.mjs --provision",
+    "dev:arcade": "node infra/scripts/dev-arcade.mjs",
     "dev:api": "pnpm --filter @flash-arcade/api dev",
-    "dev:web": "pnpm --filter @flash-arcade/web dev"
+    "dev:web": "pnpm --filter @flash-arcade/web dev",
+    "dev:launcher": "pnpm --filter @flash-arcade/launcher dev"
   },
   "devDependencies": {
     "typescript": "^5.8.3",
