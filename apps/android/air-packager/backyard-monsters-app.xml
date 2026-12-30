@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<application xmlns="http://ns.adobe.com/air/application/51.1">
+  <id>org.flasharcade.air.bym</id>
+  <filename>FlashArcadeBackyardMonsters</filename>
+  <name>Backyard Monsters — Flash Arcade</name>
+  <versionNumber>0.1.0</versionNumber>
+  <versionLabel>0.1.0</versionLabel>
+  <description>HARMAN Adobe AIR 51.1 Android companion runtime for Backyard Monsters (Flash Arcade).</description>
+
+  <initialWindow>
+    <content>Main.swf</content>
+    <aspectRatio>landscape</aspectRatio>
+    <autoOrients>true</autoOrients>
+    <fullScreen>true</fullScreen>
+    <visible>true</visible>
+    <renderMode>gpu</renderMode>
+    <softKeyboardBehavior>pan</softKeyboardBehavior>
+  </initialWindow>
+
+  <android>
+    <manifestAdditions><![CDATA[
+      <manifest android:installLocation="auto">
+        <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35" />
+        <uses-permission android:name="android.permission.INTERNET" />
+        <application android:usesCleartextTraffic="false">
+          <activity android:exported="true" android:launchMode="singleTask">
+            <intent-filter>
+              <action android:name="android.intent.action.VIEW" />
+              <category android:name="android.intent.category.DEFAULT" />
+              <category android:name="android.intent.category.BROWSABLE" />
+              <data android:scheme="flasharcade" android:host="launch" />
+            </intent-filter>
+          </activity>
+        </application>
+      </manifest>
+    ]]></manifestAdditions>
+  </android>
+
+  <supportedLanguages>en</supportedLanguages>
+</application>
