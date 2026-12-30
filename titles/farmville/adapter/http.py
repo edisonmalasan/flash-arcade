@@ -7,6 +7,7 @@ from http import HTTPStatus
 from flash_arcade_adapter import GatewayAuthError, build_health_payload, verify_gateway_headers
 
 from .farms import bind_batch, validate_id
+from .grants import CONFIG, admin_grant
 
 MAX_BODY = 2 * 1024 * 1024
 GATEWAY = "/flashservices/gateway.php"
@@ -31,7 +32,11 @@ class Application:
     def __call__(self, env, start_response):
         method, path = env["REQUEST_METHOD"], env["PATH_INFO"]
         extra = []
-        if method == "GET" and path == "/health":
+        headers = {k[5:].replace("_", "-"): v for k, v in env.items() if k.startswith("HTTP_X_FA_")}
+        if method == "POST" and path == CONFIG["endpoint"]:
+            status, payload = admin_grant(env, headers, self.secret, self.farms)
+            mime, data = "application/json", json.dumps(payload).encode()
+        elif method == "GET" and path == "/health":
             status, payload = build_health_payload(
                 title_slug="farmville", repo="https://github.com/AcidCaos/farmvillage",
                 pinned_commit="2dc25ca",
@@ -42,7 +47,6 @@ class Application:
             )
             mime, data = "application/json", json.dumps(payload).encode()
         else:
-            headers = {k[5:].replace("_", "-"): v for k, v in env.items() if k.startswith("HTTP_X_FA_")}
             try:
                 identity = verify_gateway_headers(headers, expected_title_slug="farmville", secret=self.secret)
                 validate_id(identity.player_id)
