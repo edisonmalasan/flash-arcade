@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -432,6 +432,20 @@ describe("@flash-arcade/android UI rendering & touch controller", () => {
         writable: true,
       });
     }
+  });
+
+  it("renders the Arcade Floor slash banner without legacy eyebrow kickers", () => {
+    const html = renderToStaticMarkup(<AndroidApp />);
+    expect(html).toContain('class="fa-slash-banner"');
+    expect(html).toContain("fa-slash-banner__title");
+    expect(html).toContain("Arcade Floor");
+    expect(html).not.toContain('class="eyebrow"');
+
+    const styles = readFileSync(path.join(appRoot, "src", "styles.css"), "utf8");
+    expect(styles).toContain("--ink: #0d0e12");
+    expect(styles).toContain("--bg: #121318");
+    expect(styles).toContain("@media (prefers-reduced-motion: no-preference)");
+    expect(styles).not.toMatch(/transition:\s*all\b/i);
   });
 
   it("renders Android Arcade Floor defaulting to the 5 Android-playable Titles", () => {

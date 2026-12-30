@@ -381,10 +381,35 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
     }
   };
 
+  const bannerCopy = useMemo((): { title: string; subtitle: string } => {
+    switch (tab) {
+      case "floor":
+        return {
+          title: "Arcade Floor",
+          subtitle: `${playableCount} Titles playable on Android via Ruffle WebView or Adobe AIR 51.1.`,
+        };
+      case "friends":
+        return {
+          title: "Cross-Title Friends",
+          subtitle: "Mutual Friends sync automatically across every friend-filtered Title.",
+        };
+      case "profile":
+        return {
+          title: "Profile",
+          subtitle: "Single Flash Arcade account across Web, Desktop, and Android.",
+        };
+      case "settings":
+        return {
+          title: "Hub Settings",
+          subtitle: "Point this Android app at any Flash Arcade Hub server URL.",
+        };
+    }
+  }, [tab, playableCount]);
+
   const renderAuthPanel = () => (
     <section className="panel" aria-label="Player account sign in">
-      <div>
-        <span className="eyebrow">Single Flash Arcade Account</span>
+      <div className="panel-heading">
+        <p className="panel-kicker">Single Flash Arcade account</p>
         <h2>
           {authMode === "login" && "Sign In"}
           {authMode === "signup" && "Create Account"}
@@ -529,7 +554,7 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
           </div>
           <div>
             <div className="brand-name">Flash Arcade</div>
-            <div className="brand-tag">Android App</div>
+            <div className="brand-tag">Android</div>
           </div>
         </div>
 
@@ -549,6 +574,13 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
           </span>
         </div>
       </header>
+
+      <section className="fa-slash-banner" key={tab} aria-label={bannerCopy.title}>
+        <div className="fa-slash-banner__inner">
+          <h1 className="fa-slash-banner__title">{bannerCopy.title}</h1>
+          <p className="fa-slash-banner__sub">{bannerCopy.subtitle}</p>
+        </div>
+      </section>
 
       <main className="android-main">
         {notice && (
@@ -570,20 +602,12 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
 
         {tab === "floor" && (
           <>
-            <div className="page-header">
-              <span className="eyebrow">Arcade Floor</span>
-              <h1>Mobile Cabinets</h1>
-              <p className="small muted">
-                {playableCount} Titles playable on Android via Ruffle WebView or Adobe AIR 51.1.
-              </p>
-            </div>
-
             {!player && (
               <div className="signin-strip">
                 <p>Sign in with your Flash Arcade account to launch Titles and sync Friends.</p>
                 <button
                   type="button"
-                  className="primary-btn"
+                  className="secondary-btn"
                   onClick={() => {
                     setAuthMode("login");
                     setTab("profile");
@@ -613,7 +637,11 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
               </button>
             </div>
 
-            <div className="cabinet-grid" data-testid="android-cabinet-grid">
+            <div
+              className="cabinet-grid"
+              key={floorFilter}
+              data-testid="android-cabinet-grid"
+            >
               {visibleTitles.map((entry) => {
                 const { playability } = entry;
                 const isBusy = launchingSlug === entry.slug;
@@ -701,14 +729,6 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
 
         {tab === "friends" && (
           <>
-            <div className="page-header">
-              <span className="eyebrow">Cross-Title Roster</span>
-              <h1>Friends</h1>
-              <p className="small muted">
-                Mutual Friends sync automatically across every friend-filtered Title.
-              </p>
-            </div>
-
             {!player ? (
               renderAuthPanel()
             ) : (
@@ -776,7 +796,7 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
                         <li key={friend.playerId} className="list-row">
                           <div>
                             <strong>{friend.username}</strong>
-                            <div className="small muted">
+                            <div className="small muted tabular">
                               Since {new Date(friend.since).toLocaleDateString()}
                             </div>
                           </div>
@@ -801,11 +821,6 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
 
         {tab === "profile" && (
           <>
-            <div className="page-header">
-              <span className="eyebrow">Account</span>
-              <h1>Player Profile</h1>
-            </div>
-
             {!player ? (
               renderAuthPanel()
             ) : (
@@ -854,14 +869,6 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
 
         {tab === "settings" && (
           <>
-            <div className="page-header">
-              <span className="eyebrow">Connection</span>
-              <h1>Hub Settings</h1>
-              <p className="small muted">
-                Point this Android app at any Flash Arcade Hub server URL.
-              </p>
-            </div>
-
             <section className="panel">
               <h2>Hub Server</h2>
               <form className="form-stack" onSubmit={handleSaveHubUrl}>

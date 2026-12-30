@@ -93,7 +93,7 @@ export function AirHandoffModal({
       <div className="modal-sheet">
         <div className="modal-header">
           <div>
-            <span className="eyebrow">HARMAN Adobe AIR 51.1 Companion</span>
+            <p className="modal-kicker">HARMAN Adobe AIR 51.1 Companion</p>
             <h2>{title.name}</h2>
           </div>
           <button
