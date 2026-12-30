@@ -16,7 +16,7 @@
       "targetPath": "assets/ZGame.109338_ruffle.swf",
       "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/empires-and-allies/2065a43/assets/ZGame.109338_ruffle.swf",
       "kind": "swf",
-      "sha256": "PENDING_PROVISION",
+      "sha256": "e240a8633867743cd031b06b33032aaf474dbcd79697acb8b4a28035c30ce7f5",
       "required": true,
       "notes": "Patched Web client."
     },
@@ -25,7 +25,7 @@
       "targetPath": "assets/ZGame.109338_tracer2.swf",
       "sourceUrl": "${FA_ASSET_CDN_BASE_URL}/empires-and-allies/2065a43/assets/ZGame.109338_tracer2.swf",
       "kind": "swf",
-      "sha256": "PENDING_PROVISION",
+      "sha256": "e5b4f8ac384b9a51f604d3df897b14c1699ae190e72e0e3a056aa2f3a1b21ef8",
       "required": true,
       "notes": "Desktop client served as ZGame.109338.swf."
     },

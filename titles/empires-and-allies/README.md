@@ -4,7 +4,7 @@ Tier 1, v0.1. This Game Adapter targets [Raise the Empires](https://github.com/A
 
 ## Request and save lifecycle
 
-Caddy handles Launch Ticket redemption through the API and forwards the eight gateway headers. The outer WSGI middleware checks the signature, slug, required headers and timestamp before Flask opens a session. It discards cookies and query parameters. Only the host pages, asset paths, AMF gateways, stats acknowledgement and explicit reset are allowed. Socket.IO is initialized for Emulator logging, but its debug transport is closed to clients.
+Caddy handles Launch Ticket redemption through the API and forwards the eight gateway headers. The outer WSGI middleware checks the signature, slug, required headers and timestamp before Flask opens a session. It discards cookies and query parameters. Player routes cover the host pages, assets, AMF, stats acknowledgements, balances and explicit reset. Socket.IO is initialized for Emulator logging, but its debug transport is closed to clients.
 
 One threaded Gunicorn worker owns the per-Player reentrant locks. Keep one replica per volume. The lock spans the full Flask load, dispatch and successful AMF save. The adapter stores native MessagePack state with the upstream BattleContext hooks in `/data/save.db` on `fa_empires_and_allies_data`. Its own `saves` table maps each unique Player UUID to a stable numeric client ID above the NPC range. Session renewal preserves that ID. The schema starts empty and does not import local Flask sessions.
 
@@ -14,16 +14,69 @@ To reset, send an authenticated same-origin `POST /_fa/reset` with `X-Confirm-Re
 
 The internal `GET /health` runs a rolled-back SQLite write and returns 200 or 503. Caddy returns 404 publicly. The probe checks storage only.
 
+## Progress-safe Admin Grants
+
+The API audits the operation and revokes the target's Title Session before sending a signed JSON `POST /_fa/internal/admin-grant`. Caddy blocks public access to `/_fa/internal*`. The adapter checks the shared HMAC, requires canonical UUIDs and accepts only the keys below. A Player session cannot authorize a grant. The API owns the audit reason, which the shared signature omits.
+
+The gameplay lock serializes in-flight requests with grants. One SQLite `BEGIN IMMEDIATE` transaction writes the updated MessagePack blob and an `admin_grants` receipt. The adapter edits plain maps without invoking migrations, quest handlers or the battle decoder. A retry returns the original balances and `idempotentReplay: true`, even after restart or reset. Reusing the ID for another actor, target, key or amount returns 409. Back up the journal with the saves.
+
+The signed Player route `GET /_fa/balances` returns only the caller's persisted balances under `balances`. Both routes return `404 GAME_SAVE_NOT_FOUND` until `UserService.initUser` creates an island, including after reset. Opening a page alone only reserves a numeric ID. An invalid save returns 409. Relaunch through the hub after a grant.
+
+### Allowed balances at 2065a43
+
+All amounts are positive integers. These limits leave headroom below the signed AS3 maximum of 2,147,483,647 enforced by `keep_save_values_in_range`. Paths are relative to `user_object.userInfo`.
+
+| Key | Storage | Maximum addition | Maximum resulting balance |
+| --- | --- | ---: | ---: |
+| `coins` | `world.resources.coins` | 1,000,000 | 100,000,000 |
+| `wood`, `oil` | `world.resources[key]` | 100,000 | 10,000,000 |
+| `aluminum`, `copper`, `gold`, `iron`, `uranium` | `world.resources[key]` | 10,000 | 1,000,000 |
+| `cash` (Empire Points) | `player.cash` | 500 | 10,000 |
+| `energy` | `player.energy` and `world.resources.energy` | 25 | Both must fit `player.energyMax` and 46 |
+| `mana` (Element Z) | `player.mana.value` | 5 | Native cap, at most 20 |
+
+`state_machine.py` debits both energy counters, but `game_settings.replenish_energy` regenerates only the Player counter. Add the same delta to both without changing their difference or regeneration timestamp. The pinned energy table tops out at 46. The Element Z cap follows `empires-server.py:mana_cap` and the pinned settings. It starts at level 20, then rises by one every four levels within the experiment variant's limit. The starter save contains 100 mana. The adapter preserves it and rejects additional mana above the cap.
+
+### Exclusions
+
+- XP, level, social ranks, tutorials, seen flags, quests, campaign, unlocks, buildings, fleets, battles and backups control progression. Keep identity, resource order, caps, experiments, timers and purchase history unchanged.
+- Inventory and token edits can satisfy `inventoryCount` during login or bypass `inventoryAdded` events. This includes blueprints, villain tokens and gated items. Several building parts already refill to their cap on login. No item or character selectors are supported.
+- Ammo has client regeneration and quest prompts. Bombing Run fuel is client-reported and tied to rounds. Bounty bonds and promotional counters lack a verified independent credit path. None are grantable. The manifest lists excluded fields and the adapter denies all undeclared keys.
+
 ## External assets and deployment
 
 1. Mirror the files and directory trees in [assets.manifest.json](assets.manifest.json) under `${FA_ASSET_CDN_BASE_URL}/empires-and-allies/2065a43/`. Use the pin's complete custom 9-slice Ruffle bundle, patched Web SWF, Desktop tracer2 SWF, settings XML and game asset tree. Keep the Ruffle license files. The paths ending in a slash are prefixes.
 2. Sync that prefix to a directory outside Git, preserving relative paths. Set `FA_EA_ASSET_DIR` to its absolute host path. It must contain `assets/` and `templates/js/ruffle/`, readable by UID 10001. Compose mounts both read-only. The Emulator needs `assets/29oct2012/en_US.xml` at startup. The client loads assets on the Title origin. No runtime download or CDN credentials are required inside the container.
-3. The manifest uses `PENDING_PROVISION` until the operator supplies verified digests. Verify mirrored files against trusted SHA-256 values before deployment. For directory entries, verify a per-file checksum inventory and record the inventory digest.
+3. The manifest pins the SHA-256 checksums of both SWFs from the upstream commit. Verify the mirrored files before deployment. Directory entries use `PENDING_PROVISION` until the operator verifies a per-file checksum inventory and records its digest.
 4. Set the same `FA_GATEWAY_HMAC_SECRET` as the API, configure `FA_DOMAIN` and start the core stack first so the external network `flash-arcade-internal` exists. The Compose alias `ea-gateway` avoids redefining the core bridge driver when files are merged. Run from the repository root.
 
 ```sh
 docker compose -f infra/docker-compose.yml -f titles/empires-and-allies/docker-compose.title.yml up -d --build title-empires-and-allies
 ```
+
+## Local play without Docker
+
+Use Python 3.11 for the pinned Emulator. Run from the repository root. This one-time PowerShell setup uses Git with `--revision` support and uv. The source checkout and environment stay in the OS temp directory. Set `FA_EA_ASSET_DIR` to an external asset tree as above. The local runner also accepts the pinned checkout itself as the asset root if it already contains the required files.
+
+```powershell
+$ea = Join-Path $env:TEMP 'fa-ea-2065a43'
+git clone --depth=1 --filter=blob:none --no-checkout --revision=2065a43feaac21febbd4b376f783905ba012213b https://github.com/AcidCaos/raisetheempires.git "$ea/src"
+git -C "$ea/src" sparse-checkout set --no-cone '/*.py' '/*.json' '/*.ini' '/requirements.txt' '/allies/' '/templates/css/' '/templates/img/' '/templates/home.html' '/templates/ruffle.html' '/templates/js/empires.js'
+git -C "$ea/src" checkout --detach HEAD
+uv venv --python 3.11 "$ea/venv"
+Get-Content "$ea/src/requirements.txt" | Where-Object { $_ -notmatch '^(libscrc|pyinstaller|pytest|setuptools)' } | Set-Content "$ea/runtime.txt" -Encoding ascii
+uv pip install --python "$ea/venv/Scripts/python.exe" -r "$ea/runtime.txt" 'setuptools<81'
+```
+
+With the API's `FA_GATEWAY_HMAC_SECRET` in the environment, start the loopback server. Use `FA_EA_SOURCE` for another clean checkout. The runner stages the overlay in a temporary directory and preserves the source. Set `FA_DATA_DIR` to a persistent directory to keep local saves beyond OS temp cleanup. An explicit `FA_SAVE_DB` takes precedence.
+
+```powershell
+$env:PYTHONUTF8 = '1'
+$env:PORT = '5050'
+& "$env:TEMP/fa-ea-2065a43/venv/Scripts/python.exe" titles/empires-and-allies/local.py
+```
+
+Set `FA_TITLE_UPSTREAM_OVERRIDES=empires-and-allies=http://127.0.0.1:5050` for a local API. Use a gateway on the Title origin that forwards signed headers on every page, asset and AMF request. Direct access to `/ruffle.html` without signed headers returns 401. Check `http://127.0.0.1:5050/health` directly. Add `--smoke` to the Python command to use a disposable database and test Flask, AMF0/3, Neighbor visits, native grant replay and reloading the credited island.
 
 ## Verification
 
