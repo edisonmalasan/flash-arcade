@@ -1,94 +1,227 @@
 @import "@flash-arcade/shared/styles/arcade.css";
 
-main {
-  max-width: 1040px;
+.launcher-shell {
+  max-width: 1120px;
   margin: auto;
-  padding: 0 var(--inset) 40px;
+  padding: 0 var(--inset) 48px;
 }
-header,
-form {
+
+.launcher-header,
+.row-between,
+.inline-row,
+.catalog-bar,
+.player-chip {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
 }
-header {
+
+.launcher-header {
   padding-block: var(--gap);
   border-bottom: 1px solid var(--line);
   margin-bottom: var(--inset);
 }
+
+.launcher-brand-group,
+.launcher-status-group,
+.meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hero-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.hub-form {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.auth-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-top: var(--gap);
+}
+
+.inline-row input {
+  flex: 1 1 220px;
+}
+
+.inline-row button,
+.auth-form button {
+  min-height: 44px;
+  flex: none;
+}
+
 h1,
 .panel h2 {
   margin-bottom: 8px;
 }
+
 section {
   margin-top: var(--inset);
 }
-form,
-.banner,
-ul {
+
+.banner {
   margin-top: var(--gap);
 }
-form button {
-  min-height: 44px;
-  flex: none;
-}
-summary {
-  cursor: pointer;
-  padding: 8px 0;
-  color: var(--accent);
-}
-pre {
-  padding: 12px;
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid var(--line);
   background: var(--well);
-  border-radius: var(--radius-sm);
-  white-space: pre-wrap;
 }
-.number {
-  color: var(--accent);
-  font-size: 1rem;
+
+.led {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
 }
-ul {
+
+.pill.online .led {
+  background: var(--ok, #3ef0a0);
+}
+
+.pill.maintenance .led {
+  background: var(--accent, #ffd23f);
+}
+
+.pill.offline .led {
+  background: var(--danger, #ff5c7a);
+}
+
+.cabinet-list {
+  list-style: none;
+  padding: 0;
+  margin-top: var(--gap);
   display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
 }
-li {
+
+.cabinet-item {
   border: 1px solid var(--line);
   border-left: 4px solid var(--trim, var(--accent));
   padding: 16px;
   border-radius: var(--radius);
   background: var(--surface);
   display: grid;
-  gap: 4px;
+  gap: 10px;
+  align-content: space-between;
 }
-li strong {
-  font: 700 1.25rem var(--display);
+
+.cabinet-item strong {
+  font: 700 1.15rem var(--display);
 }
-li code {
-  color: var(--trim, var(--text));
+
+.cabinet-item code,
+.runtime-card code {
+  color: var(--trim, var(--accent));
+  font-size: 0.82rem;
 }
-@media (max-width: 640px) {
-  form {
-    flex-direction: column;
-    align-items: stretch;
+
+.runtime-grid,
+.launch-grid {
+  display: grid;
+  gap: 12px;
+  margin-top: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+
+.runtime-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  background: var(--well);
+  display: grid;
+  gap: 6px;
+}
+
+.path-code {
+  word-break: break-all;
+}
+
+summary {
+  cursor: pointer;
+  padding: 8px 0;
+  color: var(--accent);
+}
+
+pre {
+  padding: 12px;
+  background: var(--well);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin-top: 6px;
+}
+
+.number {
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+.ghost-btn {
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--well);
+  color: var(--text);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ghost-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.ghost-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 760px) {
+  .hero-strip {
+    grid-template-columns: 1fr;
   }
 }
+
 @media (prefers-reduced-motion: no-preference) {
   .banner,
   details[open] pre {
     animation: reveal 0.2s ease-out;
   }
-  li {
+  .cabinet-item {
     transition:
       transform 0.14s,
       background-color 0.14s;
   }
-  li:hover {
+  .cabinet-item:hover {
     transform: translateY(-2px);
     background: var(--raised);
   }
 }
+
 @keyframes reveal {
   from {
     transform: translateY(4px);

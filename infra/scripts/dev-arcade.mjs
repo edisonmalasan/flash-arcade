@@ -310,11 +310,12 @@ function buildTitleLaunchSpecs() {
       port: 5051,
       readyToBoot: allTitlesFlag || Boolean(requestedTitles?.includes("social-empires")),
       reason: "Python Waitress + locked atomic JSON",
-      command: py311 ?? "python",
+      command: "python",
       args: ["titles/social-empires/run_local.py"],
       env: {
         PYTHONUTF8: "1",
         FA_PORT: "5051",
+        FA_EDGE_PORT: String(EDGE_PORT),
         FA_GATEWAY_HMAC_SECRET: HMAC_SECRET,
         FA_TITLE_ORIGIN: `http://social-empires.play.localhost:${EDGE_PORT}`,
         FA_DATA_DIR: path.join(DATA_ROOT, "social-empires", "saves"),
@@ -337,9 +338,9 @@ function buildTitleLaunchSpecs() {
     {
       slug: "farmville",
       port: 5053,
-      readyToBoot: Boolean(py311) && (allTitlesFlag || Boolean(requestedTitles?.includes("farmville"))),
-      reason: "Python 3.11 Py3AMF + locked atomic JSON",
-      command: py311 ?? "python",
+      readyToBoot: allTitlesFlag || Boolean(requestedTitles?.includes("farmville")),
+      reason: "Python Py3AMF + locked atomic JSON",
+      command: "python",
       args: ["titles/farmville/run_local.py"],
       env: {
         PYTHONUTF8: "1",
