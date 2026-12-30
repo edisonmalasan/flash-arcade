@@ -22,7 +22,15 @@ const platforms = {
   Android: { name: "Flash Arcade Android", os: "Android 9+", filename: "FlashArcade.apk" },
 };
 
-function DownloadAction({ download, loading }: { download: PublicAppDownload; loading: boolean }) {
+function DownloadAction({
+  download,
+  loading,
+  primary = false,
+}: {
+  download: PublicAppDownload;
+  loading: boolean;
+  primary?: boolean;
+}) {
   const { available, url, filename } = download;
   if (loading)
     return (
@@ -41,8 +49,13 @@ function DownloadAction({ download, loading }: { download: PublicAppDownload; lo
     );
   }
   return (
-    <a className="download-link primary-btn" href={url} download={filename} rel="noopener noreferrer">
-      <Icon name="download" size={20} />
+    <a
+      className={primary ? "download-link primary-btn" : "download-link"}
+      href={url}
+      download={filename}
+      rel="noopener noreferrer"
+    >
+      <Icon name="download" />
       <span>Download {filename}</span>
     </a>
   );
@@ -62,14 +75,11 @@ function ReleaseCard({
   const platform = platforms[channel];
   return (
     <section className="panel download-card" aria-label={platform.name}>
-      <div className="card-head">
-        <span className="plate">
-          <Icon name={channel} />
-          {platform.os}
-        </span>
+      <h2>{platform.name}</h2>
+      <div className="card-head metadata">
+        <span>{platform.os}</span>
         {download.version && <span className="number">v{download.version}</span>}
       </div>
-      <h2>{platform.name}</h2>
       <DownloadAction download={download} loading={loading} />
       {children}
       {download.notes && (
@@ -128,7 +138,7 @@ function LaunchOptions({
   const active = useRef(false);
   const playable = canPlayerLaunchTitle(title, player?.role);
   const web = title.deliveryChannels.includes("Web");
-  const installer = <DownloadAction download={download} loading={loading} />;
+  const installer = <DownloadAction primary download={download} loading={loading} />;
   const showInReceipt = receipt && receipt.channel !== "Web";
 
   async function launch(choice: DeliveryChannel) {
@@ -188,10 +198,10 @@ function LaunchOptions({
       <div className="target-head">
         <TitleImage slug={title.slug} />
         <div>
-          <span className="plate">
+          <h2>{title.name}</h2>
+          <span className="metadata">
             {channel} · {appRuntime(title, channel)}
           </span>
-          <h2>{title.name}</h2>
         </div>
       </div>
       <div className="row target-actions">
@@ -263,9 +273,6 @@ export function Downloads({ player, titles, config, target, resume, onSignIn }: 
 
   return (
     <main className="downloads">
-      <div className="arena-pattern access-heading">
-        <h1>Get Apps</h1>
-      </div>
       {target &&
         (!titles ? (
           <p role="status">Loading Title…</p>

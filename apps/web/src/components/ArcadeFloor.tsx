@@ -42,6 +42,26 @@ function Status({ title }: { title: Title }) {
   );
 }
 
+// Pull back the cover to reveal the wide shot without moving the channel controls.
+function CabinetScreen({ slug, number, selected }: { slug: string; number: string; selected: boolean }) {
+  const layered = ["empires-and-allies", "social-empires", "social-wars", "backyard-monsters"].includes(slug);
+  return (
+    <span className="cabinet-screen" aria-hidden="true">
+      <TitleImage slug={slug} large fill />
+      {layered && (
+        <span className="cover-cut">
+          <TitleImage slug={slug} fill fallback={false} />
+        </span>
+      )}
+      <span className="cabinet-index number">{number}</span>
+      {selected && <span className="cabinet-player">1P</span>}
+      <span className="inspect-hint">
+        Inspect <Icon name="inspect" size={16} />
+      </span>
+    </span>
+  );
+}
+
 function LaunchControls({
   title,
   player,
@@ -78,6 +98,7 @@ function LaunchControls({
   }
   const preferred = selectPreferredChannel(title, preferredChannel);
   const playable = canPlayerLaunchTitle(title, player?.role);
+  const unavailable = title.desiredAvailability === "Maintenance" ? "Under maintenance" : "Title offline";
   const channels = [preferred, ...title.deliveryChannels.filter((c) => c !== preferred)].filter((c) => {
     // Visitors can still get the installers while a Title is offline or under maintenance.
     if (preferredChannel === "Web") return playable || c !== "Web";
@@ -85,11 +106,16 @@ function LaunchControls({
   });
   return (
     <>
-      {(!channels.length || (!compact && !playable)) && (
+      {!channels.length || (!compact && !playable) ? (
         <button className="locked" disabled>
-          {title.desiredAvailability === "Maintenance" ? "Under maintenance" : "Title offline"}
+          {unavailable}
         </button>
-      )}
+      ) : !playable && title.deliveryChannels.includes("Web") ? (
+        <button disabled title={unavailable}>
+          <Icon name="Web" />
+          Web
+        </button>
+      ) : null}
       {channels.map((channel) => (
         <button
           key={channel}
@@ -109,7 +135,7 @@ function LaunchControls({
             </>
           ) : (
             <>
-              <Icon name={channel} />
+              <Icon name={playable ? channel : "download"} />
               {channel}
             </>
           )}
@@ -134,6 +160,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, 
     hostMode === "android" ? "Android" : hostMode === "desktop" ? "Desktop" : "Web";
   const [channel, setChannel] = useState<"All" | DeliveryChannel>(hostMode === "android" ? "Android" : "All");
   const [query, setQuery] = useState("");
+  const [entry, setEntry] = useState<"waiting" | "show" | "skip">("waiting");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{
     message: ReactNode;
@@ -144,11 +171,26 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, 
   const stage = useRef<HTMLElement>(null);
   const confirmation = useRef<HTMLDialogElement>(null);
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const gallery = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (feedback) feedbackRef.current?.scrollIntoView({ block: "nearest" });
   }, [feedback]);
 
   const visible = filterCatalogTitles(titles, channel, query);
+  // The gallery starts below the fold at most sizes. Run its entrance once, when it is seen.
+  useLayoutEffect(() => {
+    if (entry !== "waiting" || !gallery.current) return;
+    if (!window.IntersectionObserver || !matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      setEntry("skip");
+      return;
+    }
+    const observer = new IntersectionObserver(([view]) => {
+      if (view.isIntersecting) setEntry((value) => (value === "waiting" ? "show" : value));
+    });
+    observer.observe(gallery.current);
+    return () => observer.disconnect();
+  }, [entry, visible.length]);
+
   const featured = featuredTitle(titles, selectedSlug, preferredChannel);
   if (!featured) return <main className="panel">No Titles in the catalog.</main>;
   const index = titles.indexOf(featured);
@@ -388,7 +430,10 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, 
               type="search"
               placeholder="Search Titles"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setEntry("skip");
+                setQuery(e.target.value);
+              }}
             />
           </label>
           <div className="filters">
@@ -402,37 +447,37 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, 
                     : ["All", "Web", "Desktop", "Android"]
               }
               value={channel}
-              onChange={setChannel}
+              onChange={(value) => {
+                setEntry("skip");
+                setChannel(value);
+              }}
             />
           </div>
         </div>
-        <div className="grid">
+        <div className="grid" ref={gallery} data-enter={entry}>
           {visible.map((title) => {
-            const enabled = canPlayerLaunchTitle(title, player?.role);
+            const number = cabinetNumber(titles.indexOf(title));
+            const selected = title === featured;
             return (
-              <article
-                key={title.slug}
-                data-title={title.slug}
-                className="cabinet"
-                data-selected={title === featured}
-              >
+              <article key={title.slug} data-title={title.slug} className="cabinet" data-selected={selected}>
                 <button
                   className="marquee"
-                  title={`Inspect ${title.name}`}
+                  aria-label={`Inspect ${number} ${title.name}`}
+                  aria-pressed={selected}
                   disabled={busy}
                   onClick={() => inspect(title)}
                 >
-                  <span className="visually-hidden">Inspect </span>
-                  <span className="number">{cabinetNumber(titles.indexOf(title))} </span>
-                  <TitleImage slug={title.slug} />
+                  <CabinetScreen slug={title.slug} number={number} selected={selected} />
                   <span className="listing-title">{title.name}</span>
                 </button>
                 <div className="cabinet-data">
                   <Status title={title} />
-                  <span>Tier {title.tier}</span>
-                  {!enabled && <span>{title.deliveryChannels.join(" / ")}</span>}
+                  {title.wave === "deferred" && (
+                    <span>{title.deliveryChannels.join(" / ")}</span>
+                  )}
+                  <span className="number">Tier {title.tier}</span>
                 </div>
-                <div className="cabinet-actions" role="group" aria-label="Delivery Channels">
+                <div className="cabinet-actions" role="group" aria-label={`${title.name} Delivery Channels`}>
                   <LaunchControls {...actions} compact title={title} />
                 </div>
               </article>
@@ -448,6 +493,7 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, 
             </h3>
             <button
               onClick={() => {
+                setEntry("skip");
                 setQuery("");
                 setChannel("All");
               }}

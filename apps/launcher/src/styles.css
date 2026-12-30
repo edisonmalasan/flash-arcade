@@ -31,10 +31,10 @@
   margin-inline: auto;
 }
 .launcher-tools section + section {
-  margin-top: 28px;
+  margin-top: 24px;
 }
-.connection {
-  border-top: 0;
+.connection h2 {
+  margin-bottom: 16px;
 }
 .connection-fields,
 .connection-status,
@@ -69,8 +69,9 @@
 .launcher-tools button {
   flex: none;
 }
-.ticket-check .receipt h2 {
-  margin: 8px 0 4px;
+.ticket-check .receipt .toolbar {
+  align-items: baseline;
+  margin-bottom: 8px;
 }
 .ticket-check .receipt {
   margin-top: 24px;
@@ -118,7 +119,6 @@
 }
 .runners tbody tr[aria-current="true"] {
   background: var(--selected);
-  box-shadow: inset 5px 0 var(--accent);
   --muted: var(--text);
 }
 .runners td {
@@ -135,7 +135,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .runners tbody tr {
-    transition: background-color var(--quick) var(--ease-out);
+    transition: background-color var(--hover-time) ease;
   }
 }
 @media (max-width: 640px) {

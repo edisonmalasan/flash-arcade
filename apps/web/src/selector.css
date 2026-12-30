@@ -32,15 +32,9 @@
   line-height: 0.97;
   letter-spacing: -0.012em;
 }
-.selection-heading h1,
-.access-heading h1 {
-  text-shadow: 0.06em 0.065em var(--ink);
-  -webkit-text-stroke: 0.065em var(--ink);
-  paint-order: stroke fill;
-}
 .selection-heading > span {
   font: italic 400 clamp(3rem, 5.5vw, 4.5rem)/1 var(--display);
-  color: var(--accent);
+  color: var(--highlight);
   text-shadow: 4px 4px var(--ink);
 }
 .banks {
@@ -176,6 +170,7 @@
   min-width: 0;
 }
 .stage-art {
+  container-type: size;
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -191,19 +186,25 @@
   cursor: grabbing;
 }
 .stage-slide {
+  /* Counter the frame skew here so the moving cut and the artwork share upright coordinates. */
   position: absolute;
-  inset: 0;
+  inset: 0 -4.5%;
+  transform: skewX(var(--angle));
   display: grid;
   place-items: center;
   opacity: 0;
-  background: repeating-linear-gradient(115deg, #201e25 0 7px, #28252c 7px 9px);
+  background: repeating-linear-gradient(115deg, var(--surface) 0 7px, var(--raised) 7px 9px);
+}
+.stage-slide:is([data-active="true"], [data-outgoing="true"]) {
+  opacity: 1;
 }
 .stage-slide[data-active="true"] {
-  opacity: 1;
   z-index: 1;
 }
 .stage-slide img {
-  width: 109%;
+  inset: 0;
+  width: 100%;
+  transform: none;
 }
 .stage-slide img[data-scene="false"],
 .stage-slide:is([data-title="social-empires"], [data-title="car-town"]) img {
@@ -232,8 +233,8 @@
   pointer-events: none;
 }
 .nameplate h2 {
-  font-size: clamp(1.75rem, 3.5vw, 2.875rem);
-  line-height: 1;
+  font: 400 clamp(1.75rem, 3.5vw, 2.875rem)/1 var(--display);
+  text-transform: uppercase;
   position: relative;
 }
 .nameplate span {
@@ -344,15 +345,18 @@
 }
 .hero-actions .launch,
 .hero-actions .locked {
-  transform: var(--slant);
   min-height: 54px;
   border-color: var(--text);
+}
+.hero-actions .launch:not(.primary-btn),
+.hero-actions .locked {
+  transform: var(--slant);
 }
 .hero-actions .launch {
   white-space: nowrap;
 }
 .hero-actions .primary-btn {
-  font-size: 1.625rem;
+  font-size: 1.125rem;
 }
 @media (min-width: 921px) {
   .hero-actions {
@@ -494,7 +498,7 @@
     flex: auto;
   }
   .hero-actions .primary-btn {
-    font-size: 1.375rem;
+    font-size: 1rem;
   }
   .stage-switch {
     grid-column: 1/-1;

@@ -6,6 +6,7 @@ import {
   filterCatalogTitles,
   rosterPosition,
   selectPreferredChannel,
+  stageDirection,
   swipeStep,
   verticalStep,
 } from "../catalog-helpers.js";
@@ -34,6 +35,14 @@ function sampleTitle(overrides: Partial<CatalogTitleSummary> = {}): CatalogTitle
 }
 
 describe("@flash-arcade/web catalog helpers", () => {
+  it("tracks the stage direction for jumps, arrow steps and wrapping", () => {
+    expect(stageDirection(0, 8, 13)).toBe("next");
+    expect(stageDirection(7, 6, 13)).toBe("prev");
+    expect(stageDirection(12, 0, 13)).toBe("next");
+    expect(stageDirection(0, 12, 13)).toBe("prev");
+    expect(stageDirection(0, 1, 2)).toBe("next");
+  });
+
   it("allows staff bypass during Maintenance while blocking regular players", () => {
     const maint = sampleTitle({
       desiredAvailability: "Maintenance",

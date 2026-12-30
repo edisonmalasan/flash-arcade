@@ -1,5 +1,6 @@
 @import "@flash-arcade/shared/styles/arcade.css";
 @import "./selector.css";
+@import "./cabinets.css";
 @import "./admin.css";
 @import "./motion.css";
 
@@ -18,6 +19,18 @@ html {
 .shell {
   width: min(1248px, 100% - 2 * var(--gutter));
   margin-inline: auto;
+}
+.page-strip {
+  --slash-position: 68%;
+}
+.page-strip .shell {
+  display: flex;
+  align-items: center;
+  min-height: 104px;
+  padding-block: 16px;
+}
+.page-strip h1 {
+  font-size: clamp(2rem, 4vw, 3.5rem);
 }
 .content {
   flex: 1;
@@ -42,14 +55,12 @@ html {
 .cabinet-data,
 .feedback,
 .inline-form,
-.role,
 .led,
 .hud #navigation:not([popover]),
 .hud,
 .hud nav,
 .identity,
 .catalog h2,
-.cabinet-actions,
 .auth-links,
 .friends li,
 .friends h2,
@@ -224,16 +235,16 @@ label .small {
   height: 3px;
   background: var(--accent);
   inset: auto 0 0;
-  transform: scaleX(0.55) skewX(-14deg);
+  transform-origin: left;
+  transform: skewX(-20deg) scaleX(0);
   opacity: 0;
 }
 .identity,
 #navigation {
   min-width: 0;
 }
-.identity .primary-btn {
-  font-size: 1.125rem;
-  min-height: 38px;
+.identity .register {
+  min-height: 40px;
   padding-inline: 16px;
 }
 .identity .ghost {
@@ -332,15 +343,8 @@ button.danger:hover:enabled {
   margin-top: 36px;
 }
 .floor-heading h2 {
-  font: italic 400 clamp(2rem, 3.5vw, 2.75rem)/1.1 var(--display);
-  text-shadow: 2px 2px var(--red);
-  gap: 16px;
-}
-.floor-heading h2 .number {
-  font-size: 0.875rem;
-  text-transform: none;
-  color: var(--accent);
-  text-shadow: none;
+  font-size: clamp(1.5rem, 2.2vw, 1.875rem);
+  gap: 12px;
 }
 .summary,
 .tier-counts {
@@ -359,88 +363,6 @@ button.danger:hover:enabled {
 .filters {
   width: min(100%, 396px);
 }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 20px;
-}
-.cabinet {
-  display: grid;
-  container-type: inline-size;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 0 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  margin-top: -1px;
-  background: var(--well);
-}
-.cabinet[data-selected="true"] {
-  background: var(--selected);
-  box-shadow: inset 5px 0 var(--accent);
-  --muted: var(--text);
-  --edge: #ebc9bc;
-}
-.marquee,
-.marquee:disabled {
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-  text-align: left;
-  gap: 12px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-size: 1.0625rem;
-}
-.marquee img,
-.marquee .title-monogram {
-  flex: none;
-  width: 56px;
-  height: 44px;
-  object-fit: cover;
-  object-position: center;
-}
-.title-monogram {
-  display: grid;
-  place-items: center;
-  color: var(--ink);
-  background: linear-gradient(116deg, var(--trim, var(--accent)) 64%, var(--ink) 64% 70%, var(--text) 70% 75%, var(--trim,var(--accent)) 75%);
-}
-.title-monogram b {
-  transform: skewX(-9deg);
-  background: var(--ink);
-  color: var(--text);
-  font: 400 1.125rem/1.2 var(--display);
-  letter-spacing: .04em;
-  padding-inline: 4px;
-}
-.marquee .number {
-  width: 20px;
-  flex: none;
-}
-.cabinet-data {
-  padding-left: 32px;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: var(--small);
-  gap: 4px 12px;
-}
-.cabinet-actions {
-  grid-area: 1 / 2 / 3 / 3;
-  flex-wrap: wrap;
-}
-.cabinet-actions button {
-  font-size: 0.875rem;
-  padding-inline: 12px;
-}
-.cabinet-actions .launch {
-  white-space: nowrap;
-}
-.cabinet-actions .locked {
-  font-weight: 500;
-  font-size: 0.8125rem;
-}
 .tier-counts {
   font-size: var(--small);
   justify-content: flex-end;
@@ -457,39 +379,13 @@ button.danger:hover:enabled {
 /* Player access */
 .check-in,
 .profile {
-  margin: clamp(12px, 5vh, 64px) auto;
   width: min(476px, 100%);
-}
-.page-message + .check-in {
-  margin-top: 0;
+  margin: 0 auto;
 }
 .check-in,
-.profile .receipt {
-  --inset: 32px;
-  border-top: none;
-  padding: var(--inset);
+.profile .panel {
+  padding: clamp(20px, 3vw, 32px);
 }
-.access-heading {
-  margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 24px;
-  padding: 24px var(--inset);
-  border-bottom: 4px solid var(--ink);
-}
-.access-heading .plate,
-.role {
-  display: inline-block;
-  padding: 2px 8px;
-  transform: var(--slant);
-  background: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-.access-heading .plate + h1 {
-  margin-top: 8px;
-}
-.role {
-  color: var(--text);
-}
-
 .check-in p.muted {
   margin-bottom: 24px;
 }
@@ -530,19 +426,14 @@ button.danger:hover:enabled {
 .profile {
   width: min(600px, 100%);
 }
-.profile h1,
+.profile .toolbar,
 .friends > .toolbar {
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
-.profile h2 {
-  flex-basis: 100%;
-  font: italic 700 clamp(1.25rem, 4vw, 1.875rem)/1.15 var(--brand);
-  text-transform: none;
-  text-shadow: 2px 2px var(--ink);
-  background: var(--ink);
-  padding: 4px 12px;
-  transform: var(--slant);
-  overflow-wrap: anywhere;
+.profile .toolbar {
+  align-items: baseline;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
 }
 .profile dl,
 .friends-roster {
@@ -580,25 +471,24 @@ button.danger:hover:enabled {
 }
 .friends .inline-form {
   background: var(--surface);
-  border-top: 5px solid var(--red);
+  border: 1px solid var(--line);
   padding: var(--inset);
   gap: 16px;
 }
 .friends-roster {
   margin-top: 32px;
-  gap: 28px;
+  gap: 16px;
 }
-.friends h2 .number {
-  padding: 2px 8px;
-  background: var(--accent);
-  color: var(--ink);
-  font-weight: 700;
-  transform: var(--slant);
+.friends-roster section {
+  background: var(--well);
+  border: 1px solid var(--line);
+  padding: var(--inset);
 }
-.friends h2 {
-  font-size: 1.5rem;
+.friends-roster h2 {
+  font-size: 1.125rem;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
+  justify-content: space-between;
 }
 .friends li,
 .friends section > p {
@@ -625,18 +515,6 @@ button.danger:hover:enabled {
   .hud nav {
     gap: 16px;
   }
-  .grid {
-    column-gap: 12px;
-  }
-  .cabinet {
-    padding-inline: 12px;
-  }
-  .cabinet-actions button {
-    padding-inline: 8px;
-  }
-  .cabinet-actions .icon {
-    display: none;
-  }
 }
 @media (min-width: 801px) and (max-width: 960px) {
   .brand {
@@ -653,23 +531,20 @@ button.danger:hover:enabled {
   }
 }
 @media (max-width: 960px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
   .controls .search {
     max-width: none;
   }
-  .cabinet {
-    padding-inline: 16px;
-  }
-  .cabinet-actions button {
-    padding-inline: 12px;
-  }
-  .cabinet-actions .icon {
-    display: block;
-  }
 }
 @media (max-width: 800px) {
+  .page-strip .shell {
+    min-height: 88px;
+  }
+  .page-strip {
+    --slash-position: 77%;
+  }
+  .page-strip h1 {
+    font-size: clamp(1.625rem, 7.5vw, 2.5rem);
+  }
   :root {
     --header: 56px;
   }
@@ -693,7 +568,7 @@ button.danger:hover:enabled {
     background: var(--ink);
     color: var(--text);
     border: 0;
-    border-bottom: 4px solid var(--red);
+    border-bottom: 1px solid var(--edge);
     box-shadow: 0 16px 32px #0005;
   }
   .hud nav {
@@ -705,7 +580,7 @@ button.danger:hover:enabled {
     background: var(--well);
   }
   .hud nav button[aria-current] {
-    box-shadow: inset 3px 0 var(--accent);
+    background: var(--raised);
   }
   .identity {
     margin-top: 12px;
@@ -714,7 +589,7 @@ button.danger:hover:enabled {
   .player-pill {
     max-width: calc(100% - 48px);
   }
-  .identity .primary-btn {
+  .identity .register {
     min-height: 44px;
   }
   .content.shell {
@@ -759,7 +634,7 @@ button.danger:hover:enabled {
     left: 8px;
   }
   .floor-heading h2 {
-    font-size: 1.75rem;
+    font-size: 1.375rem;
   }
   .floor-heading h2 .number {
     display: none;
@@ -767,14 +642,8 @@ button.danger:hover:enabled {
   .catalog .tier-counts {
     margin-top: 0;
   }
-  .cabinet-actions .icon {
-    display: none;
-  }
   .segments {
     font-size: 0.8125rem;
-  }
-  .friends h1 {
-    font-size: 1.875rem;
   }
   .profile .id-line {
     position: relative;
@@ -798,14 +667,6 @@ button.danger:hover:enabled {
   }
   .filters {
     width: 100%;
-  }
-  .profile,
-  .check-in {
-    margin: 8px auto;
-  }
-  .check-in,
-  .profile .receipt {
-    --inset: 20px;
   }
   .profile code {
     font-size: 0.8125rem;
@@ -831,24 +692,6 @@ button.danger:hover:enabled {
 }
 
 @media (max-width: 520px) {
-  .cabinet {
-    grid-template-columns: 1fr;
-    padding: 12px;
-  }
-  .cabinet-actions {
-    grid-area: auto;
-    margin-top: 8px;
-    padding-left: 32px;
-  }
-  .cabinet-actions button {
-    flex: 1;
-  }
-  .cabinet-actions .icon {
-    display: block;
-  }
-  .cabinet-actions:has(:nth-child(3)) {
-    padding-left: 0;
-  }
   .summary .led,
   .summary .number {
     gap: 4px;
@@ -879,47 +722,26 @@ button.danger:hover:enabled {
   .summary .number {
     font-size: 0.6875rem;
   }
-  .cabinet-actions {
-    padding-left: 0;
-  }
-  .friends h1 {
-    font-size: 1.625rem;
-  }
   .filters .segments {
     font-size: 0.75rem;
   }
 }
 
-@container (max-width: 524px) {
-  .cabinet-actions:has(:nth-child(3)) button {
-    padding-inline: 6px;
-  }
-  .cabinet-actions:has(:nth-child(3)) .icon {
-    display: none;
-  }
-}
 /* Get Apps */
 .downloads {
   display: grid;
   gap: var(--inset);
-  max-width: 1040px;
-  margin: auto;
-}
-.downloads .access-heading {
-  margin: 0;
-  padding-block: 16px;
 }
 .target-handoff {
   display: grid;
-  gap: 16px;
-  border-top-color: var(--trim, var(--accent));
+  gap: 20px;
+  background: var(--raised);
 }
 .target-head,
-.card-head,
-.card-head .plate {
+.card-head {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 16px;
 }
 .target-head img,
 .target-head .title-monogram {
@@ -928,11 +750,8 @@ button.danger:hover:enabled {
   height: 56px;
   object-fit: cover;
 }
-.target-head .plate {
-  color: var(--text);
-}
 .target-head h2 {
-  margin-top: 4px;
+  margin-bottom: 4px;
 }
 .target-actions {
   gap: 12px;
@@ -949,12 +768,10 @@ button.danger:hover:enabled {
 }
 .card-head {
   justify-content: space-between;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: 8px;
-}
-.card-head .plate {
-  color: var(--accent);
-  gap: 8px;
+  margin-top: -8px;
 }
 .download-link {
   display: inline-flex;
@@ -963,21 +780,18 @@ button.danger:hover:enabled {
   gap: 8px;
   min-width: 0;
   min-height: 48px;
-  padding: 10px 16px;
+  padding: 12px 16px;
   text-align: center;
+  text-wrap: balance;
   text-decoration: none;
-  text-transform: none;
-  letter-spacing: 0;
-  font: 700 1rem/1.25 var(--ui);
+  font-weight: 600;
   color: var(--ink);
-  background: var(--accent);
-  box-shadow: var(--base-depth) var(--base-depth) var(--red);
 }
-.download-link:hover {
-  background-color: var(--highlight);
+.download-link:not(.primary-btn) {
+  background: var(--text);
 }
-.download-link:active {
-  background-color: var(--highlight);
+.download-link:not(.primary-btn):hover {
+  background: #dce1ef;
 }
 .download-card > p,
 .download-meta dd {
@@ -1008,7 +822,7 @@ button.danger:hover:enabled {
 }
 .pending-release {
   background: var(--well);
-  border-left: 4px solid var(--warn);
+  border: 1px solid var(--line);
   padding: 12px;
   display: grid;
   gap: 4px;
@@ -1031,16 +845,7 @@ button.danger:hover:enabled {
 }
 .air-companions .download-link {
   font-size: var(--small);
-  width: calc(100% - 8px);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .download-link {
-    transition: background-color var(--quick) ease, transform var(--quick) var(--ease-out);
-  }
-  .download-link:active:not(:focus-visible) {
-    transform: translate(3px, 3px) var(--slant);
-    box-shadow: 1px 1px var(--red);
-  }
+  width: 100%;
 }
 @media (max-width: 800px) {
   .downloads-grid {

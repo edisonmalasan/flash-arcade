@@ -1,0 +1,268 @@
+/* The artwork is the selection surface. The channel deck stays fixed below it. */
+.catalog .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr));
+  gap: 20px 16px;
+}
+.cabinet {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.cabinet[data-selected="true"] {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+.cabinet .marquee {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.cabinet-screen {
+  --screen-ratio: 1.84;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: var(--screen-ratio);
+  overflow: hidden;
+  background-color: var(--ink);
+  background-image: repeating-linear-gradient(103deg, transparent 0 4px, var(--line) 4px 5px);
+}
+.cabinet-screen img,
+.cabinet-screen .title-monogram {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.cover-cut {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 48%;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 86% 100%, 0 100%);
+}
+.cover-cut::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  clip-path: polygon(97% 0, 100% 0, 86% 100%, 83% 100%);
+}
+.cover-cut:empty,
+.cabinet-screen > :is(.title-monogram, img[data-scene="false"]) + .cover-cut {
+  display: none;
+}
+.cabinet[data-title="social-empires"] .cover-cut {
+  width: 100%;
+  clip-path: polygon(0 0, 114% 0, 100% 100%, 0 100%);
+}
+.cabinet[data-title="social-empires"] .cover-cut::after {
+  display: none;
+}
+.cabinet[data-title="empires-and-allies"] .cover-cut img {
+  background: white;
+}
+.cabinet:is([data-title="empires-and-allies"], [data-title="backyard-monsters"]) .cover-cut img {
+  object-fit: contain;
+  padding: 0 10% 14px 0;
+}
+.cabinet[data-title="social-wars"] .cover-cut {
+  width: 53%;
+}
+.cabinet[data-title="social-wars"] .cover-cut img {
+  height: 119%;
+  margin-top: 0;
+}
+.cabinet:is([data-title="social-empires"], [data-title="pet-society"], [data-title="car-town"])
+  .cabinet-screen
+  img {
+  object-position: center top;
+}
+.cabinet[data-title="wild-ones"] .cabinet-screen img {
+  object-position: center 64%;
+}
+.cabinet[data-title="tetris-battle"] .cabinet-screen img {
+  object-fit: contain;
+}
+.cabinet-index,
+.cabinet-player,
+.inspect-hint {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding-inline: 12px;
+  background: var(--ink);
+  color: var(--text);
+  font: 600 var(--small)/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.cabinet-index {
+  bottom: 0;
+  left: 0;
+  padding-right: 20px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.cabinet-index::after {
+  content: "";
+  width: 4px;
+  height: 14px;
+  transform: skewX(-16deg);
+  margin-left: 8px;
+  background: var(--trim);
+  box-shadow: 7px 0 var(--trim);
+}
+.cabinet-player {
+  top: 0;
+  right: 0;
+  height: 32px;
+  padding-left: 20px;
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%);
+  background: var(--accent);
+  color: var(--ink);
+  font: 700 1rem var(--brand);
+}
+.inspect-hint {
+  right: 0;
+  bottom: 0;
+  padding-left: 20px;
+  clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%);
+  gap: 8px;
+  opacity: 0;
+}
+.marquee:is(:hover, :focus-visible) .inspect-hint {
+  opacity: 1;
+}
+.marquee:is(:hover, :focus-visible) .cover-cut {
+  clip-path: polygon(0 0, 0 0, -14% 100%, 0 100%);
+}
+.listing-title {
+  display: block;
+  margin: 16px 16px 0;
+  font-size: 1.1875rem;
+  line-height: 1.25;
+}
+.cabinet-data {
+  margin: 8px 16px 16px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+.cabinet-data .number {
+  margin-left: auto;
+}
+.cabinet-actions {
+  display: flex;
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  background: var(--well);
+  gap: 0;
+}
+.cabinet-actions button {
+  flex: 1 1 auto;
+  padding: 8px 4px;
+  border: none;
+  font-size: 0.875rem;
+  gap: 5px;
+  min-height: 48px;
+}
+.cabinet-actions button + button {
+  border-left: 1px solid var(--line);
+}
+.cabinet-actions button:focus-visible {
+  outline-offset: -4px;
+}
+.cabinet-actions .icon {
+  width: 16px;
+  height: 16px;
+}
+.cabinet-actions .locked {
+  font-size: var(--small);
+  font-weight: 500;
+}
+@container (width < 262px) {
+  .cabinet-actions:has(button:nth-child(3)) .icon {
+    display: none;
+  }
+}
+.title-monogram {
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: var(--trim, var(--text));
+  font: 700 1rem/1 var(--brand);
+}
+.cabinet-screen .title-monogram {
+  background-image: repeating-linear-gradient(97deg, transparent 0 11px, var(--line) 11px 12px);
+  font-size: 21cqw;
+  letter-spacing: 0.025em;
+}
+/* Two banks of equalizer bars beside the initials on cabinets without artwork. */
+.cabinet-screen .title-monogram::before,
+.cabinet-screen .title-monogram::after {
+  content: "";
+  position: absolute;
+  width: 22%;
+  height: 52%;
+  left: 0;
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 4px, var(--ink) 4px 6px),
+    repeating-linear-gradient(to right, currentColor 0 7%, transparent 7% 10%);
+  clip-path: polygon(
+    0 32%,
+    10% 32%,
+    10% 15%,
+    20% 15%,
+    20% 36%,
+    30% 36%,
+    30% 0,
+    40% 0,
+    40% 18%,
+    50% 18%,
+    50% 25%,
+    60% 25%,
+    60% 11%,
+    70% 11%,
+    70% 34%,
+    80% 34%,
+    80% 52%,
+    90% 52%,
+    90% 70%,
+    100% 70%,
+    100% 100%,
+    0 100%
+  );
+}
+.cabinet-screen .title-monogram::after {
+  left: auto;
+  right: 0;
+  transform: scaleX(-1);
+}
+.cabinet-screen .title-monogram b {
+  font-weight: 700;
+  transform: skewX(-7deg);
+  text-shadow:
+    3px 3px var(--ink),
+    5px 5px #715fa9;
+}
+@media (hover: hover) and (pointer: fine) {
+  .cabinet[data-selected="false"]:hover {
+    border-color: var(--edge);
+    background-color: var(--raised);
+  }
+  .cabinet-actions .launch:enabled:hover {
+    color: var(--accent);
+    background-color: var(--hover);
+  }
+}

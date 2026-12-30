@@ -6,19 +6,32 @@ export function TitleImage({
   slug,
   large = false,
   priority = false,
+  fill = false,
   fallback,
 }: {
   slug: string;
   large?: boolean;
   priority?: boolean;
+  fill?: boolean;
   fallback?: ReactNode;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
   const shot = titleArtwork(slug, large);
   const art = shot?.scene && failed.includes(shot.src) ? titleArtwork(slug) : shot;
   if (!art || failed.includes(art.src)) {
-    const initials = slug.split("-").slice(0, 3).map((word) => word[0]).join("").toUpperCase();
-    return fallback ?? <span aria-hidden="true" className="title-monogram"><b>{initials}</b></span>;
+    const initials = slug
+      .split("-")
+      .slice(0, 3)
+      .map((word) => word[0])
+      .join("")
+      .toUpperCase();
+    return (
+      fallback ?? (
+        <span aria-hidden="true" className="title-monogram">
+          <b>{initials}</b>
+        </span>
+      )
+    );
   }
   return (
     <img
@@ -27,7 +40,9 @@ export function TitleImage({
       src={art.src}
       data-scene={art.scene}
       fetchPriority={priority ? "high" : large ? "low" : "auto"}
-      style={{ maxWidth: Math.floor(art.width / 2), maxHeight: Math.floor(art.height / 2) }}
+      style={
+        fill ? undefined : { maxWidth: Math.floor(art.width / 2), maxHeight: Math.floor(art.height / 2) }
+      }
       onError={() => setFailed((prev) => [...prev, art.src])}
     />
   );

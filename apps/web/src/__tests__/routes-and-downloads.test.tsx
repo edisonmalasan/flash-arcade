@@ -86,10 +86,20 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
     expect(html).toContain("https://assets.flasharcade.example.com/downloads/FlashArcade-Setup.exe");
     expect(html).toContain("Already installed? Open in Flash Arcade Desktop");
     expect(html).toContain("Download FlashArcade.apk");
+    expect(html.match(/primary-btn/g)).toHaveLength(1);
+    expect(html.match(/class="download-link"/g)).toHaveLength(2);
     expect(html).toContain("Flash Player 32");
     expect(html).toContain("all 10 Titles");
     expect(html).toContain("a".repeat(64));
     expect(html).toContain("b".repeat(64));
+  });
+
+  it("keeps both release links equal when no Title was selected", () => {
+    const html = renderToStaticMarkup(
+      <Downloads player={null} titles={sampleTitles} config={sampleConfig} onSignIn={() => {}} />,
+    );
+    expect(html).not.toContain("primary-btn");
+    expect(html.match(/class="download-link"/g)).toHaveLength(2);
   });
 
   it("keeps the app information usable when an older Hub has no downloads", () => {
@@ -184,9 +194,10 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
 
   it("allows installer navigation while the Title itself is offline", () => {
     const title = { ...sampleTitles[1], effectiveAvailability: "Offline" as const };
+    const multiChannel = { ...sampleTitles[6], effectiveAvailability: "Offline" as const };
     const html = renderToStaticMarkup(
       <ArcadeFloor
-        titles={[title]}
+        titles={[title, multiChannel]}
         player={null}
         onSelect={() => {}}
         onSignIn={() => {}}
@@ -195,12 +206,36 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
     );
     expect(html).toContain("Title offline");
     expect(html).toContain("Download or open Flash Arcade for Desktop");
+    const actions = html.split('aria-label="Restaurant City Delivery Channels"')[1];
+    expect(actions).toContain('disabled="" title="Title offline"');
+    expect(actions).toContain("Download or open Flash Arcade for Android");
+    expect(actions).toContain("Download or open Flash Arcade for Desktop");
   });
 
   it("renders crisp monogram fallback for Neon Nights Club when cover artwork is absent", () => {
     const html = renderToStaticMarkup(<TitleImage slug="neon-nights-club" />);
     expect(html).toContain("title-monogram");
     expect(html).toContain("NNC");
+  });
+
+  it("gives every cabinet separate inspect and launch controls with a single 1P marker", () => {
+    const html = renderToStaticMarkup(
+      <ArcadeFloor
+        titles={sampleTitles}
+        player={null}
+        selectedSlug="restaurant-city"
+        onSelect={() => {}}
+        onSignIn={() => {}}
+        onGetApp={() => {}}
+      />,
+    );
+    expect(html.match(/class="cabinet-screen"/g)).toHaveLength(sampleTitles.length);
+    expect(html.match(/class="cabinet-actions"/g)).toHaveLength(sampleTitles.length);
+    expect(html.match(/class="cabinet-player"/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Inspect 07 Restaurant City" aria-pressed="true"');
+    expect(html).toContain('aria-label="Inspect 13 Neon Nights Club" aria-pressed="false"');
+    expect(html).toContain('aria-label="Empires &amp; Allies Delivery Channels"');
+    expect(html).toContain('class="locked" disabled="">Deferred');
   });
 
   it("locks Desktop-only Titles as PC Desktop Only in android host mode", () => {
