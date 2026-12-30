@@ -6,8 +6,6 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from waitress import serve
-
 TITLE = Path(__file__).resolve().parent
 PIN = "f642e0bae5a341f48e73b58f2e6d33a8436992c1"
 sys.path.insert(0, str(TITLE.parents[1] / "infra/python-adapter-kit"))
@@ -34,25 +32,38 @@ def prepare(root):
         git("apply", str(patch))
 
 
+def local_settings(env):
+    port = int(env.get("FA_PORT") or env.get("PORT") or MANIFEST["service"]["internalPort"])
+    origin = env.get("FA_TITLE_ORIGIN")
+    if not origin and env.get("FA_EDGE_PORT"):
+        origin = f"http://social-empires.play.localhost:{int(env['FA_EDGE_PORT'])}"
+    return port, origin or f"http://127.0.0.1:{port}"
+
+
 def main():
     if not os.environ.get("FA_GATEWAY_HMAC_SECRET", "").strip():
         raise SystemExit("Set FA_GATEWAY_HMAC_SECRET to the local Core API secret.")
-    port = int(os.environ.get("FA_PORT", MANIFEST["service"]["internalPort"]))
-    origin = f"http://127.0.0.1:{port}"
-    os.environ.setdefault("FA_TITLE_ORIGIN", origin)
+    port, origin = local_settings(os.environ)
+    os.environ["FA_TITLE_ORIGIN"] = origin
     os.environ.setdefault("FA_ASSET_CDN_BASE_URL", "https://assets.flasharcade.local")
     default = Path.home() / ".flash-arcade" / "social-empires" / "saves"
     os.environ["FA_DATA_DIR"] = str(Path(os.environ.get("FA_DATA_DIR", default)).resolve())
 
     with TemporaryDirectory(prefix="fa-social-empires-") as root:
         prepare(root)
+        deps = Path(root) / "deps"
+        subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+                        "--quiet", "--target", str(deps), "waitress==3.0.2", "jsonpatch==1.33"],
+                       check=True)
+        sys.path[:0] = [str(deps), root]
+        from waitress import serve
+
         # Upstream bundle.py resolves configuration and villages from the working directory.
-        sys.path.insert(0, root)
         previous = Path.cwd()
         try:
             os.chdir(root)
             app = create_app()
-            print(f"Social Empires listening at {origin}", flush=True)
+            print(f"Social Empires listening at http://127.0.0.1:{port} (origin {origin})", flush=True)
             serve(app, host="127.0.0.1", port=port, threads=8, max_request_body_size=MAX_BODY)
         finally:
             os.chdir(previous)

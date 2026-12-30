@@ -18,7 +18,9 @@ ALIASES = {
 
 def base_url(value, *, origin=False):
     parsed = urlsplit(value)
-    local = origin and parsed.scheme == "http" and parsed.hostname in ("127.0.0.1", "localhost")
+    local = origin and parsed.scheme == "http" and parsed.hostname in (
+        "127.0.0.1", "localhost", "social-empires.play.localhost",
+    )
     if ((parsed.scheme != "https" and not local) or not parsed.hostname or parsed.username is not None
             or parsed.query or parsed.fragment or (origin and parsed.path.strip("/"))):
         raise ValueError("Expected a configured HTTPS URL")

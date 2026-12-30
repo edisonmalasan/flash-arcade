@@ -79,31 +79,27 @@ amount on that save returns 409.
 
 ## Run locally without Docker
 
-Use Git and Python 3.13+ from the repository root. Set
-`FA_GATEWAY_HMAC_SECRET` to the same secret as the local Core API, or use a
-temporary secret for isolated testing. This PowerShell example creates a
-temporary environment outside the repository.
+Use Git and Python 3.13+ with pip from the repository root. Set
+`FA_GATEWAY_HMAC_SECRET` to the same secret as the local Core API. For isolated
+testing, this PowerShell example generates a secret if one is missing.
 
 ```powershell
-$venv = Join-Path $env:TEMP "fa-social-empires-venv"
-python -m venv $venv
-$python = Join-Path $venv "Scripts/python.exe"
-& $python -m pip install jsonpatch==1.33 waitress==3.0.2
 if (!$env:FA_GATEWAY_HMAC_SECRET) {
-  $env:FA_GATEWAY_HMAC_SECRET = & $python -c "import secrets; print(secrets.token_hex(32))"
+  $env:FA_GATEWAY_HMAC_SECRET = python -c "import secrets; print(secrets.token_hex(32))"
 }
-$env:FA_PORT = "5051"
-$env:FA_DATA_DIR = Join-Path $HOME ".flash-arcade/social-empires/saves"
-& $python titles/social-empires/run_local.py
+python titles/social-empires/run_local.py
 ```
 
-Each launch fetches the pinned server files into an OS temporary directory,
-applies the patch and runs one Waitress process on loopback. It needs network
-access to GitHub. The save directory persists across launches. Check
-`http://127.0.0.1:5051/health` from a second terminal. Gameplay still requires
-signed gateway headers. The local origin defaults to the loopback listener.
-Set `FA_TITLE_ORIGIN` when testing behind a gateway and point
-`FA_ASSET_CDN_BASE_URL` at the provisioned HTTPS CDN to load the client.
+Each launch fetches the pinned server from GitHub, applies the patch and installs
+`waitress==3.0.2` and `jsonpatch==1.33` into a temporary `deps/` directory
+using pip. Saves persist in `FA_DATA_DIR` (default `~/.flash-arcade/social-empires/saves`).
+
+The server binds to `127.0.0.1` using `FA_PORT`, then `PORT`, then `5051`.
+Check `http://127.0.0.1:5051/health` at the default port. Gameplay requires
+signed gateway headers. The client uses `FA_TITLE_ORIGIN` when set, otherwise
+`http://social-empires.play.localhost:<FA_EDGE_PORT>` if the edge port is set,
+or the loopback listener for direct testing. Point `FA_ASSET_CDN_BASE_URL`
+at the provisioned HTTPS CDN to load the client.
 
 ## External assets
 
