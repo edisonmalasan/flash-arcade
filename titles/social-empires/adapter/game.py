@@ -6,7 +6,9 @@ import time
 from copy import deepcopy
 from pathlib import Path
 
-from flash_arcade_adapter import LockedAtomicJsonSaveStore, filter_neighbors_by_friends
+from flash_arcade_adapter import filter_neighbors_by_friends
+
+from .grants import VillageStore
 
 # Upstream keeps these alternate Arthur maps visitable but off the Friend bar.
 ARTHUR = {"100000030", "100000031", "100000032"}
@@ -24,7 +26,7 @@ class Villages:
                 npc = json.loads(path.read_bytes())
                 self.npcs[str(npc["playerInfo"]["pid"])] = npc
         self.quests = {p.stem: p for p in (villages / "quests").glob("*.json")}
-        self.store = LockedAtomicJsonSaveStore(saves, self.new_village)
+        self.store = VillageStore(saves, self.new_village)
 
     def new_village(self, player_id):
         village = deepcopy(self.initial)

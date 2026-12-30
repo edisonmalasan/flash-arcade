@@ -29,6 +29,113 @@
     "entryPath": "/play.html",
     "persistenceEngine": "locked-atomic-json"
   },
+  "adminGrants": {
+    "supported": true,
+    "endpoint": "/_fa/internal/admin-grant",
+    "activeSessionPolicy": "revoke_before_grant",
+    "requiresCharacterId": false,
+    "resources": [
+      {
+        "key": "coins",
+        "label": "Gold",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 100000,
+        "maxTotalBalance": 10000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Add gold to the home map's coins balance."
+      },
+      {
+        "key": "cash",
+        "label": "Cash",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 100,
+        "maxTotalBalance": 10000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Add empire-wide cash without making a purchase."
+      },
+      {
+        "key": "wood",
+        "label": "Wood",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 25000,
+        "maxTotalBalance": 5000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Add wood to the home map without triggering collection or XP."
+      },
+      {
+        "key": "food",
+        "label": "Food",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 25000,
+        "maxTotalBalance": 5000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Add food to the home map without triggering collection or XP."
+      },
+      {
+        "key": "stone",
+        "label": "Stone",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 25000,
+        "maxTotalBalance": 5000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Add stone to the home map without triggering collection or XP."
+      },
+      {
+        "key": "potion",
+        "label": "Graveyard potions",
+        "kind": "consumable",
+        "minAmount": 1,
+        "maxAmount": 5,
+        "maxTotalBalance": 100,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Add potions without touching units, cash or resurrection state."
+      }
+    ],
+    "excludedFields": [
+      "xp",
+      "level",
+      "completed_tutorial",
+      "completedMissions",
+      "rewardedMissions",
+      "unlockedQuestIndex",
+      "questsRank",
+      "questTimes",
+      "lastQuestTimes",
+      "bonusNextId",
+      "timestampLastBonus",
+      "maps",
+      "default_map",
+      "expansions",
+      "items",
+      "gifts",
+      "boughtUnits",
+      "unitCollectionsCompleted",
+      "mana",
+      "magics",
+      "kompuSpells",
+      "survivalVidasExtra",
+      "survivalMaps",
+      "dragonNumber",
+      "monsterNumber",
+      "riderNumber",
+      "timers",
+      "pid",
+      "privateState",
+      "_faAdminGrants"
+    ],
+    "safetyNotes": "Core revokes the Title Session first. Only existing saves qualify. The Player lock covers balance checks, the increment and the grant receipt in one atomic write. Only maps[0] resources, playerInfo.cash and privateState.potion are eligible. Caps leave signed 32-bit headroom. No progression, inventory, secondary map or timer edits."
+  },
   "testing": {
     "command": "python -m unittest discover -s titles/social-empires/tests -p \"test_*.py\" -v"
   }

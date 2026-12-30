@@ -32,6 +32,79 @@ Player. Caddy blocks both reset and health externally. The Core API's existing
 reset approval flow still needs to call this hook. It currently records the
 approval and cooldown only.
 
+## Admin Grants
+
+The Core API revokes the active Title Session before dispatching an Admin Grant.
+Caddy returns 404 for public `/_fa/internal*` requests. The internal
+`POST /_fa/internal/admin-grant` route verifies the kit's dedicated grant HMAC,
+including the target, resource, amount and grant identifiers. The Core API
+owns authorization and the audit reason. The shared signature omits the reason,
+so the adapter uses it only for request validation.
+
+The [manifest](title.manifest.json) sets these positive integer limits. They
+are conservative operating limits chosen to leave room for subsequent rewards
+in signed 32-bit client counters. Existing balances above a cap are never clipped.
+
+| Resource key | Native balance | Per grant | Maximum resulting balance |
+| --- | --- | ---: | ---: |
+| `coins` (gold) | `maps[0].coins` | 1–100,000 | 10,000,000 |
+| `wood` | `maps[0].wood` | 1–25,000 | 5,000,000 |
+| `food` | `maps[0].food` | 1–25,000 | 5,000,000 |
+| `stone` | `maps[0].stone` | 1–25,000 | 5,000,000 |
+| `cash` | `playerInfo.cash` | 1–100 | 10,000 |
+| `potion` | `privateState.potion` | 1–5 | 100 |
+
+At `f642e0b`, `villages/initial.json` defines these counters and
+`get_player_info.py` loads map zero. The cost and collection handlers in
+`engine.py` identify the four local resources and empire-wide cash.
+`command.py` purchases and spends graveyard potions independently of the unit
+arrays. Grants update just the counter, avoiding the XP side effect of
+collection and the cash cost of a potion purchase.
+
+All other keys are excluded. XP, level, tutorial completion, missions, quest
+state, bonus counters, timers and dragon, monster or rider steps advance
+progress. Map selection, expansions, raw maps, items, gifts, purchases and
+collections depend on related data. The pinned command handler lacks purchase
+logic for mana and survival lives, and spell state depends on unlocks. Player
+identity, raw private state and grant receipts are server-owned. Neither
+`itemId` nor `characterId` is accepted except as null or absent.
+
+The same per-Player lock serializes grants, gameplay and resets. A missing
+save returns `404 GAME_SAVE_NOT_FOUND`. The adapter checks the owner, home
+map and balance before committing the increment and a top-level
+`_faAdminGrants` receipt in one atomic replacement. Receipts stay out of
+gameplay responses and survive resets. A retry returns the original balances
+with `idempotentReplay: true`. Reusing an ID for another actor, resource or
+amount on that save returns 409.
+
+## Run locally without Docker
+
+Use Git and Python 3.13+ from the repository root. Set
+`FA_GATEWAY_HMAC_SECRET` to the same secret as the local Core API, or use a
+temporary secret for isolated testing. This PowerShell example creates a
+temporary environment outside the repository.
+
+```powershell
+$venv = Join-Path $env:TEMP "fa-social-empires-venv"
+python -m venv $venv
+$python = Join-Path $venv "Scripts/python.exe"
+& $python -m pip install jsonpatch==1.33 waitress==3.0.2
+if (!$env:FA_GATEWAY_HMAC_SECRET) {
+  $env:FA_GATEWAY_HMAC_SECRET = & $python -c "import secrets; print(secrets.token_hex(32))"
+}
+$env:FA_PORT = "5051"
+$env:FA_DATA_DIR = Join-Path $HOME ".flash-arcade/social-empires/saves"
+& $python titles/social-empires/run_local.py
+```
+
+Each launch fetches the pinned server files into an OS temporary directory,
+applies the patch and runs one Waitress process on loopback. It needs network
+access to GitHub. The save directory persists across launches. Check
+`http://127.0.0.1:5051/health` from a second terminal. Gameplay still requires
+signed gateway headers. The local origin defaults to the loopback listener.
+Set `FA_TITLE_ORIGIN` when testing behind a gateway and point
+`FA_ASSET_CDN_BASE_URL` at the provisioned HTTPS CDN to load the client.
+
 ## External assets
 
 1. Set `FA_DOMAIN`, `FA_GATEWAY_HMAC_SECRET` (same value as the API) and

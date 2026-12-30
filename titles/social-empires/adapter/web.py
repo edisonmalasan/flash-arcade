@@ -11,6 +11,7 @@ from flash_arcade_adapter import (
 )
 from flash_arcade_adapter.storage import SAFE_PLAYER_ID_RE
 
+from .grants import handle_grant
 from .host import DYNAMIC, STATIC, asset, base_url, play_html
 
 MANIFEST = json.loads((Path(__file__).resolve().parents[1] / "title.manifest.json").read_bytes())
@@ -18,8 +19,7 @@ SLUG = MANIFEST["slug"]
 MAX_BODY = 2 * 1024 * 1024
 
 
-def authenticate(env, secret):
-    headers = {k[5:].replace("_", "-"): v for k, v in env.items() if k.startswith("HTTP_X_FA_")}
+def authenticate(headers, secret):
     if "X-FA-FRIEND-IDS" not in headers:
         raise GatewayAuthError("MISSING_HEADERS", "Missing Friend list")
     identity = verify_gateway_headers(headers, expected_title_slug=SLUG, secret=secret)
@@ -99,8 +99,11 @@ class Application:
                 title_slug=SLUG, repo=upstream["repo"], pinned_commit=upstream["pinnedCommit"],
                 checks={"storage": "ok" if store.check_writable() else "error"},
             ))
+        headers = {k[5:].replace("_", "-"): v for k, v in env.items() if k.startswith("HTTP_X_FA_")}
+        if path == MANIFEST["adminGrants"]["endpoint"]:
+            return respond(*handle_grant(env, headers, store, self.secret, MANIFEST))
         try:
-            identity = authenticate(env, self.secret)
+            identity = authenticate(headers, self.secret)
         except GatewayAuthError as exc:
             return respond(exc.status_code, {"error": exc.code})
         except (ValueError, TypeError):
