@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { buildMergedComposeArgs, discoverTitleComposeSpecs } from "../compose-merge.mjs";
+import { buildLocalDockerPlan, buildLocalDockerEnv } from "../docker-local.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, "..", "..", "..");
@@ -47,4 +48,28 @@ test("production Caddy, Nginx SPA, and Docker Compose security config invariants
     "nginx.web.conf must support SPA client-side routes",
   );
   assert.ok(nginxConf.includes("X-Frame-Options"), "nginx.web.conf must set security headers");
+});
+
+test("local Docker test stack enforces security boundaries and zero-TLS localhost routing", () => {
+  const localCaddy = readFileSync(path.join(repoRoot, "infra", "caddy", "Caddyfile.local"), "utf8");
+  assert.ok(localCaddy.includes("auto_https off"), "Caddyfile.local must disable ACME HTTPS locally");
+  assert.ok(localCaddy.includes("handle /api/gateway/*"), "Caddyfile.local must block /api/gateway/*");
+  assert.ok(localCaddy.includes("handle /api/internal/*"), "Caddyfile.local must block /api/internal/*");
+  assert.ok(localCaddy.includes("handle /health"), "Caddyfile.local must block /health publicly");
+  assert.ok(localCaddy.includes("handle /_fa/internal*"), "Caddyfile.local must block /_fa/internal* publicly");
+  assert.ok(localCaddy.includes("http://assets.localhost:8080"), "Caddyfile.local must serve staged assets locally");
+
+  const localCompose = readFileSync(path.join(repoRoot, "infra", "docker-compose.local.yml"), "utf8");
+  assert.ok(localCompose.includes("8080:8080"), "docker-compose.local.yml must expose port 8080");
+  assert.ok(localCompose.includes("FA_PLAY_SUBDOMAIN_SUFFIX: play.localhost"), "local compose uses play.localhost");
+
+  const env = buildLocalDockerEnv("/tmp/fake-assets");
+  assert.equal(env.FA_PUBLIC_URL, "http://localhost:8080");
+  assert.equal(env.FA_ASSET_CDN_BASE_URL, "http://assets.localhost:8080");
+
+  const plan = buildLocalDockerPlan({ titles: ["empires-and-allies", "wild-ones"] });
+  assert.equal(plan.length, 3);
+  assert.ok(plan[0].args.includes("infra/docker-compose.local.yml"));
+  assert.ok(plan[1].args.includes("--project-directory"));
+  assert.ok(plan[2].args.includes("infra/docker-compose.wild-ones.local.yml"));
 });

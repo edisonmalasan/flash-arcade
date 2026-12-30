@@ -1,0 +1,44 @@
+# Local Docker testing override layered on top of infra/docker-compose.yml.
+# Runs entirely over http://localhost:8080 and http://<slug>.play.localhost:8080
+# with zero domain, Cloudflare token, or TLS certificate requirements.
+#
+# Usage:
+#   pnpm docker:local:up
+#   (or: docker compose -f infra/docker-compose.yml -f infra/docker-compose.local.yml up -d --build)
+
+services:
+  api:
+    env_file: !reset []
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      FA_STORAGE_BACKEND: postgres
+      FA_TITLES_DIR: /app/titles
+      DATABASE_URL: postgres://flasharcade:flasharcade@postgres:5432/flasharcade
+      REDIS_URL: redis://redis:6379
+      FA_DOMAIN: localhost
+      FA_PUBLIC_URL: http://localhost:8080
+      FA_PLAY_SUBDOMAIN_SUFFIX: play.localhost
+      FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:-local-docker-dev-hmac-secret-at-least-32-chars}
+      FA_COOKIE_SECRET: ${FA_COOKIE_SECRET:-local-docker-dev-cookie-secret-at-least-32-chars}
+      FA_TURNSTILE_SECRET_KEY: dev-bypass
+      FA_DEV_EXPOSE_VERIFY_TOKEN: "true"
+      FA_ASSET_CDN_BASE_URL: http://assets.localhost:8080
+      FA_SEED_ADMIN_USERNAME: arcade_admin
+      FA_SEED_ADMIN_EMAIL: admin@gmail.com
+      FA_SEED_ADMIN_PASSWORD: AdminPassword123!
+      FA_SEED_PLAYER_USERNAME: player_one
+      FA_SEED_PLAYER_EMAIL: playerone@gmail.com
+      FA_SEED_PLAYER_PASSWORD: Password123!
+
+  caddy:
+    build: !reset null
+    image: caddy:2.9-alpine
+    environment: !reset {}
+    ports: !override
+      - "8080:8080"
+    volumes: !override
+      - ./caddy/Caddyfile.local:/etc/caddy/Caddyfile:ro
+      - ${FA_LOCAL_ASSETS_ROOT:-../.local-empty-assets}:/srv/assets:ro
+      - fa_caddy_data:/data
+      - fa_caddy_config:/config

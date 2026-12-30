@@ -1,0 +1,6 @@
+# Local Docker HTTP override for Wild Ones (pairs with infra/docker-compose.local.yml).
+services:
+  title-wild-ones:
+    environment:
+      TITLE_ORIGIN: http://wild-ones.play.localhost:8080
+      FA_ASSET_CDN_BASE_URL: http://assets.localhost:8080

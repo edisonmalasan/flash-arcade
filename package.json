@@ -24,7 +24,10 @@
     "dev:api": "pnpm --filter @flash-arcade/api dev",
     "dev:web": "pnpm --filter @flash-arcade/web dev",
     "dev:launcher": "pnpm --filter @flash-arcade/launcher dev",
-    "dev:android": "pnpm --filter @flash-arcade/android dev"
+    "dev:android": "pnpm --filter @flash-arcade/android dev",
+    "docker:local:up": "node infra/scripts/docker-local.mjs up",
+    "docker:local:down": "node infra/scripts/docker-local.mjs down",
+    "docker:local:status": "node infra/scripts/docker-local.mjs status"
   },
   "devDependencies": {
     "typescript": "^5.8.3",

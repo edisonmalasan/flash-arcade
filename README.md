@@ -38,6 +38,17 @@ pnpm dev:launcher
 pnpm dev:android
 ```
 
+### Local Docker Testing Stack (No Domain / No Cloudflare Required)
+
+If you prefer testing the full containerized stack locally via Docker Desktop (`postgres`, `redis`, `api`, `web`, stock `caddy:2.9-alpine` on `:8080`, plus provisioned playable Titles such as **Empires & Allies** and **Wild Ones**):
+
+```bash
+pnpm docker:local:up
+# Open http://localhost:8080/
+# Stop containers:
+pnpm docker:local:down
+```
+
 ## External Asset Provisioning (ADR 0003)
 
 No copyrighted `.swf`, `.warc.gz`, `.exe`, `.dll`, `.apk`, or `.air` binaries are stored in Git. Manage external assets and SHA-256 verification with:

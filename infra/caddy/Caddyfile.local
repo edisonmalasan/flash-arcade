@@ -1,0 +1,93 @@
+{
+  auto_https off
+}
+
+(title_local_proxy) {
+  handle /_fa/redeem* {
+    reverse_proxy api:4000 {
+      header_up X-FA-Title-Slug {args[0]}
+    }
+  }
+
+  handle /health {
+    respond "Not Found" 404
+  }
+
+  handle /_fa/internal* {
+    respond "Not Found" 404
+  }
+
+  handle {
+    forward_auth api:4000 {
+      uri /api/gateway/forward-auth
+      header_up X-FA-Title-Slug {args[0]}
+      copy_headers X-FA-Player-Id X-FA-Player-Name X-FA-Player-Role X-FA-Title-Slug X-FA-Session-Id X-FA-Friend-Ids X-FA-Timestamp X-FA-Signature
+    }
+    reverse_proxy {args[1]}
+  }
+}
+
+http://localhost:8080 {
+  handle /api/gateway/* {
+    respond "Not Found" 404
+  }
+
+  handle /api/internal/* {
+    respond "Not Found" 404
+  }
+
+  handle /api/* {
+    reverse_proxy api:4000
+  }
+
+  handle {
+    reverse_proxy web:80
+  }
+}
+
+http://assets.localhost:8080 {
+  header Access-Control-Allow-Origin *
+  header Access-Control-Allow-Methods "GET, HEAD, OPTIONS"
+  root * /srv/assets
+  file_server
+}
+
+http://empires-and-allies.play.localhost:8080 {
+  import title_local_proxy empires-and-allies title-empires-and-allies:5050
+}
+
+http://social-empires.play.localhost:8080 {
+  import title_local_proxy social-empires title-social-empires:5051
+}
+
+http://social-wars.play.localhost:8080 {
+  import title_local_proxy social-wars title-social-wars:5052
+}
+
+http://farmville.play.localhost:8080 {
+  import title_local_proxy farmville title-farmville:5053
+}
+
+http://backyard-monsters.play.localhost:8080 {
+  import title_local_proxy backyard-monsters title-backyard-monsters:5054
+}
+
+http://pet-society.play.localhost:8080 {
+  import title_local_proxy pet-society title-pet-society:5055
+}
+
+http://restaurant-city.play.localhost:8080 {
+  import title_local_proxy restaurant-city title-restaurant-city:5056
+}
+
+http://millionaire-city.play.localhost:8080 {
+  import title_local_proxy millionaire-city title-millionaire-city:5057
+}
+
+http://wild-ones.play.localhost:8080 {
+  import title_local_proxy wild-ones title-wild-ones:5058
+}
+
+http://ninja-saga.play.localhost:8080 {
+  import title_local_proxy ninja-saga title-ninja-saga:5059
+}
