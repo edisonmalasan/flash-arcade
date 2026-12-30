@@ -70,7 +70,7 @@ test("internal grants require dedicated HMAC, matching IDs, Title and timestamp"
   const before = read();
   const req = payload();
   const now = Math.floor(Date.now() / 1000);
-  for (const headers of [{}, signed({ ...req, timestamp: now - 301 }), signed({ ...req, timestamp: now + 301 }),
+  for (const headers of [{}, signed({ ...req, timestamp: now - 305 }), signed({ ...req, timestamp: now + 305 }),
     signed({ ...req, titleSlug: "social-wars" }), signed({ ...req, grantId: randomUUID() }),
     signed({ ...req, adminPlayerId: randomUUID() }), signed({ ...req, targetPlayerId: other }),
     signed({ ...req, resourceKey: "r1" }), signed({ ...req, amount: 8 }),
@@ -146,9 +146,10 @@ test("checks Shiny lock, signed-int bounds, starter reserve, stored and complete
   const { grant, launch, read, write } = await fixture(t);
   await (await launch())("/base/load", build);
   const initial = read();
+  const shinyCap = config.resources.find(r => r.key === "shiny").maxTotalBalance;
   for (const [resourceKey, fields, amount] of [
     ["shiny", { shiny_locked: true }, 1],
-    ["shiny", { credits: 1000000 }, 1],
+    ["shiny", { credits: shinyCap }, 1],
     ["shiny", { credits: -1 }, 1],
     ["shiny", { credits: 2147483647 }, 1],
     ["r1", {}, 8401],

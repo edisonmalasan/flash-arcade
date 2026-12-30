@@ -9,12 +9,20 @@
     "license": "MIT"
   },
   "runtime": {
-    "clientRuntimes": ["Native HTML5"],
-    "deliveryChannels": ["Web", "Android"],
+    "clientRuntimes": [
+      "Native HTML5"
+    ],
+    "deliveryChannels": [
+      "Web",
+      "Android"
+    ],
     "desktopRunner": "none",
     "androidRunner": "ruffle-webview"
   },
-  "social": { "projectionMode": "friend_filtered", "multiCharacterSlots": false },
+  "social": {
+    "projectionMode": "friend_filtered",
+    "multiCharacterSlots": false
+  },
   "service": {
     "composeService": "title-car-town",
     "internalHost": "title-car-town",
@@ -29,11 +37,40 @@
     "activeSessionPolicy": "revoke_before_grant",
     "requiresCharacterId": false,
     "resources": [
-      { "key": "coins", "label": "Coins", "kind": "currency", "minAmount": 1, "maxAmount": 100000, "maxTotalBalance": 100000000, "requiresItemId": false, "requiresCharacterId": false, "description": "Adds garage Coins without touching progression." },
-      { "key": "tokens", "label": "Tokens", "kind": "tokens", "minAmount": 1, "maxAmount": 1000, "maxTotalBalance": 100000, "requiresItemId": false, "requiresCharacterId": false, "description": "Adds rush Tokens without touching progression." }
+      {
+        "key": "coins",
+        "label": "Coins",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds garage Coins without touching progression."
+      },
+      {
+        "key": "tokens",
+        "label": "Tokens",
+        "kind": "tokens",
+        "minAmount": 1,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Adds rush Tokens without touching progression."
+      }
     ],
-    "excludedFields": ["xp", "level", "cars", "upgrades", "racesWon", "jobs"],
+    "excludedFields": [
+      "xp",
+      "level",
+      "cars",
+      "upgrades",
+      "racesWon",
+      "jobs"
+    ],
     "safetyNotes": "Atomic SQLite transaction with a durable grantId receipt. All balances are server-owned."
   },
-  "testing": { "command": "node --test titles/car-town/tests/*.test.mjs" }
+  "testing": {
+    "command": "node --test titles/car-town/tests/*.test.mjs"
+  }
 }

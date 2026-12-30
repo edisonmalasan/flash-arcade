@@ -9,8 +9,15 @@
     "license": "GPL-3.0"
   },
   "runtime": {
-    "clientRuntimes": ["Ruffle WASM", "Flash Player 32"],
-    "deliveryChannels": ["Web", "Desktop", "Android"],
+    "clientRuntimes": [
+      "Ruffle WASM",
+      "Flash Player 32"
+    ],
+    "deliveryChannels": [
+      "Web",
+      "Desktop",
+      "Android"
+    ],
     "desktopRunner": "ppapi-kiosk",
     "androidRunner": "ruffle-webview"
   },
@@ -37,8 +44,8 @@
         "label": "Cash",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 100,
-        "maxTotalBalance": 10000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds cash to playerInfo without altering purchases or progression."
@@ -48,8 +55,8 @@
         "label": "Gold",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 5000,
-        "maxTotalBalance": 20000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds gold to the home map within the base storage limit."
@@ -59,8 +66,8 @@
         "label": "Wood",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 5000,
-        "maxTotalBalance": 20000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds wood to the home map within the base storage limit."
@@ -70,8 +77,8 @@
         "label": "Oil",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 5000,
-        "maxTotalBalance": 20000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds oil to the home map within the base storage limit."
@@ -81,8 +88,8 @@
         "label": "Steel",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 5000,
-        "maxTotalBalance": 20000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds steel to the home map within the base storage limit."
@@ -92,8 +99,8 @@
         "label": "Mana",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 25,
-        "maxTotalBalance": 1000,
+        "maxAmount": 100000,
+        "maxTotalBalance": 1000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds mana to privateState without changing magic unlocks."
@@ -126,7 +133,7 @@
       "identity",
       "other_maps"
     ],
-    "safetyNotes": "Core revokes the Title Session first. Only existing saves qualify. The per-Player lock covers the balance and grant receipt in one atomic replacement. Home map grants respect the 20,000 base limits without relying on depots. Cash and mana have conservative adapter caps. No client-supplied totals, XP, tutorial, mission, inventory, timer or identity changes."
+    "safetyNotes": "Core revokes the Title Session first. Only existing saves qualify. The per-Player lock covers the balance and grant receipt in one atomic replacement. All currency and resource grants stay safely within signed 32-bit Flash bounds. No client-supplied totals, XP, tutorial, mission, inventory, timer or identity changes."
   },
   "testing": {
     "command": "python -m unittest discover -s titles/social-wars/tests -p \"test_*.py\" -v"

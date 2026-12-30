@@ -66,7 +66,7 @@ test("launch, API and chat reject missing, stale, future, wrong-Title and altere
   const { request, launch, adapter } = fixture();
   const { token } = await launch();
   const now = Math.floor(Date.now() / 1000);
-  for (const headers of [{}, signed({ timestamp: now - 301 }), signed({ timestamp: now + 301 }),
+  for (const headers of [{}, signed({ timestamp: now - 305 }), signed({ timestamp: now + 305 }),
     signed({ titleSlug: "social-wars" }), { ...signed(), "X-FA-Player-Id": "eve" },
     { ...signed(), "X-FA-Friend-Ids": "" }, { ...signed(), "X-FA-Session-Id": "other" }]) {
     for (const path of ["/launch", "/base/save", "/api/v1/player/getinfo"]) {

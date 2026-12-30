@@ -132,9 +132,10 @@ test("both currencies and every approved ingredient add only to the canonical re
   assert.deepEqual(state.saves, expected);
   assert.equal(state.sessions[bob].csrfToken, tab);
   state.saves[alice].stacks[4000001].isLocked = false;
+  const ingMax = config.resources.find(r => r.key === "ingredient").maxAmount;
   const more = await send(grant({ resourceKey: "ingredient", itemId: "4000001", amount: 1 }));
-  assert.equal(more.beforeBalance, 10);
-  assert.equal(more.afterBalance, 11);
+  assert.equal(more.beforeBalance, ingMax);
+  assert.equal(more.afterBalance, ingMax + 1);
   assert.equal(state.saves[alice].stacks[4000001].isLocked, true);
 });
 

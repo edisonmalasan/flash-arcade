@@ -217,8 +217,8 @@ test("Admin Grants reject bad signatures, missing saves, unknown fields and limi
   assert.equal((await grant({ ...request, amount: 900 }, { sign: request })).status, 401);
   assert.equal((await grant(request, { sign: { ...request, timestamp: 1000 } })).status, 401);
   assert.equal((await grant(grantRequest(alice, { titleSlug: "farmville" }))).status, 403);
-  for (const over of [{ resourceKey: "xp" }, { resourceKey: "level" }, { amount: 100_001 },
-    { resourceKey: "tokens", amount: 1001 }, { itemId: "apex" }, { characterId: "x" }, { xp: 5 }]) {
+  for (const over of [{ resourceKey: "xp" }, { resourceKey: "level" }, { amount: 10_000_001 },
+    { resourceKey: "tokens", amount: 10_000_001 }, { itemId: "apex" }, { characterId: "x" }, { xp: 5 }]) {
     assert.equal((await grant(grantRequest(alice, over))).status, 400, JSON.stringify(over));
   }
   assert.equal((await state(alice)).coins, 600);

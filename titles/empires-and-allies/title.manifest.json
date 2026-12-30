@@ -9,8 +9,15 @@
     "license": "GPL-3.0"
   },
   "runtime": {
-    "clientRuntimes": ["Ruffle WASM", "Flash Player 32"],
-    "deliveryChannels": ["Web", "Desktop", "Android"],
+    "clientRuntimes": [
+      "Ruffle WASM",
+      "Flash Player 32"
+    ],
+    "deliveryChannels": [
+      "Web",
+      "Desktop",
+      "Android"
+    ],
     "desktopRunner": "ppapi-kiosk",
     "androidRunner": "ruffle-webview"
   },
@@ -37,7 +44,7 @@
         "label": "Coins",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 1000000,
+        "maxAmount": 10000000,
         "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
@@ -48,8 +55,8 @@
         "label": "Oil",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 100000,
-        "maxTotalBalance": 10000000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds oil to world resources without firing quest events."
@@ -59,8 +66,8 @@
         "label": "Wood",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 100000,
-        "maxTotalBalance": 10000000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds wood to world resources without firing quest events."
@@ -70,8 +77,8 @@
         "label": "Aluminum",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 10000,
-        "maxTotalBalance": 1000000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds aluminum to world resources without firing quest events."
@@ -81,8 +88,8 @@
         "label": "Copper",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 10000,
-        "maxTotalBalance": 1000000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds copper to world resources without firing quest events."
@@ -92,8 +99,8 @@
         "label": "Gold",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 10000,
-        "maxTotalBalance": 1000000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds gold to world resources without firing quest events."
@@ -103,8 +110,8 @@
         "label": "Iron",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 10000,
-        "maxTotalBalance": 1000000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds iron to world resources without firing quest events."
@@ -114,8 +121,8 @@
         "label": "Uranium",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 10000,
-        "maxTotalBalance": 1000000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds uranium to world resources without firing quest events."
@@ -125,8 +132,8 @@
         "label": "Empire Points",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 500,
-        "maxTotalBalance": 10000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Credits cash without recording a purchase."

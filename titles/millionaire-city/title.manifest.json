@@ -9,8 +9,15 @@
     "license": "MIT (excluding recovered game assets and Flash binaries)"
   },
   "runtime": {
-    "clientRuntimes": ["Ruffle WASM", "Flash Player 32"],
-    "deliveryChannels": ["Web", "Desktop", "Android"],
+    "clientRuntimes": [
+      "Ruffle WASM",
+      "Flash Player 32"
+    ],
+    "deliveryChannels": [
+      "Web",
+      "Desktop",
+      "Android"
+    ],
     "desktopRunner": "ppapi-kiosk",
     "androidRunner": "ruffle-webview"
   },
@@ -37,7 +44,7 @@
         "label": "Coins",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 1000000,
+        "maxAmount": 10000000,
         "maxTotalBalance": 100000000,
         "description": "Add spendable coins to the Player's city. Company value increases by the same amount."
       },
@@ -46,16 +53,39 @@
         "label": "Gold",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 100,
-        "maxTotalBalance": 10000,
+        "maxAmount": 25000,
+        "maxTotalBalance": 30000,
         "description": "Add free gold and its equivalent company value at the configured cashToCoins rate. Paid gold stays unchanged."
       }
     ],
     "excludedFields": [
-      "DCCashPaid", "companyValue", "Company.DCCoins", "xp", "exp", "level", "ranking",
-      "tutorialEnd", "tutorial", "quests", "Missions", "PollManager", "flags", "dailyBonusInfo",
-      "buildings", "plots", "map", "contracts", "timers", "workers", "upgrades", "inventory",
-      "collectibles", "investments", "neighbors", "identity", "sync"
+      "DCCashPaid",
+      "companyValue",
+      "Company.DCCoins",
+      "xp",
+      "exp",
+      "level",
+      "ranking",
+      "tutorialEnd",
+      "tutorial",
+      "quests",
+      "Missions",
+      "PollManager",
+      "flags",
+      "dailyBonusInfo",
+      "buildings",
+      "plots",
+      "map",
+      "contracts",
+      "timers",
+      "workers",
+      "upgrades",
+      "inventory",
+      "collectibles",
+      "investments",
+      "neighbors",
+      "identity",
+      "sync"
     ],
     "safetyNotes": "Existing solo cities only. The API revokes the Title Session first. One SQLite WAL transaction records the grant receipt, balance and derived company value (maximum 2,000,000,000). No independent company value, paid gold, item, character or progression edits."
   },

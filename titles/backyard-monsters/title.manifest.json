@@ -5,13 +5,20 @@
   "wave": "v1",
   "upstream": {
     "repo": "https://github.com/bym-refitted/backyard-monsters-refitted",
-    "additionalRepos": ["https://github.com/bym-refitted/backyard-monsters-refitted-launcher"],
+    "additionalRepos": [
+      "https://github.com/bym-refitted/backyard-monsters-refitted-launcher"
+    ],
     "pinnedCommit": "4be7fb2",
     "license": "PolyForm Noncommercial 1.0.0"
   },
   "runtime": {
-    "clientRuntimes": ["Flash Player 32"],
-    "deliveryChannels": ["Desktop", "Android"],
+    "clientRuntimes": [
+      "Flash Player 32"
+    ],
+    "deliveryChannels": [
+      "Desktop",
+      "Android"
+    ],
     "desktopRunner": "flash-projector",
     "androidRunner": "adobe-air-android"
   },
@@ -38,8 +45,8 @@
         "label": "Shiny",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 1000,
-        "maxTotalBalance": 1000000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "description": "Adds main yard credits only while Shiny is unlocked."
       },
       {
@@ -47,7 +54,7 @@
         "label": "Twigs",
         "kind": "consumable",
         "minAmount": 1,
-        "maxAmount": 100000,
+        "maxAmount": 10000000,
         "maxTotalBalance": 25000000,
         "description": "Adds Twigs within saved and completed-silo capacity. No temporary storage bonuses."
       },
@@ -56,7 +63,7 @@
         "label": "Pebbles",
         "kind": "consumable",
         "minAmount": 1,
-        "maxAmount": 100000,
+        "maxAmount": 10000000,
         "maxTotalBalance": 25000000,
         "description": "Adds Pebbles within saved and completed-silo capacity. No temporary storage bonuses."
       },
@@ -65,7 +72,7 @@
         "label": "Putty",
         "kind": "consumable",
         "minAmount": 1,
-        "maxAmount": 100000,
+        "maxAmount": 10000000,
         "maxTotalBalance": 25000000,
         "description": "Adds Putty within saved and completed-silo capacity. No temporary storage bonuses."
       },
@@ -74,17 +81,48 @@
         "label": "Goo",
         "kind": "consumable",
         "minAmount": 1,
-        "maxAmount": 100000,
+        "maxAmount": 10000000,
         "maxTotalBalance": 25000000,
         "description": "Adds Goo within saved and completed-silo capacity. No temporary storage bonuses."
       }
     ],
     "excludedFields": [
-      "xp", "points", "basevalue", "level", "stats", "tutorialstage", "quests", "rewards",
-      "achieved", "events", "buildingdata", "buildinghealthdata", "buildingresources", "monsters",
-      "housing", "champion", "academy", "researchdata", "inventory", "lockerdata", "storedata",
-      "iresources", "infernosave", "r1max", "r2max", "r3max", "r4max", "shiny_locked", "outposts",
-      "world_map_cell", "worldid", "mapversion", "alliance_id", "alliance_role", "attackid", "protected"
+      "xp",
+      "points",
+      "basevalue",
+      "level",
+      "stats",
+      "tutorialstage",
+      "quests",
+      "rewards",
+      "achieved",
+      "events",
+      "buildingdata",
+      "buildinghealthdata",
+      "buildingresources",
+      "monsters",
+      "housing",
+      "champion",
+      "academy",
+      "researchdata",
+      "inventory",
+      "lockerdata",
+      "storedata",
+      "iresources",
+      "infernosave",
+      "r1max",
+      "r2max",
+      "r3max",
+      "r4max",
+      "shiny_locked",
+      "outposts",
+      "world_map_cell",
+      "worldid",
+      "mapversion",
+      "alliance_id",
+      "alliance_role",
+      "attackid",
+      "protected"
     ],
     "safetyNotes": "Existing main yard only. Adds one integer under Player and row locks with a durable receipt. Revokes projector and chat access. Rejects invalid balances, locked Shiny, and grants above saved or permanent storage capacity. Reserves initial tutorial deposits. No Inferno mirrors, outposts, items, characters or progression edits."
   },

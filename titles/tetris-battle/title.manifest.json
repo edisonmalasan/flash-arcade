@@ -9,12 +9,20 @@
     "license": "MIT"
   },
   "runtime": {
-    "clientRuntimes": ["Native HTML5"],
-    "deliveryChannels": ["Web", "Android"],
+    "clientRuntimes": [
+      "Native HTML5"
+    ],
+    "deliveryChannels": [
+      "Web",
+      "Android"
+    ],
     "desktopRunner": "none",
     "androidRunner": "ruffle-webview"
   },
-  "social": { "projectionMode": "friend_filtered", "multiCharacterSlots": false },
+  "social": {
+    "projectionMode": "friend_filtered",
+    "multiCharacterSlots": false
+  },
   "service": {
     "composeService": "title-tetris-battle",
     "internalHost": "title-tetris-battle",
@@ -29,12 +37,46 @@
     "activeSessionPolicy": "revoke_before_grant",
     "requiresCharacterId": false,
     "resources": [
-      { "key": "coins", "label": "Coins", "kind": "currency", "minAmount": 1, "maxAmount": 100000, "maxTotalBalance": 100000000, "description": "Adds in-game coins without touching rank or match records." },
-      { "key": "energy", "label": "Energy", "kind": "energy", "minAmount": 1, "maxAmount": 50, "maxTotalBalance": 50, "description": "Adds match energy, never above the 50 cap." },
-      { "key": "tickets", "label": "Tickets", "kind": "tokens", "minAmount": 1, "maxAmount": 100, "maxTotalBalance": 10000, "description": "Adds shop tickets used for block themes." }
+      {
+        "key": "coins",
+        "label": "Coins",
+        "kind": "currency",
+        "minAmount": 1,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
+        "description": "Adds in-game coins without touching rank or match records."
+      },
+      {
+        "key": "energy",
+        "label": "Energy",
+        "kind": "energy",
+        "minAmount": 1,
+        "maxAmount": 50,
+        "maxTotalBalance": 50,
+        "description": "Adds match energy, never above the 50 cap."
+      },
+      {
+        "key": "tickets",
+        "label": "Tickets",
+        "kind": "tokens",
+        "minAmount": 1,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
+        "description": "Adds shop tickets used for block themes."
+      }
     ],
-    "excludedFields": ["rank", "stars", "wins", "losses", "kos", "bestSprintMs", "highScore"],
+    "excludedFields": [
+      "rank",
+      "stars",
+      "wins",
+      "losses",
+      "kos",
+      "bestSprintMs",
+      "highScore"
+    ],
     "safetyNotes": "Server-held balances only. One SQLite WAL transaction records the receipt and the balance; clients never submit balances."
   },
-  "testing": { "command": "node --test titles/tetris-battle/tests/*.test.mjs" }
+  "testing": {
+    "command": "node --test titles/tetris-battle/tests/*.test.mjs"
+  }
 }

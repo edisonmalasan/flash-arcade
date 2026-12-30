@@ -9,8 +9,13 @@
     "license": "MIT"
   },
   "runtime": {
-    "clientRuntimes": ["Native HTML5"],
-    "deliveryChannels": ["Web", "Android"],
+    "clientRuntimes": [
+      "Native HTML5"
+    ],
+    "deliveryChannels": [
+      "Web",
+      "Android"
+    ],
     "desktopRunner": "none",
     "androidRunner": "ruffle-webview"
   },
@@ -37,7 +42,7 @@
         "label": "Coins",
         "kind": "currency",
         "minAmount": 1,
-        "maxAmount": 100000,
+        "maxAmount": 10000000,
         "maxTotalBalance": 100000000,
         "description": "Add spendable club coins without touching XP, hype or the floor layout."
       },
@@ -46,12 +51,19 @@
         "label": "VIP Passes",
         "kind": "tokens",
         "minAmount": 1,
-        "maxAmount": 500,
-        "maxTotalBalance": 50000,
+        "maxAmount": 10000000,
+        "maxTotalBalance": 100000000,
         "description": "Add VIP Passes, each of which fills the Player's hype meter once."
       }
     ],
-    "excludedFields": ["xp", "level", "hype", "layout", "tracksUnlocked", "totalGuests"],
+    "excludedFields": [
+      "xp",
+      "level",
+      "hype",
+      "layout",
+      "tracksUnlocked",
+      "totalGuests"
+    ],
     "safetyNotes": "Existing clubs only. One SQLite WAL transaction writes the balance and grant receipt. Gameplay is server authoritative, so a stale tab cannot overwrite a grant."
   },
   "testing": {

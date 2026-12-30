@@ -73,9 +73,10 @@ test("all bounded balances and three native stacks preserve progression, ownersh
   assert.equal((await fetch(base + "/launch", { headers })).status, 403);
   const reload = await launch(base, signed(player, randomUUID()));
   assert.equal(reload.account_id, save.account_id);
-  assert.equal(reload.tokens, 1000);
+  const maxOf = key => resources.find(r => r.key === key).maxAmount;
+  assert.equal(reload.tokens, maxOf("tokens"));
   assert.equal(reload.characters.length, 6);
-  Object.assign(original, { gold: 101000, tp: 500, ss: 500 });
+  Object.assign(original, { gold: 1000 + maxOf("gold"), tp: maxOf("tp"), ss: maxOf("ss") });
   assert.deepEqual((await snapshot())[1], characters);
   const items = await db.query("SELECT character_id, item_id, category, quantity FROM character_items ORDER BY item_id");
   assert.deepEqual(items.map(row => ({ ...row })), ["item_01", "item_02", "item_03"].map(item_id =>
@@ -108,8 +109,9 @@ test("missing, foreign and invalid targets, excluded fields and bad amounts neve
 
 test("reject over-cap, malformed and ambiguous balances before revocation", async t => {
   const { base, player, db, snapshot } = await fixture(t);
-  await db.query("UPDATE users SET tokens = 99999 WHERE id = 1");
-  await db.query("UPDATE characters SET gold = 9999999, tp = 49999, ss = 49999 WHERE id = 6");
+  const capOf = key => resources.find(r => r.key === key).maxTotalBalance;
+  await db.query(`UPDATE users SET tokens = ${capOf("tokens") - 1} WHERE id = 1`);
+  await db.query(`UPDATE characters SET gold = ${capOf("gold") - 1}, tp = ${capOf("tp") - 1}, ss = ${capOf("ss") - 1} WHERE id = 6`);
   await db.query("INSERT INTO character_items (character_id, item_id, category, quantity) VALUES " +
     "(6,'item_01','item',98),(6,'item_02','item',1),(6,'item_02','item',2),(6,'item_03','material',1)");
   const before = await snapshot();

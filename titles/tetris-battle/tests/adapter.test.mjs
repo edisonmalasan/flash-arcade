@@ -188,7 +188,7 @@ test("admin grants are signed, idempotent, bounded and need a save", async t => 
   assert.equal((await grant(app, { resourceKey: "tickets", amount: 2 })).data.afterBalance, 3);
   assert.equal((await grant(app, {}, { header: "wrong" })).status, 401);
   assert.equal((await grant(app, { amount: 9 }, { sign: { amount: 1 } })).status, 401);
-  for (const over of [{ resourceKey: "rank" }, { resourceKey: "bestSprintMs" }, { amount: 100001 },
+  for (const over of [{ resourceKey: "rank" }, { resourceKey: "bestSprintMs" }, { amount: 10_000_001 },
     { resourceKey: "energy", amount: 50 }, { itemId: "x" }, { rank: 20 }]) {
     assert.equal((await grant(app, over)).status, 400, JSON.stringify(over));
   }
