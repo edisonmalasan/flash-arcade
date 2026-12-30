@@ -1,6 +1,40 @@
 @import "@flash-arcade/shared/styles/arcade-tokens.css";
 @import "@flash-arcade/shared/styles/arcade.css";
 
+/* Neutral dark ink-graphite chrome (overrides shared warm-plum tokens locally) */
+:root {
+  color-scheme: dark;
+  --ink: #0d0e12;
+  --bg: #121318;
+  --well: #16181f;
+  --surface: #1b1d25;
+  --raised: #222530;
+  --hover: #292d3a;
+  --line: rgba(255, 247, 223, 0.09);
+  --edge: rgba(255, 247, 223, 0.22);
+  --text: #f7f4eb;
+  --muted: #b8bcc8;
+  --subtle: #888d9c;
+
+  /* Versus Select accents reserved strictly for focal moments */
+  --red: #e52637;
+  --accent: #ffdf49;
+  --highlight: #ffed89;
+  --selected: #a4192b;
+  --ok: #75e6ad;
+  --warn: #ffca75;
+  --off: #ffa6a2;
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --plate: var(--mono);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --quick: 140ms;
+  --settle: 220ms;
+}
+
 html,
 body,
 #root {
@@ -10,6 +44,117 @@ body,
   overflow-x: hidden;
   background: var(--bg);
   color: var(--text);
+  font-family: var(--ui);
+}
+
+/* Typography discipline: clean upright sentence-case inside views, cards, modals, and forms */
+.android-app h1,
+.android-app h2,
+.android-app h3 {
+  font-family: var(--ui);
+  font-weight: 600;
+  font-style: normal;
+  text-transform: none;
+  letter-spacing: -0.015em;
+  text-shadow: none;
+  line-height: 1.2;
+}
+
+.android-app h2 {
+  font-size: 1.0625rem;
+}
+
+.android-app h3 {
+  font-size: 0.95rem;
+}
+
+.tabular,
+.number,
+.nav-count,
+.checksum,
+code,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Base controls: override shared skewed arcade slab & sharp corners */
+.android-app button,
+.android-app input,
+.android-app select {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--edge);
+  font-family: var(--ui);
+}
+
+.android-app button {
+  background: var(--raised);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  min-height: 42px;
+  padding: 8px 14px;
+}
+
+.android-app button:disabled {
+  background: var(--well);
+  border-color: var(--line);
+  color: var(--subtle);
+  cursor: not-allowed;
+}
+
+.android-app input,
+.android-app select {
+  background: var(--well);
+  border-color: var(--line);
+  color: var(--text);
+  padding: 10px 12px;
+}
+
+.android-app input:focus,
+.android-app select:focus {
+  border-color: var(--edge);
+}
+
+.android-app :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Single bold primary action style (flat, upright, no competing skewed slabs) */
+.android-app .primary-btn {
+  margin-inline: 0;
+  padding-inline: 18px;
+  border: 1px solid transparent;
+  background: var(--accent);
+  color: var(--ink);
+  font: 700 0.9rem/1.2 var(--ui);
+  text-transform: none;
+  letter-spacing: -0.01em;
+  transform: none;
+}
+
+.android-app .primary-btn:enabled::before,
+.android-app .primary-btn:enabled::after {
+  content: none;
+}
+
+.android-app .primary-btn:disabled {
+  background: var(--well);
+  border-color: var(--line);
+  color: var(--subtle);
+}
+
+.android-app .secondary-btn {
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  color: var(--text);
+}
+
+.android-app .danger-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 166, 162, 0.36);
+  color: var(--off);
 }
 
 .android-app {
@@ -21,48 +166,49 @@ body,
   padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
 }
 
+/* Sticky top bar */
 .android-topbar {
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
-  background: #141519;
+  background: var(--ink);
   border-bottom: 1px solid var(--line);
 }
 
 .brand-mark {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
 }
 
 .brand-glyph {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--ink);
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--red);
+  color: var(--text);
   display: grid;
   place-items: center;
   flex: none;
 }
 
 .brand-name {
-  font: 700 1.05rem/1.1 var(--display);
+  font: 700 0.98rem/1.1 var(--brand);
   letter-spacing: -0.02em;
+  color: var(--text);
   white-space: nowrap;
 }
 
 .brand-tag {
-  font: 600 0.68rem/1 var(--plate);
-  color: var(--accent);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font: 500 0.72rem/1.15 var(--ui);
+  color: var(--subtle);
+  letter-spacing: 0;
 }
 
 .topbar-right {
@@ -72,6 +218,85 @@ body,
   flex: none;
 }
 
+/* Full-bleed crimson halftone + 114deg black-and-gold diagonal slash header strip */
+.fa-slash-banner {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: var(--ink);
+  border-bottom: 1px solid var(--line);
+  isolation: isolate;
+}
+
+.fa-slash-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: #c81834;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='7'%3E%3Ccircle cx='3' cy='3' r='1.25' fill='%230d0e12' opacity='.22'/%3E%3C/svg%3E");
+  clip-path: inset(0 0 0 0);
+}
+
+.fa-slash-banner::after {
+  content: "";
+  position: absolute;
+  top: -12%;
+  bottom: -12%;
+  right: -6%;
+  width: 36%;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    114deg,
+    transparent 0 22%,
+    #0d0e12 22% 33%,
+    #ffdf49 33% 38%,
+    #a4192b 38% 100%
+  );
+  transform: translate3d(0, 0, 0);
+}
+
+@media (min-width: 640px) {
+  .fa-slash-banner::after {
+    width: 42%;
+  }
+}
+
+.fa-slash-banner__inner {
+  position: relative;
+  z-index: 2;
+  max-width: 960px;
+  margin-inline: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.android-app .fa-slash-banner__title {
+  margin: 0;
+  max-width: 78%;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(1.45rem, 5vw, 2rem);
+  font-style: normal;
+  line-height: 1.05;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  color: var(--text);
+  text-shadow: 0.055em 0.06em var(--ink);
+}
+
+.fa-slash-banner__sub {
+  max-width: 76%;
+  font: 500 0.8125rem/1.35 var(--ui);
+  color: rgba(247, 244, 235, 0.88);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Main content area */
 .android-main {
   flex: 1;
   width: 100%;
@@ -80,27 +305,7 @@ body,
   padding: 16px 14px 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.eyebrow {
-  display: inline-block;
-  font: 700 0.7rem/1.2 var(--plate);
-  color: var(--accent);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 4px;
-}
-
-.page-header {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.page-header h1 {
-  font-size: 1.55rem;
-  letter-spacing: -0.025em;
+  gap: 14px;
 }
 
 .banner {
@@ -111,27 +316,31 @@ body,
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--edge);
+  border-inline-start: 1px solid var(--edge);
   background: var(--surface);
-  font-size: 0.875rem;
+  font-size: 0.85rem;
 }
 
 .banner-error {
-  border-color: var(--off);
+  border-color: rgba(255, 166, 162, 0.42);
+  border-inline-start-color: rgba(255, 166, 162, 0.42);
   color: var(--off);
 }
 
 .banner-ok {
-  border-color: var(--ok);
+  border-color: rgba(117, 230, 173, 0.4);
+  border-inline-start-color: rgba(117, 230, 173, 0.4);
   color: var(--ok);
 }
 
-.banner-btn {
+.android-app .banner-btn {
   flex: none;
   min-height: 32px;
   padding: 4px 8px;
   font-size: 0.8rem;
   background: transparent;
   border-color: transparent;
+  color: var(--muted);
 }
 
 /* Status pills */
@@ -144,9 +353,10 @@ body,
   border: 1px solid var(--line);
   background: var(--well);
   color: var(--led, var(--muted));
-  font-size: 0.74rem;
-  font-weight: 700;
+  font-size: 0.72rem;
+  font-weight: 600;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .pill::before {
@@ -177,12 +387,14 @@ body,
   width: 100%;
 }
 
-.filter-chip {
+.android-app .filter-chip {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 42px;
+  min-height: 40px;
   padding: 8px 10px;
   font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   border-radius: var(--radius-sm);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -190,39 +402,38 @@ body,
   text-align: center;
 }
 
-.filter-chip[aria-pressed="true"] {
-  background: #322b19;
-  border-color: var(--accent);
-  color: var(--accent);
+.android-app .filter-chip[aria-pressed="true"] {
+  background: var(--raised);
+  border-color: rgba(255, 223, 73, 0.55);
+  color: var(--text);
 }
 
-/* Sign-in prompt strip */
+/* Sign-in prompt strip: quiet hairline, no thick colored side/top stripe */
 .signin-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 12px;
+  gap: 12px;
+  padding: 12px 14px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
   background: var(--surface);
 }
 
 .signin-strip p {
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--muted);
   min-width: 0;
 }
 
 .signin-strip button {
   flex: none;
-  min-height: 38px;
+  min-height: 36px;
   padding: 6px 12px;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
 }
 
-/* Cabinet list */
+/* Cabinet list: quiet 1px hairlines & clean surface elevation */
 .cabinet-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -240,17 +451,16 @@ body,
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px;
+  padding: 15px;
   border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-top: 3px solid var(--trim, var(--accent));
   min-width: 0;
 }
 
 .cabinet-card.locked {
-  opacity: 0.88;
-  border-top-color: var(--edge);
+  background: var(--well);
+  border-color: var(--line);
 }
 
 .cabinet-head {
@@ -261,15 +471,17 @@ body,
 }
 
 .cabinet-head h2 {
-  font-size: 1.15rem;
-  line-height: 1.2;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
   min-width: 0;
+  color: var(--text);
 }
 
 .cabinet-desc {
-  font-size: 0.875rem;
+  font-size: 0.86rem;
   color: var(--muted);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .badge-row {
@@ -284,32 +496,32 @@ body,
   align-items: center;
   gap: 5px;
   padding: 3px 8px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
   border: 1px solid var(--line);
   background: var(--well);
-  color: var(--text);
+  color: var(--muted);
 }
 
 .runtime-badge.ruffle {
-  border-color: #64efaf55;
+  border-color: rgba(117, 230, 173, 0.28);
   color: var(--ok);
 }
 
 .runtime-badge.air {
-  border-color: #ffce4266;
+  border-color: rgba(255, 223, 73, 0.3);
   color: var(--accent);
 }
 
 .runtime-badge.pc-only {
-  border-color: #ff939366;
+  border-color: rgba(255, 166, 162, 0.28);
   color: var(--off);
 }
 
 .runtime-badge.deferred {
-  border-color: var(--edge);
-  color: var(--muted);
+  border-color: var(--line);
+  color: var(--subtle);
 }
 
 .touch-tag {
@@ -317,25 +529,27 @@ body,
   align-items: center;
   gap: 4px;
   padding: 3px 8px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-size: 0.72rem;
   font-weight: 600;
-  border: 1px solid #ff904466;
-  background: #2b1d14;
-  color: #ffb17a;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--muted);
 }
 
 .lock-note {
-  padding: 8px 10px;
+  padding: 9px 11px;
   border-radius: var(--radius-sm);
-  background: var(--well);
+  background: var(--surface);
   border: 1px solid var(--line);
   font-size: 0.8rem;
-  color: var(--muted);
+  color: var(--subtle);
+  line-height: 1.4;
 }
 
 .cabinet-footer {
   margin-top: auto;
+  padding-top: 2px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -346,16 +560,29 @@ body,
   min-height: 44px;
 }
 
-/* Panels & forms */
-.panel {
+/* Panels & forms: override shared arcade.css red top border */
+.android-app .panel {
   background: var(--surface);
   border: 1px solid var(--line);
+  border-top: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+
+.panel-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.panel-kicker {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--subtle);
 }
 
 .form-stack {
@@ -368,8 +595,9 @@ body,
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 0.875rem;
+  font-size: 0.84rem;
   font-weight: 600;
+  color: var(--text);
   min-width: 0;
 }
 
@@ -394,20 +622,20 @@ body,
   gap: 6px;
 }
 
-.auth-tabs button {
+.android-app .auth-tabs button {
   flex: 1 1 0;
-  min-height: 40px;
-  font-size: 0.84rem;
+  min-height: 38px;
+  font-size: 0.82rem;
   padding: 6px 8px;
   background: var(--well);
-  border-color: var(--line);
+  border: 1px solid var(--line);
   color: var(--muted);
 }
 
-.auth-tabs button[aria-pressed="true"] {
-  background: #322b19;
-  border-color: var(--accent);
-  color: var(--accent);
+.android-app .auth-tabs button[aria-pressed="true"] {
+  background: var(--raised);
+  border-color: rgba(255, 223, 73, 0.55);
+  color: var(--text);
 }
 
 /* Lists */
@@ -435,7 +663,7 @@ body,
   flex: none;
 }
 
-.list-row-actions button {
+.android-app .list-row-actions button {
   min-height: 36px;
   padding: 4px 10px;
   font-size: 0.8125rem;
@@ -448,14 +676,15 @@ body,
 
 .profile-dl dt {
   font-size: 0.78rem;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  color: var(--subtle);
 }
 
 .profile-dl dd {
-  font-size: 0.95rem;
+  font-size: 0.92rem;
+  color: var(--text);
   word-break: break-word;
+  font-variant-numeric: tabular-nums;
 }
 
 .meta-line {
@@ -463,14 +692,14 @@ body,
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 0.875rem;
+  font-size: 0.85rem;
   flex-wrap: wrap;
 }
 
 .checksum {
   font-size: 0.72rem;
   word-break: break-all;
-  color: var(--accent);
+  color: var(--muted);
 }
 
 .secondary-link {
@@ -484,7 +713,7 @@ body,
   border: 1px solid var(--edge);
   background: var(--raised);
   color: var(--text);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.875rem;
   text-decoration: none;
 }
@@ -493,32 +722,32 @@ body,
 .bottom-nav {
   position: fixed;
   inset: auto 0 0 0;
-  z-index: 15;
+  z-index: 25;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: #141519f5;
+  background: var(--ink);
   border-top: 1px solid var(--line);
   padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
-  backdrop-filter: blur(8px);
 }
 
-.bottom-nav button {
+.android-app .bottom-nav button {
   flex-direction: column;
   gap: 3px;
   min-height: 54px;
   padding: 6px 4px;
   font-size: 0.72rem;
   font-weight: 600;
-  border-color: transparent;
+  border: 1px solid transparent;
   background: transparent;
-  color: var(--muted);
+  color: var(--subtle);
   border-radius: var(--radius-sm);
   position: relative;
 }
 
-.bottom-nav button[aria-current="page"] {
+.android-app .bottom-nav button[aria-current="page"] {
   color: var(--accent);
-  background: #322b1955;
+  background: var(--surface);
+  border-color: var(--line);
 }
 
 .nav-count {
@@ -529,9 +758,10 @@ body,
   height: 17px;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--ink);
+  background: var(--red);
+  color: var(--text);
   font: 700 0.68rem/17px var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Fullscreen Landscape Game Stage */
@@ -550,7 +780,7 @@ body,
   justify-content: space-between;
   gap: 8px;
   padding: 6px 10px;
-  background: #101115f0;
+  background: var(--ink);
   border-bottom: 1px solid var(--line);
   flex-wrap: nowrap;
 }
@@ -564,24 +794,24 @@ body,
 }
 
 .stage-title-group strong {
-  font: 700 0.92rem/1.1 var(--display);
+  font: 600 0.92rem/1.15 var(--ui);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .stage-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--trim, var(--accent));
+  background: var(--accent);
   flex: none;
 }
 
 .stage-runtime {
   display: none;
   font-size: 0.72rem;
-  color: var(--muted);
+  color: var(--subtle);
   white-space: nowrap;
 }
 
@@ -598,23 +828,24 @@ body,
   flex: none;
 }
 
-.stage-btn {
+.android-app .stage-btn {
   min-height: 34px;
   padding: 4px 10px;
   font-size: 0.78rem;
   gap: 5px;
   background: var(--raised);
-  border-color: var(--edge);
+  border: 1px solid var(--line);
+  color: var(--text);
 }
 
-.stage-btn-active {
-  border-color: var(--accent);
+.android-app .stage-btn-active {
+  border-color: rgba(255, 223, 73, 0.55);
   color: var(--accent);
-  background: #322b19;
+  background: var(--surface);
 }
 
-.stage-btn-exit {
-  border-color: #ff939377;
+.android-app .stage-btn-exit {
+  border-color: rgba(255, 166, 162, 0.42);
   color: var(--off);
 }
 
@@ -658,23 +889,22 @@ body,
 
 .dpad-center {
   border-radius: 8px;
-  background: #1a1c2270;
-  border: 1px solid #ffffff22;
+  background: rgba(27, 29, 37, 0.52);
+  border: 1px solid rgba(255, 247, 223, 0.14);
 }
 
-.touch-btn {
+.android-app .touch-btn {
   pointer-events: auto;
   touch-action: none;
-  background: #141519a8;
-  border: 1px solid #ffffff44;
+  background: rgba(13, 14, 18, 0.72);
+  border: 1px solid rgba(255, 247, 223, 0.28);
   color: var(--text);
-  backdrop-filter: blur(4px);
   padding: 0;
   min-height: 44px;
 }
 
-.touch-btn.active {
-  background: #ffce42cc;
+.android-app .touch-btn.active {
+  background: rgba(255, 223, 73, 0.88);
   color: var(--ink);
   border-color: var(--accent);
 }
@@ -694,30 +924,30 @@ body,
   touch-action: none;
 }
 
-.action-btn {
+.android-app .action-btn {
   width: 66px;
   height: 66px;
   border-radius: 50%;
-  font: 700 0.72rem/1 var(--display);
-  letter-spacing: 0.04em;
+  font: 700 0.72rem/1 var(--ui);
+  letter-spacing: 0.03em;
 }
 
-.action-fire {
-  border-color: #ff9044aa;
-  background: #2b1d14bb;
+.android-app .action-fire {
+  border-color: rgba(255, 202, 117, 0.65);
+  background: rgba(27, 29, 37, 0.78);
 }
 
-.action-jump {
-  border-color: #64efafaa;
-  background: #11241cbb;
+.android-app .action-jump {
+  border-color: rgba(117, 230, 173, 0.65);
+  background: rgba(27, 29, 37, 0.78);
 }
 
-/* Modal sheet */
+/* Modal sheet: quiet elevated surface, zero colored top bar */
 .modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 90;
-  background: #08090dcc;
+  background: rgba(8, 9, 13, 0.82);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -735,7 +965,6 @@ body,
   max-width: 460px;
   background: var(--surface);
   border: 1px solid var(--edge);
-  border-top: 3px solid var(--trim, var(--accent));
   border-radius: var(--radius-lg);
   padding: 18px;
   display: flex;
@@ -752,12 +981,20 @@ body,
   gap: 10px;
 }
 
-.icon-btn {
+.modal-kicker {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--subtle);
+  margin-bottom: 2px;
+}
+
+.android-app .icon-btn {
   min-height: 36px;
   width: 36px;
   padding: 0;
   background: var(--well);
-  border-color: var(--line);
+  border: 1px solid var(--line);
+  color: var(--muted);
 }
 
 .handoff-meta,
@@ -776,17 +1013,18 @@ body,
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--well);
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--muted);
+  line-height: 1.45;
 }
 
 .callout-ok {
-  border-color: var(--ok);
+  border-color: rgba(117, 230, 173, 0.4);
   color: var(--ok);
 }
 
 .callout-warn {
-  border-color: var(--warn);
+  border-color: rgba(255, 202, 117, 0.4);
   color: var(--warn);
 }
 
@@ -801,8 +1039,174 @@ body,
   min-height: 44px;
 }
 
-.danger-btn {
-  background: var(--off);
-  border-color: var(--off);
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .android-app button:hover:enabled {
+    background-color: var(--hover);
+    border-color: var(--edge);
+  }
+  .android-app .primary-btn:hover:enabled {
+    background-color: var(--highlight);
+    border-color: transparent;
+  }
+  .android-app .danger-btn:hover:enabled {
+    background-color: rgba(255, 166, 162, 0.12);
+    border-color: rgba(255, 166, 162, 0.55);
+  }
+  .android-app .bottom-nav button:hover:enabled {
+    background-color: var(--surface);
+    border-color: var(--line);
+    color: var(--text);
+  }
+  .secondary-link:hover {
+    background-color: var(--hover);
+  }
+}
+
+/* Snappy Arcade Broadcast Motion: GPU-composited only, static after settling, zero idle loops */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes fa-halftone-wipe {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+
+  @keyframes fa-slash-sweep {
+    from {
+      transform: translate3d(42%, 0, 0);
+      opacity: 0;
+    }
+    to {
+      transform: translate3d(0, 0, 0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes fa-headline-snap {
+    from {
+      transform: translate3d(-10px, 0, 0);
+      opacity: 0;
+    }
+    to {
+      transform: translate3d(0, 0, 0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes fa-card-enter {
+    from {
+      transform: translate3d(0, 10px, 0);
+      opacity: 0;
+    }
+    to {
+      transform: translate3d(0, 0, 0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes fa-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes fa-sheet-up {
+    from {
+      transform: translate3d(0, 18px, 0);
+      opacity: 0;
+    }
+    to {
+      transform: translate3d(0, 0, 0);
+      opacity: 1;
+    }
+  }
+
+  @keyframes fa-hud-down {
+    from {
+      transform: translate3d(0, -10px, 0);
+      opacity: 0;
+    }
+    to {
+      transform: translate3d(0, 0, 0);
+      opacity: 1;
+    }
+  }
+
+  .fa-slash-banner::before {
+    animation: fa-halftone-wipe 280ms var(--ease-out) both;
+  }
+
+  .fa-slash-banner::after {
+    animation: fa-slash-sweep 320ms var(--ease-out) both;
+  }
+
+  .fa-slash-banner__inner {
+    animation: fa-headline-snap 220ms var(--ease-out) 60ms both;
+  }
+
+  .cabinet-card,
+  .android-app .panel,
+  .signin-strip,
+  .banner {
+    animation: fa-card-enter 220ms var(--ease-out) both;
+  }
+
+  .cabinet-card:nth-child(1),
+  .android-app .panel:nth-of-type(1) {
+    animation-delay: 0ms;
+  }
+  .cabinet-card:nth-child(2),
+  .android-app .panel:nth-of-type(2) {
+    animation-delay: 30ms;
+  }
+  .cabinet-card:nth-child(3),
+  .android-app .panel:nth-of-type(3) {
+    animation-delay: 60ms;
+  }
+  .cabinet-card:nth-child(4),
+  .android-app .panel:nth-of-type(4) {
+    animation-delay: 90ms;
+  }
+  .cabinet-card:nth-child(n + 5),
+  .android-app .panel:nth-of-type(n + 5) {
+    animation-delay: 120ms;
+  }
+
+  .modal-backdrop {
+    animation: fa-fade-in 180ms var(--ease-out) both;
+  }
+
+  .modal-sheet {
+    animation: fa-sheet-up 240ms var(--ease-out) both;
+  }
+
+  .game-stage .stage-topbar {
+    animation: fa-hud-down 200ms var(--ease-out) both;
+  }
+
+  .game-stage .touch-controller {
+    animation: fa-sheet-up 240ms var(--ease-out) 60ms both;
+  }
+
+  .android-app button,
+  .android-app input,
+  .android-app select,
+  .secondary-link {
+    transition:
+      background-color var(--quick) var(--ease-out),
+      border-color var(--quick) var(--ease-out),
+      color var(--quick) var(--ease-out),
+      transform 100ms var(--ease-out);
+  }
+
+  .android-app button:not(:disabled):active,
+  .android-app .primary-btn:enabled:active:not(:focus-visible),
+  .secondary-link:active {
+    transform: scale(0.97);
+  }
 }
