@@ -7,6 +7,7 @@ import { Downloads } from "../components/Downloads.js";
 import { TitleImage } from "../components/TitleImage.js";
 import { readRoute, routePath } from "../routes.js";
 import { hubApi, type PublicConfigResponse } from "../api.js";
+import { appRuntime, installedAppUrl } from "../app-launch.js";
 
 const sampleTitles: CatalogTitleSummary[] = DEFAULT_TITLE_CATALOG.map((entry) => ({
   ...entry,
@@ -54,11 +55,14 @@ const sampleConfig: PublicConfigResponse = {
 
 describe("routes, downloads, fallback artwork, and Android host mode", () => {
   it("round-trips /downloads?title=...&channel=Desktop and other SPA routes", () => {
-    const targetRoute = { tab: "downloads" as const, target: { slug: "social-empires", channel: "Desktop" as const } };
+    const targetRoute = {
+      tab: "downloads" as const,
+      target: { slug: "social-empires", channel: "Desktop" as const },
+    };
     expect(routePath(targetRoute)).toBe("/downloads?title=social-empires&channel=Desktop");
-    expect(readRoute({ pathname: "/downloads", search: "?title=social-empires&channel=Desktop" }, "web")).toEqual(
-      targetRoute,
-    );
+    expect(
+      readRoute({ pathname: "/downloads", search: "?title=social-empires&channel=Desktop" }, "web"),
+    ).toEqual(targetRoute);
     expect(readRoute({ pathname: "/downloads", search: "" }, "web")).toEqual({ tab: "downloads" });
     expect(readRoute({ pathname: "/register", search: "" }, "web")).toEqual({
       tab: "auth",
@@ -80,8 +84,117 @@ describe("routes, downloads, fallback artwork, and Android host mode", () => {
     expect(html).toContain("Social Empires");
     expect(html).toContain("Download FlashArcade-Setup.exe");
     expect(html).toContain("https://assets.flasharcade.example.com/downloads/FlashArcade-Setup.exe");
-    expect(html).toContain("Already installed? Open in Desktop App");
+    expect(html).toContain("Already installed? Open in Flash Arcade Desktop");
     expect(html).toContain("Download FlashArcade.apk");
+    expect(html).toContain("Flash Player 32");
+    expect(html).toContain("all 10 Titles");
+    expect(html).toContain("a".repeat(64));
+    expect(html).toContain("b".repeat(64));
+  });
+
+  it("keeps the app information usable when an older Hub has no downloads", () => {
+    for (const config of [null, { turnstileSiteKey: null } as PublicConfigResponse]) {
+      const html = renderToStaticMarkup(
+        <Downloads player={null} titles={sampleTitles} config={config} onSignIn={() => {}} />,
+      );
+      expect(html).toContain("Release pending upload");
+      expect(html).toContain("build-apps.yml");
+      expect(html).toContain("FlashArcade-Setup.exe");
+      expect(html).toContain("FlashArcade.apk");
+      expect(html).not.toContain("href=");
+    }
+  });
+
+  it("offers Web alongside Android only for a compatible Title", () => {
+    const render = (slug: string) =>
+      renderToStaticMarkup(
+        <Downloads
+          player={null}
+          titles={sampleTitles}
+          config={sampleConfig}
+          target={{ slug, channel: "Android" }}
+          onSignIn={() => {}}
+        />,
+      );
+    const web = render("wild-ones");
+    expect(web).toContain("Already installed? Open in Flash Arcade App");
+    expect(web).toContain("Or play now on Web");
+    const air = render("backyard-monsters");
+    expect(air).toContain("Adobe AIR");
+    expect(air).not.toContain("Or play now on Web");
+    for (const slug of ["social-empires", "unknown-title", "neon-nights-club"]) {
+      const html = render(slug);
+      expect(html).not.toContain("Already installed?");
+      expect(html).not.toContain("Or play now on Web");
+    }
+  });
+
+  it("keeps the installed app intent across authentication but out of copied download URLs", () => {
+    const target = { slug: "ninja-saga", channel: "Android" as const };
+    const returnTo = { tab: "downloads", target, open: "Android" } as const;
+    expect(readRoute({ pathname: "/login", search: "" }, "web", returnTo)).toMatchObject({ returnTo });
+    const href = routePath({ tab: "downloads", target, resume: "Android" });
+    expect(readRoute(new URL(href, "https://hub.test"), "web")).toEqual({ tab: "downloads", target });
+    for (const host of ["android", "desktop"] as const) {
+      expect(readRoute(new URL(href, "https://hub.test"), host)).toEqual({ tab: "floor" });
+      expect(readRoute({ pathname: "/launcher", search: "" }, host)).toEqual({ tab: "launcher" });
+    }
+  });
+
+  it("wraps a Ruffle redemption URL in the app protocol and preserves native AIR handoffs", () => {
+    const titleSlug = "wild-ones";
+    const ticket = "test-ticket-12345678";
+    const titleOrigin = "https://wild-ones.play.hub.test";
+    const issued = {
+      titleSlug,
+      channel: "Android" as const,
+      ticket,
+      titleOrigin,
+      expiresAt: "2030-01-01T00:00:00Z",
+      launchUrl: titleOrigin + "/_fa/redeem?ticket=" + ticket,
+    };
+    const link = new URL(installedAppUrl(issued));
+    expect(link.protocol).toBe("flasharcade:");
+    expect(link.hostname).toBe("launch");
+    expect(link.searchParams.get("title")).toBe(titleSlug);
+    expect(link.searchParams.get("origin")).toBe(titleOrigin);
+    expect(link.searchParams.get("ticket")).toBe(ticket);
+    const air = {
+      ...issued,
+      titleSlug: "ninja-saga",
+      titleOrigin: "https://ninja-saga.play.hub.test",
+      launchUrl:
+        "flasharcade://launch?title=ninja-saga&origin=https%3A%2F%2Fninja-saga.play.hub.test&ticket=" +
+        ticket +
+        "&runner=adobe-air-android&pkg=org.flasharcade.air.ninjasaga",
+    };
+    expect(installedAppUrl(air)).toBe(air.launchUrl);
+    expect(() => installedAppUrl({ ...issued, channel: "Desktop" })).toThrow();
+    expect(() => installedAppUrl({ ...issued, launchUrl: "https://other.test/" })).toThrow();
+  });
+
+  it("labels Android runtimes separately from the PC Flash runtime", () => {
+    const backyard = { clientRuntimes: ["Flash Player 32" as const], androidRunner: "adobe-air-android" };
+    expect(appRuntime(backyard, "Android")).toContain("Adobe AIR");
+    expect(appRuntime(backyard, "Desktop")).toBe("Flash Player 32");
+    expect(appRuntime({ clientRuntimes: ["Ruffle WASM", "Flash Player 32"] }, "Android")).toContain(
+      "Touch controls",
+    );
+  });
+
+  it("allows installer navigation while the Title itself is offline", () => {
+    const title = { ...sampleTitles[1], effectiveAvailability: "Offline" as const };
+    const html = renderToStaticMarkup(
+      <ArcadeFloor
+        titles={[title]}
+        player={null}
+        onSelect={() => {}}
+        onSignIn={() => {}}
+        onGetApp={() => {}}
+      />,
+    );
+    expect(html).toContain("Title offline");
+    expect(html).toContain("Download or open Flash Arcade for Desktop");
   });
 
   it("renders crisp monogram fallback for Neon Nights Club when cover artwork is absent", () => {

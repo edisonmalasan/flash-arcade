@@ -339,11 +339,17 @@
   justify-content: flex-end;
   padding-right: 4px;
 }
+.hero-channels {
+  display: contents;
+}
 .hero-actions .launch,
 .hero-actions .locked {
   transform: var(--slant);
   min-height: 54px;
   border-color: var(--text);
+}
+.hero-actions .launch {
+  white-space: nowrap;
 }
 .hero-actions .primary-btn {
   font-size: 1.625rem;
@@ -408,6 +414,11 @@
   }
   .arena {
     --stroke: 4px;
+  }
+}
+@media (min-width: 761px) and (max-width: 820px) {
+  .hero-channels:has(:nth-child(3)) .launch:not(.primary-btn) .icon {
+    display: none;
   }
 }
 @media (max-width: 760px) {
@@ -510,6 +521,38 @@
     min-height: 5.375rem;
   }
 }
+@media (max-width: 520px) {
+  .match-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .hero-actions {
+    display: contents;
+  }
+  .hero-channels {
+    display: flex;
+    gap: 8px;
+    padding-inline: 4px;
+    grid-column: 1/-1;
+    grid-row: 1;
+  }
+  .hero-channels .launch {
+    flex-shrink: 0;
+  }
+  .hero-actions .reset {
+    grid-column: 2;
+    grid-row: 3;
+  }
+  .match-controls:has(.reset) .title-copy {
+    grid-column: 1;
+  }
+  .hero-channels:has(:nth-child(3)) .launch:not(.primary-btn) .icon {
+    display: none;
+  }
+  .hero-channels .locked {
+    padding-inline: 4px;
+    font-size: 0.8125rem;
+  }
+}
 @media (max-width: 420px) {
   .hero-actions .launch {
     gap: 4px;
@@ -528,5 +571,13 @@
   .launch.primary-btn span {
     padding-left: 6px;
     font-size: 0.8125rem;
+  }
+}
+@media (max-width: 359px) {
+  .hero-channels:has(:nth-child(3)) .icon {
+    display: none;
+  }
+  .hero-channels:has(:nth-child(3)) .launch {
+    padding-inline: 4px;
   }
 }

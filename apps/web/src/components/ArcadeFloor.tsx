@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { CatalogTitleSummary as Title, DeliveryChannel, PlayerPublic } from "@flash-arcade/shared";
 import { useHub } from "../HubContext.js";
+import { appRuntime } from "../app-launch.js";
 import type { AppTarget } from "../routes.js";
 import { TitleImage } from "./TitleImage.js";
 import { TitleSelector } from "./TitleSelector.js";
@@ -56,31 +57,43 @@ function LaunchControls({
   compact?: boolean;
   launch: (title: Title, channel: DeliveryChannel) => void;
 }) {
-  const preferred = selectPreferredChannel(title, preferredChannel);
-  const pcOnly = preferredChannel === "Android" && !title.deliveryChannels.includes("Android");
-  if (pcOnly || !canPlayerLaunchTitle(title, player?.role)) {
-    const reason =
-      title.wave === "deferred"
-        ? "Deferred"
-        : !title.deliveryChannels.length
-          ? "No Delivery Channel"
-          : title.desiredAvailability === "Maintenance"
-            ? "Under maintenance"
-            : "Title offline";
+  if (title.wave === "deferred")
     return (
       <button className="locked" disabled>
-        {pcOnly && title.wave !== "deferred" ? "PC Desktop Only" : reason}
+        Deferred
+      </button>
+    );
+  if (!title.deliveryChannels.length)
+    return (
+      <button className="locked" disabled>
+        No Delivery Channel
+      </button>
+    );
+  if (preferredChannel === "Android" && !title.deliveryChannels.includes("Android")) {
+    return (
+      <button className="locked" disabled>
+        PC Desktop Only
       </button>
     );
   }
+  const preferred = selectPreferredChannel(title, preferredChannel);
+  const playable = canPlayerLaunchTitle(title, player?.role);
+  const channels = [preferred, ...title.deliveryChannels.filter((c) => c !== preferred)].filter((c) => {
+    // Visitors can still get the installers while a Title is offline or under maintenance.
+    if (preferredChannel === "Web") return playable || c !== "Web";
+    return playable && (preferredChannel === "Android" ? c === "Android" : c !== "Android");
+  });
   return (
     <>
-      {[preferred, ...title.deliveryChannels.filter((c) => c !== preferred)]
-      .filter((c) => preferredChannel === "Web" || (preferredChannel === "Android" ? c === "Android" : c !== "Android"))
-      .map((channel) => (
+      {(!channels.length || (!compact && !playable)) && (
+        <button className="locked" disabled>
+          {title.desiredAvailability === "Maintenance" ? "Under maintenance" : "Title offline"}
+        </button>
+      )}
+      {channels.map((channel) => (
         <button
           key={channel}
-          className={!compact && channel === preferred ? "primary-btn launch" : "launch"}
+          className={!compact && playable && channel === preferred ? "primary-btn launch" : "launch"}
           disabled={busy}
           onClick={() => launch(title, channel)}
           title={
@@ -89,7 +102,7 @@ function LaunchControls({
               : undefined
           }
         >
-          {!compact && channel === preferred ? (
+          {!compact && playable && channel === preferred ? (
             <>
               <Icon name="play" />
               Start <span>{channel}</span>
@@ -117,7 +130,8 @@ interface FloorProps {
 
 export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, onGetApp }: FloorProps) {
   const { api: hubApi, hostMode, bridge } = useHub();
-  const preferredChannel: DeliveryChannel = hostMode === "android" ? "Android" : hostMode === "desktop" ? "Desktop" : "Web";
+  const preferredChannel: DeliveryChannel =
+    hostMode === "android" ? "Android" : hostMode === "desktop" ? "Desktop" : "Web";
   const [channel, setChannel] = useState<"All" | DeliveryChannel>(hostMode === "android" ? "Android" : "All");
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
@@ -279,14 +293,20 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, 
                 {!canPlayerLaunchTitle(featured, player?.role) && (
                   <span>{featured.deliveryChannels.join(" / ")}</span>
                 )}
-                <span>{featured.clientRuntimes.join(" / ")}</span>
+                <span>
+                  {hostMode === "android" && featured.deliveryChannels.includes("Android")
+                    ? appRuntime(featured, "Android")
+                    : featured.clientRuntimes.join(" / ")}
+                </span>
               </div>
               {desktopOnly && hostMode === "web" && (
                 <p className="small muted requirement">Requires the Flash Arcade Desktop Launcher</p>
               )}
             </div>
             <div className="hero-actions">
-              <LaunchControls {...actions} title={featured} />
+              <div className="hero-channels">
+                <LaunchControls {...actions} title={featured} />
+              </div>
               {reset && (
                 <button
                   className="ghost reset"
@@ -374,7 +394,13 @@ export function ArcadeFloor({ titles, player, selectedSlug, onSelect, onSignIn, 
           <div className="filters">
             <Segmented
               label="Delivery Channel"
-              options={hostMode === "android" ? ["All", "Android"] : hostMode === "desktop" ? ["All", "Web", "Desktop"] : ["All", "Web", "Desktop", "Android"]}
+              options={
+                hostMode === "android"
+                  ? ["All", "Android"]
+                  : hostMode === "desktop"
+                    ? ["All", "Web", "Desktop"]
+                    : ["All", "Web", "Desktop", "Android"]
+              }
               value={channel}
               onChange={setChannel}
             />

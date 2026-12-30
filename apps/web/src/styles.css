@@ -366,6 +366,7 @@ button.danger:hover:enabled {
 }
 .cabinet {
   display: grid;
+  container-type: inline-size;
   grid-template-columns: 1fr auto;
   align-items: center;
   gap: 0 12px;
@@ -432,6 +433,9 @@ button.danger:hover:enabled {
 .cabinet-actions button {
   font-size: 0.875rem;
   padding-inline: 12px;
+}
+.cabinet-actions .launch {
+  white-space: nowrap;
 }
 .cabinet-actions .locked {
   font-weight: 500;
@@ -842,6 +846,9 @@ button.danger:hover:enabled {
   .cabinet-actions .icon {
     display: block;
   }
+  .cabinet-actions:has(:nth-child(3)) {
+    padding-left: 0;
+  }
   .summary .led,
   .summary .number {
     gap: 4px;
@@ -883,112 +890,185 @@ button.danger:hover:enabled {
   }
 }
 
-/* Downloads / Get Apps route */
+@container (max-width: 524px) {
+  .cabinet-actions:has(:nth-child(3)) button {
+    padding-inline: 6px;
+  }
+  .cabinet-actions:has(:nth-child(3)) .icon {
+    display: none;
+  }
+}
+/* Get Apps */
 .downloads {
   display: grid;
-  gap: 24px;
+  gap: var(--inset);
   max-width: 1040px;
   margin: auto;
 }
-.downloads .target-handoff {
+.downloads .access-heading {
+  margin: 0;
+  padding-block: 16px;
+}
+.target-handoff {
   display: grid;
   gap: 16px;
-  border-top: 5px solid var(--accent);
+  border-top-color: var(--trim, var(--accent));
 }
-.downloads .target-head {
+.target-head,
+.card-head,
+.card-head .plate {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
-.downloads .target-head img,
-.downloads .target-head .title-monogram {
+.target-head img,
+.target-head .title-monogram {
   flex: none;
   width: 72px;
   height: 56px;
   object-fit: cover;
 }
-.downloads .target-head h2 {
-  margin-top: 6px;
+.target-head .plate {
+  color: var(--text);
 }
-.downloads .target-actions {
-  flex-wrap: wrap;
+.target-head h2 {
+  margin-top: 4px;
+}
+.target-actions {
   gap: 12px;
 }
 .downloads-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+  gap: var(--inset);
 }
 .download-card {
-  display: grid;
-  gap: 14px;
-  align-content: start;
-}
-.download-card .card-head {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 16px;
+}
+.card-head {
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-.download-meta {
-  display: grid;
-  gap: 12px;
-  margin: 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
+.card-head .plate {
+  color: var(--accent);
+  gap: 8px;
 }
-.download-meta dt {
-  color: var(--muted);
-  margin-bottom: 4px;
-}
-.download-meta dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.btn-link {
+.download-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 0 18px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 16px;
+  text-align: center;
   text-decoration: none;
-  font-weight: 600;
-  border: 1px solid var(--line);
-  color: var(--text);
-  background: var(--well);
-}
-.btn-link.primary-btn {
-  background: var(--accent);
+  text-transform: none;
+  letter-spacing: 0;
+  font: 700 1rem/1.25 var(--ui);
   color: var(--ink);
-  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: var(--base-depth) var(--base-depth) var(--red);
 }
-.downloads-receipt {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+.download-link:hover {
+  background-color: var(--highlight);
 }
+.download-link:active {
+  background-color: var(--highlight);
+}
+.download-card > p,
+.download-meta dd {
+  color: var(--muted);
+}
+.download-meta,
+.checksum,
 .air-companions {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
-.air-companions ul {
-  list-style: none;
-  padding: 0;
-  margin: 12px 0 0;
-  display: grid;
-  gap: 10px;
+.download-meta dt {
+  font-weight: 700;
+  margin-bottom: 4px;
 }
-.air-companions li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+.download-meta dt:not(:first-child) {
+  margin-top: 12px;
+}
+.checksum {
+  margin-top: auto;
+  display: grid;
+  gap: 4px;
+}
+.checksum code {
+  max-width: 32ch;
+  user-select: all;
+  color: var(--muted);
+}
+.pending-release {
+  background: var(--well);
+  border-left: 4px solid var(--warn);
+  padding: 12px;
+  display: grid;
+  gap: 4px;
+}
+.pending-release strong {
+  color: var(--warn);
+}
+.downloads-receipt {
+  background: var(--well);
+  margin-block: 0;
+}
+.downloads-receipt .ghost {
+  flex: none;
+}
+.downloads-receipt p {
+  margin-block: 4px 12px;
+}
+.air-companions > div {
+  margin-top: 12px;
+}
+.air-companions .download-link {
+  font-size: var(--small);
+  width: calc(100% - 8px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .download-link {
+    transition: background-color var(--quick) ease, transform var(--quick) var(--ease-out);
+  }
+  .download-link:active:not(:focus-visible) {
+    transform: translate(3px, 3px) var(--slant);
+    box-shadow: 1px 1px var(--red);
+  }
 }
 @media (max-width: 800px) {
   .downloads-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .target-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (max-width: 520px) {
+  .download-link {
+    font-size: 0.9375rem;
+    padding-inline: 8px;
+  }
+  .downloads-receipt {
+    padding: 12px;
+    position: relative;
+  }
+  .downloads-receipt h3 {
+    padding-right: 40px;
+  }
+  .downloads-receipt .ghost {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .downloads-receipt .download-link {
+    width: calc(100% - 8px);
   }
 }
