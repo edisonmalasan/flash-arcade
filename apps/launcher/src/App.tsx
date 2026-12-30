@@ -7,9 +7,7 @@ export function LauncherApp() {
   const [prepared, setPrepared] = useState<ValidatedDesktopLaunch | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const desktopTitles = DEFAULT_TITLE_CATALOG.filter((t) =>
-    t.deliveryChannels.includes("Desktop"),
-  );
+  const desktopTitles = DEFAULT_TITLE_CATALOG.filter((t) => t.deliveryChannels.includes("Desktop"));
 
   function inspectDeepLink() {
     setError(null);
@@ -23,38 +21,74 @@ export function LauncherApp() {
   }
 
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: 24, maxWidth: 820 }}>
-      <h1>Flash Arcade Desktop Launcher (Tauri v2)</h1>
-      <p>
-        Manages SHA-256-verified native Client Runtimes (Electron-PPAPI Kiosk, Flash 32
-        Projector, Adobe AIR 51.1) and handles <code>flasharcade://</code> Launch Tickets.
+    <main>
+      <header>
+        <span className="brand">
+          Flash <span>Arcade</span>
+        </span>
+        <span className="plate">Tauri v2</span>
+      </header>
+      <h1>Desktop Launcher</h1>
+      <p className="muted">
+        Open Desktop Titles from the Arcade Floor. The launcher handles <code>flasharcade://</code> Launch
+        Tickets and manages SHA-256-verified Client Runtimes.
       </p>
 
-      <section style={{ marginTop: 20 }}>
+      <section className="panel">
         <h2>Deep Link Test Harness</h2>
-        <div style={{ display: "flex", gap: 8 }}>
+        <p className="small muted">
+          Check a link’s format and Title origin locally without redeeming the Launch Ticket.
+        </p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            inspectDeepLink();
+          }}
+        >
           <input
-            style={{ flex: 1, padding: 8 }}
+            aria-label="Desktop deep link"
+            autoComplete="off"
+            spellCheck={false}
             value={deepLinkInput}
-            onChange={(e) => setDeepLinkInput(e.target.value)}
-            placeholder="flasharcade://launch?title=social-empires&ticket=...&origin=https://social-empires.play.flasharcade.local&runner=ppapi-kiosk"
+            onChange={(e) => {
+              setDeepLinkInput(e.target.value);
+              setPrepared(null);
+              setError(null);
+            }}
+            placeholder="flasharcade://launch?title=…"
+            required
           />
-          <button onClick={inspectDeepLink}>Validate Launch Ticket</button>
-        </div>
-        {error && <p style={{ color: "crimson" }}>{error}</p>}
+          <button className="primary-btn">Validate Launch Ticket</button>
+        </form>
+        {error && (
+          <p className="banner err" role="alert">
+            {error}
+          </p>
+        )}
         {prepared && (
-          <pre style={{ background: "#111827", color: "#e5e7eb", padding: 12 }}>
-            {JSON.stringify(prepared, null, 2)}
-          </pre>
+          <div className="banner ok" role="status">
+            <strong>Link validated · {prepared.payload.titleSlug}</strong>
+            <p>
+              <code>{prepared.payload.origin}</code>
+            </p>
+            <details>
+              <summary>Show private launch data</summary>
+              <pre>{JSON.stringify(prepared, null, 2)}</pre>
+            </details>
+          </div>
         )}
       </section>
 
-      <section style={{ marginTop: 24 }}>
-        <h2>Desktop-Supported Titles ({desktopTitles.length})</h2>
+      <section>
+        <h2>
+          Desktop Titles <span className="number">{desktopTitles.length}</span>
+        </h2>
         <ul>
           {desktopTitles.map((t) => (
-            <li key={t.slug}>
-              <strong>{t.name}</strong> — Runner: <code>{t.desktopRunner}</code> ({t.clientRuntimes.join(", ")})
+            <li key={t.slug} data-title={t.slug}>
+              <strong>{t.name}</strong>
+              <span className="small muted">{t.clientRuntimes.join(" / ")}</span>
+              <code>{t.desktopRunner}</code>
             </li>
           ))}
         </ul>

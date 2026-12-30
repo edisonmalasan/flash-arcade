@@ -1,0 +1,188 @@
+@import "./arcade-tokens.css";
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--body)/1.5 var(--ui);
+  overflow-wrap: anywhere;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--edge);
+  padding: 8px 16px;
+  min-height: 40px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  background: var(--raised);
+  cursor: pointer;
+  transition:
+    color 0.14s,
+    background-color 0.14s,
+    border-color 0.14s;
+}
+button:hover:enabled {
+  background-color: var(--hover);
+  border-color: var(--muted);
+}
+.primary-btn {
+  background: var(--accent);
+  color: var(--ink);
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px #0002;
+}
+.primary-btn:hover:enabled {
+  background-color: var(--highlight);
+  border-color: var(--highlight);
+}
+button:disabled {
+  cursor: not-allowed;
+  background: var(--raised);
+  border-color: var(--line);
+  color: var(--muted);
+  box-shadow: none;
+}
+input,
+select {
+  background: var(--well);
+  border: 1px solid var(--edge);
+  padding: 8px 12px;
+  min-height: 44px;
+  width: 100%;
+  font-size: var(--body);
+}
+input::placeholder {
+  color: #a7acbb;
+}
+:focus-visible {
+  outline: 3px solid var(--highlight);
+  outline-offset: 3px;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+pre,
+dl,
+dd {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--display);
+  line-height: 1.15;
+}
+h1 {
+  font-size: clamp(1.875rem, 4vw, 2.5rem);
+}
+h2 {
+  font-size: var(--heading);
+}
+h3 {
+  font-size: 1.25rem;
+}
+ul {
+  padding: 0;
+  list-style: none;
+}
+code,
+pre,
+time,
+.number,
+input[type="number"] {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.small {
+  font-size: var(--small);
+}
+.muted {
+  color: var(--muted);
+}
+.plate {
+  font: 400 var(--small)/1.4 var(--plate);
+  color: var(--accent);
+  letter-spacing: 0.05em;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text);
+  font: 700 1.5rem/1 var(--display);
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: skew(-9deg);
+}
+.brand span {
+  color: var(--accent);
+  margin-left: 5px;
+}
+.brand::before {
+  content: "";
+  width: 40px;
+  height: 40px;
+  margin-right: 8px;
+  background: url("./bolt.svg") center / contain no-repeat;
+}
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--inset);
+}
+.banner {
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 12px 16px;
+  background: var(--raised);
+}
+.banner.ok {
+  border-left-color: var(--ok);
+}
+.banner.err {
+  border-left-color: var(--off);
+}
+@media (max-width: 600px) {
+  :root {
+    --inset: 16px;
+  }
+  .brand {
+    font-size: 1.125rem;
+  }
+  .brand::before {
+    width: 28px;
+    height: 32px;
+    margin-right: 4px;
+  }
+  button {
+    padding-inline: 12px;
+    font-size: 0.875rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}

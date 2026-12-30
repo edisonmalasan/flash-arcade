@@ -2,6 +2,7 @@ import type { CatalogTitleSummary } from "@flash-arcade/shared";
 import { describe, expect, it } from "vitest";
 import {
   canPlayerLaunchTitle,
+  featuredTitle,
   filterCatalogTitles,
   selectPreferredChannel,
 } from "../catalog-helpers.js";
@@ -42,9 +43,7 @@ describe("@flash-arcade/web catalog helpers", () => {
 
   it("prefers Web when available and falls back to Desktop", () => {
     expect(selectPreferredChannel(sampleTitle())).toBe("Web");
-    expect(
-      selectPreferredChannel(sampleTitle({ deliveryChannels: ["Desktop"] })),
-    ).toBe("Desktop");
+    expect(selectPreferredChannel(sampleTitle({ deliveryChannels: ["Desktop"] }))).toBe("Desktop");
   });
 
   it("filters titles by Delivery Channel", () => {
@@ -55,5 +54,40 @@ describe("@flash-arcade/web catalog helpers", () => {
     expect(filterCatalogTitles(list, "Web").map((t) => t.slug)).toEqual(["web-only"]);
     expect(filterCatalogTitles(list, "Desktop").map((t) => t.slug)).toEqual(["desktop-only"]);
     expect(filterCatalogTitles(list, "All")).toHaveLength(2);
+  });
+});
+
+describe("Arcade Floor", () => {
+  const desktop = sampleTitle({
+    slug: "social-empires",
+    name: "Social Empires",
+    deliveryChannels: ["Desktop"],
+  });
+  const offline = sampleTitle({ slug: "offline", effectiveAvailability: "Offline" });
+  const deferred = sampleTitle({ slug: "car-town", tier: 3, wave: "deferred" });
+  const web = sampleTitle();
+  const titles = [deferred, desktop, offline, web];
+
+  it("combines trimmed, case-insensitive Title searches with Delivery Channels", () => {
+    expect(filterCatalogTitles(titles, "Desktop", "  sOcIaL ")).toEqual([desktop]);
+    expect(filterCatalogTitles(titles, "All", "social-empires")).toEqual([desktop]);
+    expect(filterCatalogTitles(titles, "Web", "Social")).toEqual([]);
+    expect(filterCatalogTitles(titles, "Android")).toEqual([]);
+  });
+
+  it("prefers an Online Web Title and respects explicit inspection", () => {
+    expect(featuredTitle(titles)).toBe(web);
+    expect(featuredTitle(titles, "offline")).toBe(offline);
+    expect(featuredTitle([offline, desktop], "missing")).toBe(desktop);
+    expect(featuredTitle([offline])).toBe(offline);
+    expect(featuredTitle([])).toBeUndefined();
+  });
+
+  it("never launches deferred Titles, even with an availability override", () => {
+    expect(canPlayerLaunchTitle(deferred, "Admin")).toBe(false);
+    expect(canPlayerLaunchTitle({ ...deferred, desiredAvailability: "Maintenance" }, "Moderator")).toBe(
+      false,
+    );
+    expect(canPlayerLaunchTitle(sampleTitle({ deliveryChannels: [] }))).toBe(false);
   });
 });
