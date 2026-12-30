@@ -1,0 +1,15 @@
+{
+  "titleSlug": "car-town",
+  "storageEnvVar": "FA_ASSET_CDN_BASE_URL",
+  "assets": [
+    {
+      "id": "no-external-assets",
+      "targetPath": "car-town/none.txt",
+      "sourceUrl": "car-town/none.txt",
+      "sha256": "PENDING_PROVISION",
+      "kind": "other",
+      "required": false,
+      "notes": "Placeholder. All art is procedural Canvas and all sound is synthesized; nothing is downloaded."
+    }
+  ]
+}

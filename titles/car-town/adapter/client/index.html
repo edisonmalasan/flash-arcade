@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Torque Yard</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <header>
+    <h1>Torque<span>Yard</span></h1>
+    <dl class="hud">
+      <div><dt>Coins</dt><dd id="coins">–</dd></div>
+      <div><dt>Tokens</dt><dd id="tokens">–</dd></div>
+      <div class="level"><dt>Level <b id="level">1</b></dt><dd><progress id="xp" max="1" value="0"></progress></dd></div>
+    </dl>
+    <button id="mute" type="button" aria-pressed="false">Sound on</button>
+  </header>
+  <nav id="tabs">
+    <button type="button" data-tab="garage" aria-current="page">Garage</button>
+    <button type="button" data-tab="cars">Showroom</button>
+    <button type="button" data-tab="tune">Tune shop</button>
+    <button type="button" data-tab="race">Drag race</button>
+    <button type="button" data-tab="friends">Friends</button>
+    <button type="button" data-tab="settings">Settings</button>
+  </nav>
+  <main>
+    <div id="stage">
+      <canvas id="scene" width="1100" height="680" aria-label="Garage bay"></canvas>
+      <div id="popup" hidden></div>
+      <div id="pedals" hidden>
+        <button id="go" type="button">GO <small>Space</small></button>
+        <button id="shift" type="button">SHIFT <small>Space</small></button>
+      </div>
+    </div>
+    <p id="hint">Loading the yard…</p>
+    <section id="panel" hidden></section>
+  </main>
+  <p id="toast" role="status"></p>
+</body>
+</html>

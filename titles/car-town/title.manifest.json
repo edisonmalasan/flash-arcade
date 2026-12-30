@@ -1,0 +1,39 @@
+{
+  "slug": "car-town",
+  "name": "Torque Yard",
+  "tier": 3,
+  "wave": "v1",
+  "upstream": {
+    "repo": "https://github.com/flash-arcade/clean-room-html5",
+    "pinnedCommit": "clean-room-v1",
+    "license": "MIT"
+  },
+  "runtime": {
+    "clientRuntimes": ["Native HTML5"],
+    "deliveryChannels": ["Web", "Android"],
+    "desktopRunner": "none",
+    "androidRunner": "ruffle-webview"
+  },
+  "social": { "projectionMode": "friend_filtered", "multiCharacterSlots": false },
+  "service": {
+    "composeService": "title-car-town",
+    "internalHost": "title-car-town",
+    "internalPort": 5060,
+    "healthPath": "/health",
+    "entryPath": "/",
+    "persistenceEngine": "sqlite-wal"
+  },
+  "adminGrants": {
+    "supported": true,
+    "endpoint": "/_fa/internal/admin-grant",
+    "activeSessionPolicy": "revoke_before_grant",
+    "requiresCharacterId": false,
+    "resources": [
+      { "key": "coins", "label": "Coins", "kind": "currency", "minAmount": 1, "maxAmount": 100000, "maxTotalBalance": 100000000, "requiresItemId": false, "requiresCharacterId": false, "description": "Adds garage Coins without touching progression." },
+      { "key": "tokens", "label": "Tokens", "kind": "tokens", "minAmount": 1, "maxAmount": 1000, "maxTotalBalance": 100000, "requiresItemId": false, "requiresCharacterId": false, "description": "Adds rush Tokens without touching progression." }
+    ],
+    "excludedFields": ["xp", "level", "cars", "upgrades", "racesWon", "jobs"],
+    "safetyNotes": "Atomic SQLite transaction with a durable grantId receipt. All balances are server-owned."
+  },
+  "testing": { "command": "node --test titles/car-town/tests/*.test.mjs" }
+}
