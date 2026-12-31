@@ -38,6 +38,17 @@ export const emailVerifications = pgTable("email_verifications", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const passwordResets = pgTable("password_resets", {
+  token: text("token").primaryKey(),
+  playerId: uuid("player_id")
+    .notNull()
+    .unique()
+    .references(() => players.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const friendRequests = pgTable("friend_requests", {
   id: uuid("id").defaultRandom().primaryKey(),
   fromPlayerId: uuid("from_player_id")

@@ -154,6 +154,76 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+describe("AdminPanel moderation", () => {
+  async function mount(adminId: string) {
+    const api: HubApi = {
+      ...hubApi,
+      searchAdminPlayers: async () => ({ players: [targetPlayer] }),
+      getTitleGrantCapabilities: async (slug) => capsBySlug[slug]!,
+      listAdminGrants: async () => ({ grants: [] }),
+      listAuditLogs: vi.fn(async () => ({ logs: [{
+        id: "id", actorPlayerId: adminId, actorUsername: "operator", action: "player.banned",
+        targetType: "player", targetId: targetPlayer.id, metadata: { reason: "Spam reports" },
+        createdAt: targetPlayer.createdAt,
+      }] })),
+      banPlayer: vi.fn(async () => ({ player: { ...targetPlayer, banned: true } })),
+      unbanPlayer: vi.fn(async () => ({ player: targetPlayer })),
+      setPlayerRole: vi.fn(async (_id, role) => ({ player: { ...targetPlayer, role } })),
+      revokePlayerTitleSession: vi.fn(async () => ({ ok: true as const, revoked: true })),
+    };
+    await render(
+      <HubContext.Provider value={{ api, hostMode: "web" }}>
+        <AdminPanel adminId={adminId} titles={sampleTitles.filter((title) => capsBySlug[title.slug])}
+          onTitlesChanged={async () => {}} onStatus={() => {}} onError={() => {}} />
+      </HubContext.Provider>,
+    );
+    await act(async () => container.querySelector<HTMLButtonElement>(".player-row button")!.click());
+    return api;
+  }
+
+  function action(label: string) {
+    return Array.from(container.querySelectorAll<HTMLButtonElement>(".moderation button"))
+      .find((button) => button.textContent === label)!;
+  }
+
+  it("validates reasons, updates player status and roles, and revokes sessions independently of grant policy", async () => {
+    const api = await mount("operator-id");
+    const reason = container.querySelector<HTMLInputElement>(".moderation input")!;
+    await act(async () => setNativeValue(reason, "  ab "));
+    expect(action("Ban").disabled).toBe(true);
+    await act(async () => setNativeValue(reason, " Spam reports "));
+    await act(async () => action("Ban").click());
+    expect(api.banPlayer).toHaveBeenCalledWith(targetPlayer.id, "Spam reports");
+    expect(container.querySelector(".player-row")?.textContent).toContain("Banned");
+    await act(async () => action("Unban").click());
+    expect(api.unbanPlayer).toHaveBeenCalledWith(targetPlayer.id);
+    expect(container.querySelector(".player-row")?.textContent).not.toContain("Banned");
+    const role = container.querySelector<HTMLSelectElement>(".moderation select")!;
+    await act(async () => setNativeValue(role, "Moderator"));
+    await act(async () => action("Set role").click());
+    expect(api.setPlayerRole).toHaveBeenCalledWith(targetPlayer.id, "Moderator");
+    expect(container.querySelector(".player-row")?.textContent).toContain("Moderator");
+    const title = container.querySelector<HTMLSelectElement>('[aria-label="Grant Title"]')!;
+    await act(async () => setNativeValue(title, "backyard-monsters"));
+    await act(async () => action("Revoke active Title Session").click());
+    expect(api.revokePlayerTitleSession).toHaveBeenCalledWith(targetPlayer.id, "backyard-monsters");
+    expect(container.querySelector('a[href="#audit-log"]')).toBeTruthy();
+    const audit = container.querySelector("#audit-log")!;
+    expect(audit.textContent).toContain("operator");
+    expect(audit.textContent).toContain("Spam reports");
+    expect(audit.textContent).toContain("player.banned");
+    await act(async () => audit.querySelector("button")!.click());
+    expect(api.listAuditLogs).toHaveBeenCalledTimes(6);
+  });
+
+  it("disables self-ban and self-demotion", async () => {
+    await mount(targetPlayer.id);
+    expect(action("Ban").disabled).toBe(true);
+    expect(container.querySelector<HTMLSelectElement>(".moderation select")!.disabled).toBe(true);
+    expect(action("Set role").disabled).toBe(true);
+  });
+});
+
 describe("AdminPanel set-mode level configuration", () => {
   it("switches to level configuration UI, submits exact level, and formats receipt and audit row", async () => {
     const auditLog: AdminGrantAuditRecord[] = [];
@@ -184,6 +254,7 @@ describe("AdminPanel set-mode level configuration", () => {
 
     const api: HubApi = {
       ...hubApi,
+      listAuditLogs: async () => ({ logs: [] }),
       searchAdminPlayers: vi.fn(async () => ({ players: [targetPlayer] })),
       listAdminGrants: vi.fn(async () => ({ grants: [...auditLog] })),
       getTitleGrantCapabilities: vi.fn(async (slug) => capsBySlug[slug] ?? capsBySlug["social-wars"]!),
@@ -198,6 +269,7 @@ describe("AdminPanel set-mode level configuration", () => {
     await render(
       <HubContext.Provider value={{ api, hostMode: "web" }}>
         <AdminPanel
+          adminId="33333333-3333-4333-8333-333333333333"
           titles={swFirstTitles}
           onTitlesChanged={async () => {}}
           onStatus={() => {}}

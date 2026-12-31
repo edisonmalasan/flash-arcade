@@ -82,6 +82,36 @@ export const LoginInputSchema = z.object({
 });
 export type LoginInput = z.infer<typeof LoginInputSchema>;
 
+export const ResendVerificationInputSchema = LoginInputSchema.pick({ identifier: true });
+export const ForgotPasswordInputSchema = LoginInputSchema.pick({ identifier: true });
+export const ResetPasswordInputSchema = z.object({
+  token: z.string().trim().min(16).max(256),
+  newPassword: PasswordSchema,
+});
+export const ChangePasswordInputSchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: PasswordSchema,
+});
+export type ResendVerificationInput = z.infer<typeof ResendVerificationInputSchema>;
+export type ForgotPasswordInput = z.infer<typeof ForgotPasswordInputSchema>;
+export type ResetPasswordInput = z.infer<typeof ResetPasswordInputSchema>;
+export type ChangePasswordInput = z.infer<typeof ChangePasswordInputSchema>;
+
+export const SetPlayerRoleInputSchema = z.object({ role: PlayerRoleSchema });
+export type SetPlayerRoleInput = z.infer<typeof SetPlayerRoleInputSchema>;
+
+export const AdminAuditLogRecordSchema = z.object({
+  id: z.string().uuid(),
+  actorPlayerId: z.string().uuid().nullable(),
+  actorUsername: z.string().nullable(),
+  action: z.string(),
+  targetType: z.string(),
+  targetId: z.string(),
+  metadata: z.record(z.string(), z.unknown()),
+  createdAt: z.string(),
+});
+export type AdminAuditLogRecord = z.infer<typeof AdminAuditLogRecordSchema>;
+
 export const PlayerPublicSchema = z.object({
   id: z.string().uuid(),
   username: z.string(),

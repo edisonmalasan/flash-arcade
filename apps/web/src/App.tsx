@@ -33,7 +33,11 @@ const pageHeadings = {
   admin: "Admin operations",
   launcher: "Launcher settings",
 };
-const authHeadings = { login: "Sign in", signup: "Register", verify: "Verify email" };
+const authHeadings: Record<AuthMode, string> = {
+  login: "Sign in", signup: "Register", verify: "Verify email",
+  "forgot-password": "Forgot password?", "reset-password": "Reset password",
+  "resend-verification": "Resend verification",
+};
 
 export function App() {
   const { api: hubApi, hostMode, bridge } = useHub();
@@ -111,7 +115,8 @@ export function App() {
 
   function checkIn(mode: AuthMode, message?: string, returnTo?: ReturnTo) {
     const destination = returnTo ?? (route.tab === "auth" ? route.returnTo : route.tab === "downloads" ? { tab: "downloads", target: route.target } as const : undefined);
-    navigate({ tab: "auth", mode, returnTo: destination }, route.tab === "auth" && route.mode === "verify" && mode === "login");
+    const replaceToken = route.tab === "auth" && (route.mode === "verify" || route.mode === "reset-password");
+    navigate({ tab: "auth", mode, returnTo: destination }, replaceToken);
     if (message) notify(message);
   }
 
@@ -346,6 +351,14 @@ export function App() {
             turnstileSiteKey={config === undefined ? undefined : config?.turnstileSiteKey ?? null}
             setMode={(mode) => checkIn(mode)}
             onLogin={signedIn}
+            onPasswordReset={async () => {
+              if (player) {
+                await hubApi.getMe().catch(() => {
+                  setPlayer(null);
+                  setFriends(null);
+                });
+              }
+            }}
           />
         )}
         {tab === "friends" &&
@@ -369,6 +382,7 @@ export function App() {
         {tab === "admin" && player && player.role !== "Admin" && <main className="panel"><h2>Admin access required</h2></main>}
         {tab === "admin" && player?.role === "Admin" && titles && !offline && (
           <AdminPanel
+            adminId={player.id}
             titles={titles}
             onTitlesChanged={refreshTitles}
             onStatus={notify}

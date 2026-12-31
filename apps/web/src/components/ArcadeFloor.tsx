@@ -29,9 +29,9 @@ const introductions: Readonly<Record<string, string>> = {
   "millionaire-city": "Buy property and build your own city.",
   "wild-ones": "Take turns lining up shots against other Players in live matches.",
   "ninja-saga": "Train your shinobi, join a clan and duel other Players.",
-  "car-town": "A garage simulation planned for a later release.",
-  "tetris-battle": "A competitive stacking game planned for a later release.",
-  "neon-nights-club": "A nightclub simulation planned for a later release.",
+  "car-town": "Tune cars in your Torque Yard garage and hit the drag strip.",
+  "tetris-battle": "Battle in the two-minute stack arena or race the clock in Sprint 40L.",
+  "neon-nights-club": "Design an isometric nightclub and pack the dance floor with live DJ sets.",
 };
 
 function Status({ title }: { title: Title }) {

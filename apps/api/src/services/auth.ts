@@ -1,8 +1,10 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import {
   isTrustedEmailDomain,
+  type ChangePasswordInput,
   type PlayerPublic,
   type PlayerRole,
+  type ResetPasswordInput,
 } from "@flash-arcade/shared";
 import type { AppConfig } from "../env.js";
 import type {
@@ -15,7 +17,12 @@ import type {
 
 const PLATFORM_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 14; // 14 days
 const VERIFICATION_TTL_MS = 1000 * 60 * 60 * 24; // 24 hours
+const PASSWORD_RESET_TTL_MS = 1000 * 60 * 60;
 const BAN_SAVE_RETENTION_MS = 1000 * 60 * 60 * 24 * 30; // 30 days (ADR 0013)
+
+function resetTokenDigest(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
 
 export class DomainError extends Error {
   constructor(
@@ -108,6 +115,16 @@ export class AuthService {
       saveRetainedUntil: null,
     });
 
+    const verification = await this.createVerification(created);
+    await this.emailDelivery.sendVerificationEmail(verification);
+    return {
+      player: toPublicPlayer(created),
+      verificationSent: true,
+      ...(this.config.devExposeVerifyToken ? { devVerificationToken: verification.token } : {}),
+    };
+  }
+
+  private async createVerification(created: PlayerRecord) {
     const token = randomBytes(24).toString("hex");
     await this.dataStore.createEmailVerification({
       token,
@@ -117,18 +134,108 @@ export class AuthService {
     });
 
     const verifyUrl = `${this.config.publicUrl.replace(/\/$/, "")}/verify?token=${encodeURIComponent(token)}`;
-    await this.emailDelivery.sendVerificationEmail({
-      to: created.email,
-      username: created.username,
-      token,
-      verifyUrl,
-    });
+    return { to: created.email, username: created.username, token, verifyUrl };
+  }
 
-    return {
-      player: toPublicPlayer(created),
-      verificationSent: true,
-      ...(this.config.devExposeVerifyToken ? { devVerificationToken: token } : {}),
-    };
+  private findAccount(identifier: string) {
+    const trimmed = identifier.trim();
+    return trimmed.includes("@")
+      ? this.dataStore.findPlayerByEmail(trimmed)
+      : this.dataStore.findPlayerByUsername(trimmed);
+  }
+
+  // Keep token storage and SMTP latency out of the public response path.
+  private async sendRecoveryEmail(issue: () => Promise<string | undefined>) {
+    const delivery = issue().catch(() => {
+      console.error("Account recovery email delivery failed.");
+      return undefined;
+    });
+    return this.config.devExposeVerifyToken ? await delivery : undefined;
+  }
+
+  async resendVerification(identifier: string) {
+    const response = { ok: true, verificationSent: true } as const;
+    const devVerificationToken = await this.sendRecoveryEmail(async () => {
+      const player = await this.findAccount(identifier);
+      if (!player || player.emailVerified) return;
+      const email = await this.createVerification(player);
+      await this.emailDelivery.sendVerificationEmail(email);
+      return email.token;
+    });
+    return devVerificationToken ? { ...response, devVerificationToken } : response;
+  }
+
+  async forgotPassword(identifier: string) {
+    const response = { ok: true } as const;
+    const devResetToken = await this.sendRecoveryEmail(async () => {
+      const player = await this.findAccount(identifier);
+      if (!player) return;
+      const token = randomBytes(32).toString("hex");
+      await this.dataStore.createPasswordReset({
+        token: resetTokenDigest(token),
+        playerId: player.id,
+        expiresAt: this.now() + PASSWORD_RESET_TTL_MS,
+        consumedAt: null,
+      });
+      const resetUrl = `${this.config.publicUrl.replace(/\/$/, "")}/reset-password?token=${token}`;
+      await this.emailDelivery.sendPasswordResetEmail({
+        to: player.email, username: player.username, token, resetUrl,
+      });
+      return token;
+    });
+    return devResetToken ? { ...response, devResetToken } : response;
+  }
+
+  async resetPassword({ token, newPassword }: ResetPasswordInput) {
+    const reset = await this.dataStore.consumePasswordReset(resetTokenDigest(token), this.now());
+    if (!reset || !(await this.dataStore.updatePlayerPassword(reset.playerId, hashPassword(newPassword)))) {
+      throw new DomainError(400, "INVALID_RESET_TOKEN", "Reset token is invalid or expired.");
+    }
+    const { playerId } = reset;
+    await Promise.all([
+      this.ephemeralStore.revokeAllPlatformSessionsForPlayer(playerId),
+      this.ephemeralStore.revokeAllTitleSessionsForPlayer(playerId),
+      this.dataStore.recordAuditLog({
+        actorPlayerId: playerId, action: "auth.password_reset", targetType: "player", targetId: playerId,
+      }),
+    ]);
+    return { ok: true };
+  }
+
+  async changePassword(player: PlayerRecord, { currentPassword, newPassword }: ChangePasswordInput) {
+    if (!verifyPassword(currentPassword, player.passwordHash) ||
+        !(await this.dataStore.updatePlayerPassword(player.id, hashPassword(newPassword), player.passwordHash))) {
+      throw new DomainError(400, "INVALID_CURRENT_PASSWORD", "Current password is incorrect.");
+    }
+    await this.dataStore.recordAuditLog({
+      actorPlayerId: player.id, action: "auth.password_changed", targetType: "player", targetId: player.id,
+    });
+    return { ok: true };
+  }
+
+  async setPlayerRole(actor: PlayerRecord, playerId: string, role: PlayerRole) {
+    if (actor.role !== "Admin") throw new DomainError(403, "FORBIDDEN", "Admin role required.");
+    if (actor.id === playerId && role !== "Admin") {
+      throw new DomainError(400, "CANNOT_DEMOTE_SELF", "You cannot demote yourself.");
+    }
+    const target = await this.dataStore.findPlayerById(playerId);
+    if (!target) throw new DomainError(404, "PLAYER_NOT_FOUND", "Player not found.");
+    if (target.role === role) return toPublicPlayer(target);
+    const updated = await this.dataStore.setPlayerRole(playerId, role);
+    if (!updated) throw new DomainError(404, "PLAYER_NOT_FOUND", "Player not found.");
+    await this.dataStore.recordAuditLog({
+      actorPlayerId: actor.id,
+      action: "player.role_changed",
+      targetType: "player",
+      targetId: playerId,
+      metadata: { previousRole: target.role, role },
+    });
+    return toPublicPlayer(updated);
+  }
+
+  async listAuditLogs(actor: PlayerRecord, limit: number) {
+    if (actor.role !== "Admin") throw new DomainError(403, "FORBIDDEN", "Admin role required.");
+    return this.dataStore.listAuditLogs(limit);
   }
 
   async ensureSeedAdmin(): Promise<PlayerRecord | null> {
@@ -199,10 +306,7 @@ export class AuthService {
     identifier: string;
     password: string;
   }): Promise<{ player: PlayerPublic; sessionId: string }> {
-    const trimmed = input.identifier.trim();
-    const record = trimmed.includes("@")
-      ? await this.dataStore.findPlayerByEmail(trimmed)
-      : await this.dataStore.findPlayerByUsername(trimmed);
+    const record = await this.findAccount(input.identifier);
 
     if (!record || !verifyPassword(input.password, record.passwordHash)) {
       throw new DomainError(401, "INVALID_CREDENTIALS", "Invalid username/email or password.");
@@ -243,6 +347,9 @@ export class AuthService {
   async banPlayer(actor: PlayerRecord, targetPlayerId: string, reason: string): Promise<PlayerPublic> {
     if (actor.role !== "Admin" && actor.role !== "Moderator") {
       throw new DomainError(403, "FORBIDDEN", "Staff role required.");
+    }
+    if (actor.id === targetPlayerId) {
+      throw new DomainError(400, "CANNOT_BAN_SELF", "You cannot ban yourself.");
     }
     const retainUntil = new Date(this.now() + BAN_SAVE_RETENTION_MS).toISOString();
     const updated = await this.dataStore.setPlayerBan(targetPlayerId, true, reason, retainUntil);

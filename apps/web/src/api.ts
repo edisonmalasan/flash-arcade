@@ -1,4 +1,5 @@
 import type {
+  AdminAuditLogRecord,
   AdminGrantAuditRecord,
   AdminGrantRequestInput,
   CatalogTitleSummary,
@@ -6,6 +7,7 @@ import type {
   FriendsOverview,
   LaunchResponse,
   PlayerPublic,
+  PlayerRole,
   TitleAdminGrantsConfig,
   TitleAvailability,
 } from "@flash-arcade/shared";
@@ -89,6 +91,22 @@ export function createHubApi({ baseUrl = "", fetchImpl, desktopSession, clientMo
         method: "POST",
         body: JSON.stringify({ token }),
       }),
+    resendVerification: (identifier: string) =>
+      apiRequest<{ ok: true; verificationSent: true; devVerificationToken?: string }>(
+        "/api/auth/resend-verification", { method: "POST", body: JSON.stringify({ identifier }) },
+      ),
+    forgotPassword: (identifier: string) =>
+      apiRequest<{ ok: true; devResetToken?: string }>("/api/auth/forgot-password", {
+        method: "POST", body: JSON.stringify({ identifier }),
+      }),
+    resetPassword: (token: string, newPassword: string) =>
+      apiRequest<{ ok: true }>("/api/auth/reset-password", {
+        method: "POST", body: JSON.stringify({ token, newPassword }),
+      }),
+    changePassword: (currentPassword: string, newPassword: string) =>
+      apiRequest<{ ok: true }>("/api/auth/change-password", {
+        method: "POST", body: JSON.stringify({ currentPassword, newPassword }),
+      }),
     login: async (identifier: string, password: string) => {
       const { player, sessionToken } = await apiRequest<{ player: PlayerPublic; sessionToken?: string }>(
         "/api/auth/login",
@@ -157,6 +175,20 @@ export function createHubApi({ baseUrl = "", fetchImpl, desktopSession, clientMo
       }),
 
     // --- Admin endpoints ---
+    banPlayer: (playerId: string, reason: string) =>
+      apiRequest<{ player: PlayerPublic }>(`/api/admin/players/${encodeURIComponent(playerId)}/ban`, {
+        method: "POST", body: JSON.stringify({ reason }),
+      }),
+    unbanPlayer: (playerId: string) =>
+      apiRequest<{ player: PlayerPublic }>(`/api/admin/players/${encodeURIComponent(playerId)}/unban`, {
+        method: "POST", body: "{}",
+      }),
+    setPlayerRole: (playerId: string, role: PlayerRole) =>
+      apiRequest<{ player: PlayerPublic }>(`/api/admin/players/${encodeURIComponent(playerId)}/role`, {
+        method: "PATCH", body: JSON.stringify({ role }),
+      }),
+    listAuditLogs: (limit = 50) =>
+      apiRequest<{ logs: AdminAuditLogRecord[] }>(`/api/admin/audit-logs?limit=${limit}`),
     setTitleAvailability: (slug: string, availability: TitleAvailability, reason?: string) =>
       apiRequest<{ title: CatalogTitleSummary }>(
         `/api/admin/titles/${encodeURIComponent(slug)}/availability`,

@@ -1,6 +1,6 @@
 import net from "node:net";
 import tls from "node:tls";
-import type { EmailDelivery } from "./interfaces.js";
+import type { EmailDelivery, PasswordResetEmail } from "./interfaces.js";
 
 export interface SmtpConfig {
   host: string;
@@ -68,6 +68,28 @@ export class SmtpEmailDelivery implements EmailDelivery {
     token: string;
     verifyUrl: string;
   }): Promise<void> {
+    return this.send(params, "Verify your Flash Arcade Player account", [
+      "Verify your Flash Arcade Player account to unlock all arcade cabinets:",
+      params.verifyUrl,
+      "",
+      `Verification token: ${params.token}`,
+      "",
+      "If you did not sign up for Flash Arcade, you can safely ignore this message.",
+    ]);
+  }
+
+  async sendPasswordResetEmail(params: PasswordResetEmail): Promise<void> {
+    return this.send(params, "Reset your Flash Arcade password", [
+      "Use this link within one hour to reset your password:",
+      params.resetUrl,
+      "",
+      `Reset token: ${params.token}`,
+      "",
+      "If you did not request a password reset, you can ignore this message.",
+    ]);
+  }
+
+  private async send(params: { to: string; username: string }, subject: string, lines: string[]) {
     const connectSocket = (): Promise<net.Socket | tls.TLSSocket> =>
       new Promise((resolve, reject) => {
         const socket = this.config.secure
@@ -117,18 +139,13 @@ export class SmtpEmailDelivery implements EmailDelivery {
       const bodyLines = [
         `From: Flash Arcade <${fromAddr}>`,
         `To: ${toAddr}`,
-        "Subject: Verify your Flash Arcade Player account",
+        `Subject: ${subject}`,
         "MIME-Version: 1.0",
         "Content-Type: text/plain; charset=utf-8",
         "",
         `Hello ${safeUsername},`,
         "",
-        "Verify your Flash Arcade Player account to unlock all arcade cabinets:",
-        params.verifyUrl,
-        "",
-        `Verification token: ${params.token}`,
-        "",
-        "If you did not sign up for Flash Arcade, you can safely ignore this message.",
+        ...lines,
         ".",
       ];
       await sendCommand(socket, bodyLines.join("\r\n"), [250]);
