@@ -16,20 +16,25 @@ Caddy redeems Launch Tickets at the Core API and blocks public health probes. It
 
 ## Progress-safe Admin Grants
 
-Only the two top-level balances in the native MongoDB `users` document qualify. At 94c6a6b, `shared/profile.js` initializes gold to 200 and treats to 15. The lobby purchases in `game/handler.js` and match settlement in `game/slot.js` use these independently of XP. Both ceilings leave room for subsequent rewards within signed AS3 32-bit integers. A grant exceeding a limit fails in full.
+Grants apply to existing MongoDB `users` documents. At 94c6a6b, `shared/profile.js` initializes gold to 200 and treats to 15. The lobby purchases in `game/handler.js` and match settlement in `game/slot.js` use these independently of XP. Both currency ceilings leave room for subsequent rewards within signed AS3 32-bit integers. A grant exceeding a limit fails in full.
 
 | Resource | Per grant | Maximum resulting balance |
 | --- | ---: | ---: |
-| Gold (`gold`) | 1–10,000 | 1,000,000 |
-| Treats (`treats`) | 1–100 | 10,000 |
+| Gold (`gold`) | Add 1–10,000,000 | 100,000,000 |
+| Treats (`treats`) | Add 1–10,000,000 | 100,000,000 |
+| Player Level (`level`) | Set 1–999 | 999 |
 
-There is no standalone coins field. Pet gold tracks earnings. Stat points and the compact st field are coupled to stat allocation. The allowlist excludes both, plus XP, level, tutorials, quests, login streak, skills, pets, combat stats, medals, weapons, durability, food, inventory, maps, flags, memberships, promotions, gift timers, match state and transaction history. See `adminGrants.excludedFields` in the Title manifest. No item or character IDs are accepted.
+The engine derives Player Level from XP. New saves store zero for both fields and start at playable level 1. The receipt reports the level derived from the previous XP because match rewards can leave the stored level stale. Setting a level replaces both fields and discards progress within the level, even when setting the same level. It does not award items or change pets or stats.
+
+The first 100 XP thresholds in `adapter/levels.mjs` come from the v26 `assets/json/Levels.dat` catalog. The pinned `shared/levels.js` adds 5,580 XP per level after level 100 (167,497 XP). Level 999 starts at 5,183,917 XP. At 5,189,497 XP the engine jumps directly to 1001, so 999 ends the contiguous admin range. Recheck these thresholds when changing the catalog or server pin.
+
+There is no standalone coins field. Pet gold tracks earnings. Stat points and the compact st field are coupled to stat allocation. The allowlist excludes both, plus raw XP, tutorials, quests, login streak, skills, pets, combat stats, medals, weapons, durability, food, inventory, maps, flags, memberships, promotions, gift timers, match state and transaction history. See `adminGrants.excludedFields` in the Title manifest. No item or character IDs are accepted.
 
 The Core API audits requests and checks the Title Session under `reject_if_active`. Caddy blocks public `/_fa/internal*`. Internal POST `/_fa/internal/admin-grant` verifies the shared Admin Grant HMAC and strict request schema. A missing save returns 404. The adapter also returns 409 while any bridge for the target is open. Closing a tab may leave the Core Title Session active until revoked or expired.
 
 Lobby and game clients cache balances. Disconnect removes clients without an unconditional profile flush, but `persistLobbyPlayer` can start asynchronous whole-profile saves and match settlement has a snapshot fallback. The patch compares the last grant marker on those writes. An old snapshot cannot overwrite a newer credit. Normal purchase debits and match rewards use atomic increments. The adapter queues grants with launches and resets and blocks upgrades during the write.
 
-A single journaled MongoDB update checks the numeric profile ID, prior balance and unused grant ID, increments the currency, appends a receipt and advances the marker. A unique sparse index prevents reuse across Players. Exact retries return the original before/after values even after a reset, which retains receipts. Conflicting retries return 409. Keep one web replica.
+A single journaled MongoDB update checks the numeric profile ID, prior balance (both level and XP for level changes) and unused grant ID. It increments the currency or sets level and XP, appends a receipt and advances the marker. A unique sparse index prevents reuse across Players. Exact retries return the original before/after values even after a reset, which retains receipts. Conflicting retries return 409. Keep one web replica.
 
 ## Local Node 26 runner
 
