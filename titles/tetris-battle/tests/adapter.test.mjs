@@ -271,3 +271,29 @@ test("frame-ancestors CSP defaults to 'none' and strictly validates FA_HUB_ORIGI
     assert.match(await cspFor(bad), /frame-ancestors 'none'/, JSON.stringify(bad));
   }
 });
+
+test("only authenticated static files support conditional GET", async (t) => {
+  const { base } = await boot(t);
+  const headers = signed(alice);
+  for (const path of ["/style.css", "/engine.js", "/app.js", "/favicon.ico"]) {
+    const asset = await fetch(base + path, { headers });
+    assert.equal(asset.status, 200);
+    assert.equal(asset.headers.get("cache-control"), "private, no-cache");
+    const tag = asset.headers.get("etag");
+    assert.ok(tag);
+    assert.ok((await asset.text()).length);
+    const cached = await fetch(base + path, { headers: { ...headers, "If-None-Match": '"old", W/' + tag } });
+    assert.equal(cached.status, 304);
+    assert.equal(cached.headers.get("etag"), tag);
+    assert.equal(await cached.text(), "");
+    const denied = await fetch(base + path, { headers: { "If-None-Match": tag } });
+    assert.equal(denied.status, 401);
+    assert.match(denied.headers.get("cache-control"), /no-store/);
+  }
+  for (const path of ["/", "/health", "/api/profile", "/_fa/internal/admin-grant"]) {
+    const response = await fetch(base + path, { headers: { ...headers, "If-None-Match": "*" } });
+    assert.notEqual(response.status, 304);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    assert.equal(response.headers.get("etag"), null);
+  }
+});

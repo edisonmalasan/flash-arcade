@@ -28,12 +28,30 @@ const MOODS = ["♪", "♥", "★", "🍸", "♫"];
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 export function createScene(canvas) {
-  const ctx = canvas.getContext("2d");
+  let ctx = canvas.getContext("2d");
+
+  // Keep all drawing in scene coordinates, even for small cached sprites.
+  function layer(width, height, paint, x = 0, y = 0) {
+    const buffer = document.createElement("canvas");
+    buffer.width = width;
+    buffer.height = height;
+    const target = ctx;
+    ctx = buffer.getContext("2d");
+    ctx.translate(-x, -y);
+    paint();
+    ctx = target;
+    return buffer;
+  }
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let layout = [];
   let crowd = 0;
   let clubbers = [];
   let floaters = [];
+  let floor = [];
+  let objects = [];
+  let stars;
+  const occupied = new Uint8Array(GRID * GRID);
+  const ordered = [];
 
   function path(points, fill, stroke, lineWidth = 1) {
     ctx.beginPath();
@@ -73,7 +91,7 @@ export function createScene(canvas) {
     ctx.fill();
   }
 
-  function glow(x, y, radius, color) {
+  function paintGlow(x, y, radius, color) {
     const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
     gradient.addColorStop(0, color);
     gradient.addColorStop(1, "transparent");
@@ -81,7 +99,13 @@ export function createScene(canvas) {
     ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   }
 
-  function room(beat, pulse) {
+  const pink = layer(72, 72, () => paintGlow(36, 36, 36, "#ff3d9a99"));
+  const amber = layer(72, 72, () => paintGlow(36, 36, 36, "#ffb13b88"));
+  function glow(x, y, radius, sprite) {
+    ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
+  }
+
+  function room() {
     const back = ctx.createLinearGradient(0, 0, 0, HEIGHT);
     back.addColorStop(0, "#1c1220");
     back.addColorStop(1, "#0c0a0f");
@@ -109,7 +133,7 @@ export function createScene(canvas) {
     ctx.lineWidth = 4;
     ctx.strokeStyle = "#ff3d9a";
     ctx.shadowColor = "#ff3d9a";
-    ctx.shadowBlur = 10 + pulse * 14;
+    ctx.shadowBlur = 16;
     ctx.beginPath();
     ctx.moveTo(...up(left, WALL - 6));
     ctx.lineTo(...up(top, WALL - 6));
@@ -127,17 +151,6 @@ export function createScene(canvas) {
     ctx.restore();
     ctx.shadowBlur = 0;
 
-    // Equalizer on the right wall
-    ctx.save();
-    ctx.translate(...up(iso(7.2, 0), 30));
-    ctx.transform(1, HALF_H / HALF_W, 0, 1, 0, 0);
-    for (let i = 0; i < 13; i++) {
-      const height = 14 + Math.abs(Math.sin(i * 1.7 + Math.floor(beat * 2))) * 46 * (0.5 + pulse / 2);
-      ctx.fillStyle = DANCE[i % DANCE.length];
-      ctx.fillRect(i * 12, -height, 8, height);
-    }
-    ctx.restore();
-
     // Floor slab
     path([left, bottom, [bottom[0], bottom[1] + 16], [left[0], left[1] + 16]], "#1a141d");
     path([bottom, right, [right[0], right[1] + 16], [bottom[0], bottom[1] + 16]], "#120e15");
@@ -148,31 +161,59 @@ export function createScene(canvas) {
     }
   }
 
+  function equalizer(beat, pulse) {
+    // Equalizer on the right wall
+    ctx.save();
+    ctx.translate(ORIGIN_X + 7.2 * HALF_W, ORIGIN_Y + 7.2 * HALF_H - 30);
+    ctx.transform(1, HALF_H / HALF_W, 0, 1, 0, 0);
+    for (let i = 0; i < 13; i++) {
+      const height = 14 + Math.abs(Math.sin(i * 1.7 + Math.floor(beat * 2))) * 46 * (0.5 + pulse / 2);
+      ctx.fillStyle = DANCE[i % DANCE.length];
+      ctx.fillRect(i * 12, -height, 8, height);
+    }
+    ctx.restore();
+  }
+
+  // Build the tile geometry once per layout, including the larger upgrade halo.
+  function tilePath(item, inset) {
+    const shape = new Path2D();
+    for (const [x, y] of diamond(item.x, item.y, inset)) shape.lineTo(x, y);
+    shape.closePath();
+    return shape;
+  }
+
   function danceTile(item, beat, pulse, dropping) {
     const speed = dropping && !calm ? 2 : 1;
     const color = DANCE[(item.x + item.y * 2 + Math.floor(beat * speed)) % DANCE.length];
     const light = 0.35 + 0.45 * (calm ? 0.5 : pulse) + 0.06 * item.level;
     // A flat halo instead of shadowBlur, which is too slow with 64 tiles.
     ctx.globalAlpha = light * 0.25;
-    path(diamond(item.x, item.y, -0.04 * item.level), color);
+    ctx.fillStyle = color;
+    ctx.fill(item.halo);
     ctx.globalAlpha = light;
-    path(diamond(item.x, item.y, 0.07), color);
+    ctx.fill(item.tile);
     ctx.globalAlpha = 1;
-    path(diamond(item.x, item.y, 0.07), null, "#ffffff55");
+    ctx.strokeStyle = "#ffffff55";
+    ctx.lineWidth = 1;
+    ctx.stroke(item.tile);
   }
 
   const furniture = {
-    speaker({ x, y }, beat, pulse) {
+    speaker({ x, y }) {
       box(x + 0.2, y + 0.2, 0.6, 0.6, 0, 62, "#3a333f", "#221d27", "#17131b");
+    },
+    cones({ x, y }, pulse) {
       for (const [z, r] of [[18, 10], [45, 6]]) {
         const [px, py] = iso(x + 0.5, y + 0.8, z);
         disc(px, py, r + pulse * 2, r + pulse * 2, "#0b090d");
         disc(px, py, r * 0.45 + pulse * 2, r * 0.45 + pulse * 2, "#ffb13b");
       }
     },
-    bar({ x, y, level }, beat) {
+    bartender({ x, y }, beat) {
       const [bx, by] = iso(x + 0.35, y + 0.3, 30);
       person(bx, by + 4, { shirt: "#f4f1ea", hair: "#1d1412", skin: SKIN[1] }, Math.sin(beat * Math.PI) * 1.5);
+    },
+    bar({ x, y, level }) {
       for (let i = 0; i < 2 + level; i++) {
         const [px, py] = iso(x + 0.1 + i * 0.16, y + 0.05, 34);
         ctx.fillStyle = DANCE[i % DANCE.length];
@@ -195,10 +236,14 @@ export function createScene(canvas) {
       ctx.fillStyle = "#1f6f50";
       ctx.fillRect(tx - 2, ty - 16, 5, 14);
     },
-    laser({ x, y, level }, beat, pulse, dropping) {
+    laser({ x, y }) {
       box(x + 0.42, y + 0.42, 0.16, 0.16, 0, 70, "#77707f", "#4a4450", "#332f39");
       const [px, py] = iso(x + 0.5, y + 0.5, 76);
       disc(px, py, 9, 9, "#d9d4e0");
+    },
+    beams({ x, y, level }, beat, pulse, dropping) {
+      const px = ORIGIN_X + (x - y) * HALF_W;
+      const py = ORIGIN_Y + (x + y + 1) * HALF_H - 76;
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       ctx.lineWidth = 2;
@@ -211,7 +256,7 @@ export function createScene(canvas) {
         ctx.stroke();
       }
       ctx.restore();
-      glow(px, py, 24 + pulse * 10, "#ff3d9a99");
+      glow(px, py, 24 + pulse * 10, pink);
     },
     bouncer({ x, y }, beat) {
       const [px, py] = iso(x + 0.5, y + 0.55);
@@ -243,7 +288,7 @@ export function createScene(canvas) {
         disc(rx, ry, 3, 1.5, "#ff3d9a");
       }
       const [fx, fy] = iso(x + 0.5, y + 0.97, 14);
-      glow(fx, fy, 22 + pulse * 14, "#ffb13b88");
+      glow(fx, fy, 22 + pulse * 14, amber);
     },
   };
 
@@ -265,7 +310,7 @@ export function createScene(canvas) {
 
   // ---- clubbers ----
 
-  const blocked = (x, y) => layout.some((item) => item.x === x && item.y === y && item.type !== "dancefloor");
+  const blocked = (x, y) => occupied[y * GRID + x];
   const inside = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID;
   const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -303,7 +348,6 @@ export function createScene(canvas) {
     const roll = Math.random();
     let goal = null;
     let activity = "idle";
-    const floor = layout.filter((item) => item.type === "dancefloor");
     const spots = (type) => layout.filter((item) => item.type === type).flatMap((item) =>
       NEIGHBORS.map(([dx, dy]) => ({ x: item.x + dx, y: item.y + dy })))
       .filter((tile) => inside(tile.x, tile.y) && !blocked(tile.x, tile.y));
@@ -364,7 +408,8 @@ export function createScene(canvas) {
         guest.moodTime = show ? 2 : 1 + Math.random() * 5;
       }
     }
-    floaters = floaters.filter((floater) => (floater.age += dt) < 1.2);
+    for (const floater of floaters) floater.age += dt;
+    while (floaters.length && floaters[0].age >= 1.2) floaters.shift();
   }
 
   const feet = (guest) => iso(guest.x + 0.5, guest.y + 0.5);
@@ -374,7 +419,8 @@ export function createScene(canvas) {
   };
 
   function drawGuest(guest, beat, dropping) {
-    const [x, y] = feet(guest);
+    const x = ORIGIN_X + (guest.x - guest.y) * HALF_W;
+    const y = ORIGIN_Y + (guest.x + guest.y + 1) * HALF_H;
     const dancing = !guest.path.length && guest.activity === "dance";
     const wave = Math.sin(beat * Math.PI + guest.phase);
     const bounce = dancing ? Math.abs(wave) * (dropping ? 10 : 6) : guest.path.length ? Math.abs(wave) * 2 : 0;
@@ -399,9 +445,10 @@ export function createScene(canvas) {
     }
   }
 
-  function drawCoin(guest, beat) {
-    const [x, y] = coinPoint(guest, beat);
-    glow(x, y, 26, "#ffc34d99");
+  const backdrop = layer(WIDTH, HEIGHT, room);
+  const coin = layer(52, 52, () => {
+    const x = 26, y = 26;
+    paintGlow(x, y, 26, "#ffc34d99");
     disc(x, y, 11, 11, "#ffbe32");
     disc(x, y, 7.5, 7.5, "#ffe08a");
     ctx.fillStyle = "#8a5200";
@@ -409,12 +456,62 @@ export function createScene(canvas) {
     ctx.textAlign = "center";
     ctx.fillText("¢", x, y + 4);
     ctx.textAlign = "start";
+  });
+  const banner = layer(WIDTH, 70, () => {
+    ctx.textAlign = "center";
+    ctx.font = "700 34px Bahnschrift, 'Arial Narrow', sans-serif";
+    ctx.fillStyle = "#ffe1ef";
+    ctx.shadowColor = "#ff3d9a";
+    ctx.shadowBlur = 20;
+    ctx.fillText("HYPE DROP! DOUBLE TIPS", WIDTH / 2, 36);
+    ctx.shadowBlur = 0;
+  });
+  const depth = item => item.x + item.y;
+  const byDepth = (a, b) => depth(a) - depth(b);
+
+  function cacheObject(item) {
+    const [x, y] = iso(item.x, item.y);
+    const left = x - 48, top = y - 80;
+    const animated = item.type === "dj" || item.type === "bouncer";
+    const sprite = animated ? null : layer(96, 124, () => furniture[item.type](item), left, top);
+    return { item, sprite, left, top };
+  }
+
+  function rebuild() {
+    occupied.fill(0);
+    floor = [];
+    objects = [];
+    for (const item of layout) {
+      if (item.type === "dancefloor") {
+        floor.push({ ...item, halo: tilePath(item, -0.04 * item.level), tile: tilePath(item, 0.07) });
+      } else {
+        occupied[item.y * GRID + item.x] = 1;
+        objects.push(cacheObject(item));
+      }
+    }
+    objects.sort((a, b) => byDepth(a.item, b.item));
+    stars = layout.some(item => item.level > 1) && layer(WIDTH, HEIGHT, () => {
+      // Upgrade stars
+      ctx.font = "700 12px system-ui, sans-serif";
+      ctx.fillStyle = "#ffd36b";
+      ctx.textAlign = "center";
+      for (const item of layout) {
+        if (item.level > 1) ctx.fillText("★".repeat(item.level - 1), ...iso(item.x + 1, item.y + 1, 3));
+      }
+      ctx.textAlign = "start";
+    });
   }
 
   return {
     setClub(club) {
+      crowd = Math.min(28, club.crowd);
+      // State syncs and tip collections usually leave the layout unchanged.
+      if (layout.length === club.layout.length && layout.every((item, i) => {
+        const other = club.layout[i];
+        return item.type === other.type && item.x === other.x && item.y === other.y && item.level === other.level;
+      })) return;
       layout = club.layout;
-      crowd = club.crowd;
+      rebuild();
       for (const guest of clubbers) {
         if (blocked(Math.round(guest.x), Math.round(guest.y))) {
           Object.assign(guest, randomFreeTile(), { path: [], wait: 0 });
@@ -427,7 +524,10 @@ export function createScene(canvas) {
     },
     /** Put tip coins over `count` guests. */
     setCoins(count) {
-      let shown = clubbers.filter((guest) => guest.coin).length;
+      count = Math.min(count, 8);
+      let shown = 0;
+      for (const guest of clubbers) if (guest.coin) shown++;
+      if (shown === count) return;
       const bare = clubbers.filter((guest) => !guest.coin);
       while (shown < count && bare.length) {
         bare.splice(Math.floor(Math.random() * bare.length), 1)[0].coin = true;
@@ -455,13 +555,15 @@ export function createScene(canvas) {
       return { x, y };
     },
     float(x, y, text) {
+      if (floaters.length >= 32) floaters.shift();
       floaters.push({ x, y, text, age: 0 });
     },
     draw({ dt, beat, hover, preview, selected, dropping }) {
-      update(dt);
+      update(Math.max(0, Math.min(dt, 0.1)));
       const pulse = calm ? 0.3 : Math.max(0, 1 - (beat % 1) * 2.2);
-      room(beat, pulse);
-      for (const item of layout) if (item.type === "dancefloor") danceTile(item, beat, pulse, dropping);
+      ctx.drawImage(backdrop, 0, 0);
+      equalizer(beat, pulse);
+      for (const item of floor) danceTile(item, beat, pulse, dropping);
 
       if (selected) path(diamond(selected.x, selected.y, 0.02), "#ffb13b33", "#ffb13b", 3);
       if (hover) {
@@ -469,19 +571,25 @@ export function createScene(canvas) {
         path(diamond(hover.x, hover.y, 0.02), `${color}22`, color, 2);
       }
 
-      const sprites = layout.filter((item) => item.type !== "dancefloor")
-        .map((item) => ({ depth: item.x + item.y, draw: () => furniture[item.type](item, beat, pulse, dropping) }))
-        .concat(clubbers.map((guest) => ({ depth: guest.x + guest.y + 0.01, draw: () => drawGuest(guest, beat, dropping) })));
-      sprites.sort((a, b) => a.depth - b.depth).forEach((sprite) => sprite.draw());
-
-      // Upgrade stars
-      ctx.font = "700 12px system-ui, sans-serif";
-      ctx.fillStyle = "#ffd36b";
-      ctx.textAlign = "center";
-      for (const item of layout) {
-        if (item.level > 1) ctx.fillText("★".repeat(item.level - 1), ...iso(item.x + 1, item.y + 1, 3));
+      // Merge moving guests with the pre-sorted furniture. This preserves
+      // occlusion even as a guest moves behind a bar or a laser stand.
+      ordered.length = clubbers.length;
+      for (let i = 0; i < clubbers.length; i++) ordered[i] = clubbers[i];
+      ordered.sort(byDepth);
+      let cursor = 0;
+      for (const object of objects) {
+        const { item, sprite, left, top } = object;
+        while (cursor < ordered.length && depth(ordered[cursor]) + 0.01 < depth(item)) {
+          drawGuest(ordered[cursor++], beat, dropping);
+        }
+        if (item.type === "bar") furniture.bartender(item, beat);
+        if (sprite) ctx.drawImage(sprite, left, top);
+        else furniture[item.type](item, beat, pulse, dropping);
+        if (item.type === "laser") furniture.beams(item, beat, pulse, dropping);
+        if (item.type === "speaker") furniture.cones(item, pulse);
       }
-      ctx.textAlign = "start";
+      while (cursor < ordered.length) drawGuest(ordered[cursor++], beat, dropping);
+      if (stars) ctx.drawImage(stars, 0, 0);
 
       // Ceiling spotlights sweeping the floor
       ctx.save();
@@ -499,7 +607,11 @@ export function createScene(canvas) {
       }
       ctx.restore();
 
-      for (const guest of clubbers) if (guest.coin) drawCoin(guest, beat);
+      for (const guest of clubbers) {
+        if (!guest.coin) continue;
+        const [x, y] = coinPoint(guest, beat);
+        ctx.drawImage(coin, x - 26, y - 26);
+      }
       ctx.textAlign = "center";
       ctx.font = "700 20px Bahnschrift, 'Arial Narrow', sans-serif";
       for (const floater of floaters) {
@@ -509,12 +621,7 @@ export function createScene(canvas) {
       }
       ctx.globalAlpha = 1;
       if (dropping) {
-        ctx.font = "700 34px Bahnschrift, 'Arial Narrow', sans-serif";
-        ctx.fillStyle = "#ffe1ef";
-        ctx.shadowColor = "#ff3d9a";
-        ctx.shadowBlur = 20;
-        ctx.fillText("HYPE DROP! DOUBLE TIPS", WIDTH / 2, 36);
-        ctx.shadowBlur = 0;
+        ctx.drawImage(banner, 0, 0);
       }
       ctx.textAlign = "start";
     },

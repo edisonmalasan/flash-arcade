@@ -61,13 +61,19 @@ export function gameSessions(redis, secret) {
     return token;
   }
 
+  async function requireActive(id, token) {
+    const keys = [tokenKey(id), activeKey(id.playerId)];
+    // One atomic Redis read per request or chat frame, including revocation.
+    const [stored, active] = redis.send
+      ? await redis.send("MGET", keys)
+      : await Promise.all(keys.map(key => redis.get(key)));
+    if (!stored || stored !== token || active !== id.sessionId) throw new Denied(401);
+  }
+
   async function requireToken(id, authorization) {
     if (!authorization?.startsWith("Bearer ")) throw new Denied(401);
     const token = authorization.slice(7);
-    const stored = await redis.get(tokenKey(id));
-    if (!stored || stored !== token || await redis.get(activeKey(id.playerId)) !== id.sessionId) {
-      throw new Denied(401);
-    }
+    await requireActive(id, token);
     // Only server-issued records can reach the parser.
     const [header, body, signature] = token.split(".");
     const expected = mac(header + "." + body);
@@ -77,14 +83,22 @@ export function gameSessions(redis, secret) {
     if (exp <= Date.now() / 1000 || JSON.stringify(user) !== JSON.stringify(claims(id, user.userid))) {
       throw new Denied(401);
     }
-    return user;
+    return { ...user, exp };
   }
 
   async function handshake(headers, gatewaySecret) {
     const id = identity(headers, gatewaySecret);
     const authorization = headers.authorization;
     const user = await requireToken(id, authorization);
-    return { id, authorization, userid: user.userid };
+    return { id, token: authorization.slice(7), userid: user.userid, exp: user.exp };
   }
-  return { issue, requireToken, handshake, revoke };
+
+  // The upgrade already verified this exact token and its signed claims.
+  // Check the absolute expiry and both live Redis keys on every message.
+  async function requireSocket({ id, token, exp }) {
+    await requireActive(id, token);
+    if (!(exp > Date.now() / 1000)) throw new Denied(401);
+  }
+
+  return { issue, requireToken, handshake, requireSocket, revoke };
 }

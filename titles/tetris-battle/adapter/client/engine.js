@@ -49,12 +49,16 @@ export function makeRng(seed) {
 export const emptyRow = () => Array(COLS).fill(0);
 const emptyBoard = () => Array.from({ length: ROWS }, emptyRow);
 
+const NO_EVENTS = Object.freeze([]);
+
 export function fits(board, type, r, x, y) {
-  return SHAPES[type][r].every(([cx, cy]) => {
-    const px = x + cx;
-    const py = y + cy;
-    return px >= 0 && px < COLS && py >= 0 && py < ROWS && !board[py][px];
-  });
+  const cells = SHAPES[type][r];
+  for (let i = 0; i < cells.length; i++) {
+    const px = x + cells[i][0];
+    const py = y + cells[i][1];
+    if (px < 0 || px >= COLS || py < 0 || py >= ROWS || board[py][px]) return false;
+  }
+  return true;
 }
 
 export function attackFor({ lines, spin, b2b, combo, perfect }) {
@@ -70,6 +74,7 @@ export class Game {
     this.rng = makeRng(seed);
     this.koMode = ko;
     this.board = emptyBoard();
+    this.revision = 0;
     this.queue = [];
     this.holdType = null;
     this.holdUsed = false;
@@ -204,13 +209,18 @@ export class Game {
   }
 
   lock() {
+    this.revision += 1;
     const { type, r, x, y } = this.active;
     const spin = this.spinKind();
-    const cells = SHAPES[type][r].map(([cx, cy]) => [x + cx, y + cy]);
-    for (const [px, py] of cells) this.board[py][px] = TYPES.indexOf(type) + 1;
+    let hidden = true;
+    for (const [cx, cy] of SHAPES[type][r]) {
+      this.board[y + cy][x + cx] = TYPES.indexOf(type) + 1;
+      if (y + cy >= HIDDEN) hidden = false;
+    }
     this.holdUsed = false;
 
-    const full = this.board.flatMap((row, i) => (row.every(Boolean) ? [i] : []));
+    const full = [];
+    for (let i = 0; i < ROWS; i++) if (this.board[i].every(Boolean)) full.push(i);
     let attack = 0;
     if (full.length) {
       this.board = this.board.filter((_, i) => !full.includes(i));
@@ -240,7 +250,7 @@ export class Game {
     }
     this.events.push({ type: "lock", attack });
 
-    if (cells.every(([, py]) => py < HIDDEN) && !full.length) return this.topOut();
+    if (hidden && !full.length) return this.topOut();
     if (!full.length && !this.insertGarbage()) return this.topOut();
     this.spawn();
   }
@@ -274,6 +284,7 @@ export class Game {
   }
 
   topOut() {
+    this.revision += 1;
     if (!this.koMode) {
       this.over = true;
       this.events.push({ type: "over" });
@@ -306,7 +317,7 @@ export class Game {
   }
 
   drain() {
-    return this.events.splice(0);
+    return this.events.length ? this.events.splice(0) : NO_EVENTS;
   }
 
   visibleString() {
@@ -439,15 +450,20 @@ export class GhostRival {
     this.overflow();
   }
 
-  drain() { return this.events.splice(0); }
+  drain() { return this.events.length ? this.events.splice(0) : NO_EVENTS; }
 
   cells() {
-    const rows = [];
-    for (let y = 0; y < 20; y += 1) rows.push([...this.board.slice(y * COLS, (y + 1) * COLS)].map(Number));
-    for (let i = 0; i < this.garbage; i += 1) {
-      rows.shift();
-      rows.push(Array.from({ length: COLS }, (_, x) => (x === 4 ? 0 : GARBAGE)));
+    // Reuse the display buffer. The recording only advances on lock events.
+    if (this.lastBoard === this.board && this.lastGarbage === this.garbage) return this.rows;
+    this.lastBoard = this.board;
+    this.lastGarbage = this.garbage;
+    this.rows ??= Array.from({ length: 20 }, emptyRow);
+    for (let y = 0; y < 20; y++) {
+      const offset = (y + this.garbage) * COLS;
+      for (let x = 0; x < COLS; x++) {
+        this.rows[y][x] = offset < this.board.length ? this.board.charCodeAt(offset + x) - 48 : x === 4 ? 0 : GARBAGE;
+      }
     }
-    return rows;
+    return this.rows;
   }
 }

@@ -15,6 +15,7 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS health (id INTEGER PRIMARY KEY, checked_at INTEGER NOT NULL);
   `);
 
+  const findSave = db.prepare("SELECT data FROM saves WHERE player_id = ?");
   return {
     db,
     /** Run fn in a write transaction; any throw rolls back. */
@@ -30,7 +31,7 @@ export function openStore(path) {
       }
     },
     load(playerId) {
-      const row = db.prepare("SELECT data FROM saves WHERE player_id = ?").get(playerId);
+      const row = findSave.get(playerId);
       return row ? JSON.parse(row.data) : null;
     },
     save(playerId, data) {

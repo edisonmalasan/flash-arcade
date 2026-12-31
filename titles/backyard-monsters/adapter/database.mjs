@@ -64,7 +64,9 @@ export function database(postgres, redis) {
             [grantId, JSON.stringify(receipt)]);
         },
         async player(create) {
-          let user = await em.findOne(User, { email }, { populate: ["save"] });
+          // Launch only needs account status and id. Leave the potentially
+          // large JSONB save unloaded until a gameplay request needs it.
+          let user = await em.findOne(User, { email }, create ? {} : { populate: ["save"] });
           if (!user && create) {
             user = em.create(User, {
               username: id.playerName, email, password: "!", radio_news_alerts: false,

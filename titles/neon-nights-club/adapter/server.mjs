@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync, realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -11,7 +12,22 @@ import { Saves } from "./storage.mjs";
 const { slug, upstream: { repo, pinnedCommit }, service: { internalPort } } = manifest;
 const { GameError } = game;
 
-const file = (name, type) => ({ type, body: readFileSync(new URL(`./client/${name}`, import.meta.url)) });
+// Compute validators once. These unversioned URLs must revalidate after a deploy.
+function file(name, type) {
+  const body = readFileSync(new URL(`./client/${name}`, import.meta.url));
+  const tag = '"' + createHash("sha256").update(body).digest("base64url") + '"';
+  return (req, res) => {
+    if (name !== "index.html") {
+      res.setHeader("Cache-Control", "private, no-cache");
+      res.setHeader("ETag", tag);
+      const tags = req.headers["if-none-match"]?.split(",").map(value => value.trim());
+      if (tags?.some(value => value === "*" || value === tag || value === "W/" + tag)) {
+        return res.writeHead(304).end();
+      }
+    }
+    res.writeHead(200, { "Content-Type": type }).end(body);
+  };
+}
 const client = new Map([
   ["/", file("index.html", "text/html; charset=utf-8")],
   ["/client/style.css", file("style.css", "text/css; charset=utf-8")],
@@ -68,6 +84,16 @@ export function createAdapter({ secret, dbPath, now = Date.now, hubOrigin = proc
     const extra = mutate?.(club, db);
     return { ...extra, club: game.view(club, now()) };
   });
+
+  function readClub(player) {
+    const saved = saves.read(player.playerId);
+    if (!saved || saved.name !== player.playerName) return clubReply(player);
+    // Ten-second HUD syncs project the same accrual on a detached snapshot.
+    // A mutation always settles from the persisted tick inside its transaction.
+    const time = now();
+    game.settle(saved.club, time);
+    return { club: game.view(saved.club, time) };
+  }
 
   function friendList(player) {
     return player.friendIds.filter((id) => id !== player.playerId).map((id) => {
@@ -135,11 +161,11 @@ export function createAdapter({ secret, dbPath, now = Date.now, hubOrigin = proc
 
     if (get) {
       const asset = client.get(path);
-      if (asset) return res.writeHead(200, { "Content-Type": asset.type }).end(asset.body);
+      if (asset) return asset(req, res);
       if (path === "/api/club") {
         return send(res, 200, {
           player: { id: player.playerId, name: player.playerName },
-          catalog: game.CATALOG, genres: game.GENRES, ...clubReply(player),
+          catalog: game.CATALOG, genres: game.GENRES, ...readClub(player),
         });
       }
       if (path === "/api/friends") return send(res, 200, { friends: friendList(player) });

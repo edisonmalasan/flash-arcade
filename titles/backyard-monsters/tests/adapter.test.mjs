@@ -46,7 +46,9 @@ function fixture() {
     const ctx = {
       path, headers: { ...headers, ...(token && bearer(token)) }, status: 200, query,
       method: body ? "POST" : "GET", request: { body }, state: {},
-      is: type => type === "application/json", set() {},
+      is: type => type === "application/json", responseHeaders: {},
+      set(name, value) { this.responseHeaders[name] = value; },
+      redirect(target) { this.status = 302; this.location = target; },
     };
     await adapter.gate(ctx, () => adapter.bind(ctx, () => {
       if (!next) assert.fail("Unexpected dispatch to native controller");
@@ -194,6 +196,44 @@ test("WebSocket handshake and chat auth frame bind to the same live Player", asy
   await launch({ sessionId: "new" });
   const stale = new Request(env.BASE_URL + "/chat", { headers });
   assert.equal((await adapter.upgrade(stale, server)).status, 401);
+});
+
+test("only authenticated asset redirects can be cached", async () => {
+  const { request } = fixture();
+  for (const path of ["/assets/icon.png", "/gamestage/en.xml", "/gameloader.swf", "/bymr-4be7fb2.swf"]) {
+    const ctx = await request(path);
+    assert.equal(ctx.status, 302);
+    assert.equal(ctx.location, "https://cdn.test/backyard-monsters" + path);
+    assert.match(ctx.responseHeaders["Cache-Control"], /private, max-age=300/);
+    const denied = await request(path, { headers: {} });
+    assert.equal(denied.status, 401);
+    assert.match(denied.responseHeaders["Cache-Control"], /no-store/);
+  }
+  for (const path of ["/launch", "/health", "/base/load", "/base/save", "/api/v1/player/getinfo", "/_fa/internal"]) {
+    assert.match((await request(path)).responseHeaders["Cache-Control"], /no-store/);
+  }
+});
+
+test("chat checks both Redis keys on each frame and rejects a replaced session", async () => {
+  const { adapter, launch, redis, keys } = fixture();
+  const { token } = await launch();
+  const headers = { ...signed(), ...bearer(token) };
+  const socket = { close(code) { this.closed = code; } };
+  let reads = 0;
+  redis.send = (command, names) => {
+    assert.equal(command, "MGET");
+    assert.equal(names.length, 2);
+    reads++;
+    return names.map(key => keys.get(key));
+  };
+  await adapter.upgrade(new Request(env.BASE_URL + "/chat", { headers }), {
+    upgrade(_, { data }) { socket.data = data; return true; },
+  });
+  await adapter.chatMessage(socket, '{"type":"ping"}', () => {});
+  keys.set("fa:active:alice", "replacement");
+  await adapter.chatMessage(socket, '{"type":"ping"}', assert.fail);
+  assert.equal(socket.closed, 1008);
+  assert.equal(reads, 3);
 });
 
 test("health matches the shared schema and fails closed for either dependency", async () => {

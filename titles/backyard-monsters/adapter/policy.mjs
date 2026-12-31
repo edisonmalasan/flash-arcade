@@ -21,9 +21,14 @@ const untrusted = /^(userid|uid|saveuserid|playerid|fbsiguser|userkey|account|dn
 export function clean(input) {
   if (Array.isArray(input)) return input.map(clean);
   if (!input || typeof input !== "object") return input;
-  return Object.fromEntries(Object.entries(input)
-    .filter(([key]) => !untrusted.test(key.replaceAll("_", "")))
-    .map(([key, value]) => [key, clean(value)]));
+  const result = {};
+  for (const key of Object.keys(input)) {
+    // This check also excludes __proto__ before assigning any property.
+    if (!untrusted.test(key.includes("_") ? key.replaceAll("_", "") : key)) {
+      result[key] = clean(input[key]);
+    }
+  }
+  return result;
 }
 
 export function normalize(ctx, userid, friends) {

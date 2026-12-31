@@ -149,6 +149,28 @@ Both runners use a non-resolving asset placeholder when it is unset.
 
 ## Deployment and external assets
 
+The launch payload points directly at the asset CDN. The adapter only
+redirects authenticated fallback requests for the two SWFs, `/assets/` and
+`/gamestage/`. Browsers may reuse that location privately for five minutes.
+Launch, gameplay, health and administrative responses stay uncached.
+
+Configure the following on the **asset origin** under `/backyard-monsters/`.
+The title proxy never sees the file bodies and cannot validate them.
+
+- Give the versioned game SWF a long lifetime only if its URL changes with
+  every build. Give the replaceable loader and extracted assets a short
+  lifetime such as `Cache-Control: public, max-age=300, must-revalidate`.
+- Serve file validators and return a bodyless 304 for matching
+  `If-None-Match` requests. A validator must change when the file changes.
+- Enable gzip for compressible text such as XML, JSON and language files
+  with `Vary: Accept-Encoding`. Skip already compressed SWFs, images and
+  audio. Keep the existing Flash access policy and byte-range support.
+
+To check a deployment, request a file directly without credentials, then
+repeat the GET with its ETag. Check both SWFs and a language file. The
+second response should be 304. Check the CDN separately from the private
+redirect, which has no knowledge of the current asset contents.
+
 Set `FA_DOMAIN`, `FA_GATEWAY_HMAC_SECRET`, `FA_ASSET_CDN_BASE_URL`,
 `FA_BYM_DB_PASSWORD` and an independent random `FA_BYM_JWT_SECRET`.
 Provision the manifest's five artifacts and replace each `PENDING_PROVISION`

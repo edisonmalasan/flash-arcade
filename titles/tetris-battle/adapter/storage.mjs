@@ -77,8 +77,11 @@ export class Store {
     }
   }
 
+  #findPlayer;
+
   #row(playerId) {
-    return this.#db.prepare("SELECT * FROM players WHERE player_id = ?").get(playerId);
+    this.#findPlayer ??= this.#db.prepare("SELECT * FROM players WHERE player_id = ?");
+    return this.#findPlayer.get(playerId);
   }
 
   #ensure({ playerId, playerName }) {
@@ -97,6 +100,8 @@ export class Store {
   }
 
   profile(player) {
+    const row = this.#row(player.playerId);
+    if (row?.name === player.playerName) return this.#view(row);
     return this.transaction(() => this.#view(this.#ensure(player)));
   }
 

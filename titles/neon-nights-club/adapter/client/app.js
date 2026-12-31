@@ -308,11 +308,17 @@ function frame(time) {
   }
   scene.draw({ dt, beat, hover: visit ? null : hover, preview, selected, dropping });
 
-  $("hype").value = hype;
-  $("hype-text").textContent = dropping ? "DROP!" : `${Math.floor(hype)}%`;
-  $("drop").disabled = Boolean(visit) || dropping || hype < 100;
-  $("vip").disabled = Boolean(visit) || hype >= 100 || club.vip_passes < 1;
-  [...$("beats").children].forEach((light, i) => light.classList.toggle("on", i === Math.floor(beat) % 4));
+  const value = Math.floor(hype);
+  const label = dropping ? "DROP!" : value + "%";
+  if ($("hype").value !== value) $("hype").value = value;
+  if ($("hype-text").textContent !== label) $("hype-text").textContent = label;
+  const disableDrop = Boolean(visit) || dropping || hype < 100;
+  const disableVip = Boolean(visit) || hype >= 100 || club.vip_passes < 1;
+  if ($("drop").disabled !== disableDrop) $("drop").disabled = disableDrop;
+  if ($("vip").disabled !== disableVip) $("vip").disabled = disableVip;
+  const lights = $("beats").children;
+  const active = Math.floor(beat) % 4;
+  for (let i = 0; i < lights.length; i++) lights[i].classList.toggle("on", i === active);
   requestAnimationFrame(frame);
 }
 
