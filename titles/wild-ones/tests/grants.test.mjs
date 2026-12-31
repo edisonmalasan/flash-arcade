@@ -39,11 +39,17 @@ test("admin endpoint rejects ordinary gateway credentials, tampering, stale time
   await post(f, request({ titleSlug: "farmville" }), 401);
   assert.equal((await post(f, request({ targetPlayerId: bob }), 404)).code, "GAME_SAVE_NOT_FOUND");
   assert.deepEqual(f.users.rows, before);
-  const caddy = readFileSync(new URL("../Caddyfile.snippet", import.meta.url), "utf8");
-  assert.match(caddy, /handle \/_fa\/internal\*\s*\{\s*respond "Not Found" 404/);
 });
 
-for (const resource of config.resources) {
+test("Caddy strips spoofed headers, seeds empty Friends before auth and removes upstream cookies", () => {
+  const caddy = readFileSync(new URL("../Caddyfile.snippet", import.meta.url), "utf8");
+  assert.match(caddy, /handle \/_fa\/internal\*\s*\{\s*respond "Not Found" 404/);
+  const route = caddy.replace(/#.*$/gm, "");
+  assert.match(route, /handle\s*\{\s*route\s*\{\s*request_header -X-FA-\*\s+request_header X-FA-Friend-Ids ""\s+forward_auth api:4000/);
+  assert.match(route, /copy_headers [^\n]*X-FA-Friend-Ids[^\n]*\s*\}\s*reverse_proxy title-wild-ones:5058 \{\s*header_up -Cookie/);
+});
+
+for (const resource of config.resources.filter(r => r.kind === "currency")) {
   test(resource.key + " grants preserve all unrelated state and replay after reset", async t => {
     const f = await fixture(t);
     await f.play();
@@ -99,6 +105,111 @@ for (const resource of config.resources) {
   });
 }
 
+test("legacy currency receipts without an after balance still replay", async t => {
+  const f = await fixture(t);
+  await f.play();
+  const grant = request();
+  const save = f.users.rows[0];
+  save.faGrants = [{ grantId: grant.grantId, adminPlayerId: eve, key: "gold", amount: 5, before: 80 }];
+  const replay = await post(f, grant);
+  assert.equal(replay.idempotentReplay, true);
+  assert.equal(replay.beforeBalance, 80);
+  assert.equal(replay.afterBalance, 85);
+  assert.equal(save.gold, 200);
+});
+
+const setLevel = amount => request({ resourceKey: "level", amount, reason: "Restore Player Level" });
+
+test("Player Level sets the exact XP floor on upgrades, downgrades and same-level requests", async t => {
+  const f = await fixture(t);
+  await f.play();
+  await f.play(other);
+  const [starter, otherSave] = structuredClone(f.users.rows);
+  const save = f.users.rows[0];
+  let previous = 1; // The native starter has level 0 and XP 0.
+  for (const [level, xp] of [[2, 2], [10, 2515], [100, 167497], [101, 173077], [999, 5183917],
+    [3, 97], [3, 97], [1, 0]]) {
+    const grant = setLevel(level);
+    const result = await post(f, grant);
+    assert.equal(result.beforeBalance, previous);
+    assert.equal(result.afterBalance, level);
+    assert.equal(result.amountApplied, level);
+    const { faGrants, faLastGrant, ...profile } = save;
+    assert.deepEqual(profile, { ...starter, level, xp });
+    assert.equal(faLastGrant, grant.grantId);
+    assert.deepEqual(faGrants.at(-1), { grantId: grant.grantId, adminPlayerId: eve,
+      key: "level", amount: level, before: previous, after: level });
+    assert.deepEqual(f.users.rows[1], otherSave);
+    previous = level;
+    save.xp++; // Ordinary rewards advance XP without updating the level field.
+  }
+});
+
+test("level receipts reflect earned XP and survive concurrent retries, later changes and reset", async t => {
+  const f = await fixture(t);
+  await f.play();
+  const save = f.users.rows[0];
+  save.xp = 282; // Last XP of level 3 with a stale native level.
+  const grant = setLevel(10);
+  const results = await Promise.all(Array.from({ length: 6 }, () => post(f, grant)));
+  assert.equal(results.filter(r => !r.idempotentReplay).length, 1);
+  assert.equal(save.faGrants.length, 1);
+  assert.equal((await post(f, { ...grant, amount: 9 }, 409)).code, "GRANT_ID_CONFLICT");
+  await post(f, setLevel(2));
+  for (const reset of [false, true]) {
+    if (reset) assert.equal((await f.request("/save/reset", signed(), { confirmed: true })).status, 204);
+    const before = structuredClone(f.users.rows);
+    const replay = await post(f, grant);
+    assert.equal(replay.idempotentReplay, true);
+    assert.equal(replay.beforeBalance, 3);
+    assert.equal(replay.afterBalance, 10);
+    assert.deepEqual(f.users.rows, before);
+  }
+});
+
+test("level bounds exclude the engine's skipped level and corrupt saves fail without a receipt", async t => {
+  const f = await fixture(t);
+  await f.play();
+  const resource = config.resources.find(r => r.key === "level");
+  assert.equal(resource.mode, "set");
+  assert.equal(resource.minAmount, 1);
+  assert.equal(resource.maxAmount, 999);
+  assert.equal(resource.maxTotalBalance, 999);
+  const save = f.users.rows[0];
+  const starter = structuredClone(save);
+  for (const amount of [0, -1, 1.5, "2", 1000, 1001, Number.MAX_SAFE_INTEGER]) {
+    await post(f, setLevel(amount), 400);
+  }
+  assert.deepEqual(save, starter);
+  for (const key of ["id", "level", "xp"]) {
+    for (const value of [undefined, null, -1, 1.5, "2", Number.MAX_SAFE_INTEGER, ...(key === "level" ? [1000] : [])]) {
+      save[key] = value;
+      const before = structuredClone(save);
+      assert.equal((await post(f, setLevel(10), 409)).code, "INVALID_GAME_SAVE");
+      assert.deepEqual(save, before);
+    }
+    save[key] = starter[key];
+  }
+  save.xp = 5189497;
+  assert.equal((await post(f, setLevel(999))).beforeBalance, 1001);
+});
+
+test("concurrent changes to either level or XP prevent the entire level write", async t => {
+  const f = await fixture(t);
+  await f.play();
+  const save = f.users.rows[0];
+  const update = f.users.updateOne.bind(f.users);
+  for (const key of ["level", "xp"]) {
+    f.users.updateOne = (...args) => {
+      save[key]++;
+      return update(...args);
+    };
+    const before = structuredClone(save);
+    assert.equal((await post(f, setLevel(10), 409)).code, "SAVE_CONFLICT");
+    assert.deepEqual(save, { ...before, [key]: before[key] + 1 });
+  }
+});
+
 test("excluded fields, unknown resources, item, character and extra inputs never mutate saves", async t => {
   const f = await fixture(t);
   await f.play();
@@ -122,6 +233,7 @@ test("connected Players reject new credits, allow receipts and isolate other Pla
   const grant = request();
   const before = structuredClone(f.users.rows[0]);
   assert.equal((await post(f, grant, 409)).code, "ACTIVE_SESSION_CONFLICT");
+  assert.equal((await post(f, setLevel(10), 409)).code, "ACTIVE_SESSION_CONFLICT");
   assert.equal((await post(f, applied)).idempotentReplay, true);
   await post(f, request({ targetPlayerId: bob }));
   assert.deepEqual(f.users.rows[0], before);

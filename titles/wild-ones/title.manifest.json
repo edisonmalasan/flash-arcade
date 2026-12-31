@@ -53,12 +53,23 @@
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds spendable treats without running rewards, purchases or progression."
+      },
+      {
+        "key": "level",
+        "label": "Player Level",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 999,
+        "maxTotalBalance": 999,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Sets the Player Level and resets XP to the start of that level, including on downgrades. Leaves pet levels, stats and inventory unchanged."
       }
     ],
     "excludedFields": [
       "coins",
       "xp",
-      "level",
       "statPoints",
       "st",
       "hp",
@@ -101,7 +112,7 @@
       "faGrants",
       "faLastGrant"
     ],
-    "safetyNotes": "Only top-level gold and treats on existing saves. Reject connected Players. Serialize with launch and reset, atomically increment one balance and append a unique receipt. Cached lobby and match saves must match the latest grant marker. Balance ceilings leave headroom for normal AS3 rewards."
+    "safetyNotes": "Reject connected Players and serialize with launch and reset. Atomically credit gold or treats, or set level and its exact XP threshold, together with a unique receipt. Raw XP and stats cannot be granted separately. The engine skips level 1000, so targets stop at 999. Cached lobby and match saves must match the latest grant marker."
   },
   "service": {
     "composeService": "title-wild-ones",

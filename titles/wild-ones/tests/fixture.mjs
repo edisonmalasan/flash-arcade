@@ -71,7 +71,7 @@ export async function fixture(t, accept) {
   const store = mongoStore(db, {
     canonicalName: name => name.toLowerCase(),
     createProfile: ({ id, dname }) => ({ id, dname, serialNumber: randomUUID(), gold: 200, treats: 15,
-      xp: 100, level: 1, statPoints: 50, ownedPets: { "1": { gold: 3 } },
+      xp: 0, level: 0, statPoints: 50, ownedPets: { "1": { gold: 3 } },
       userWeaponsOwned: { mortar: 99 }, passwordHash: "never sent" })
   });
   const connections = [];
