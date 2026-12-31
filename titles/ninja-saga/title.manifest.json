@@ -49,6 +49,18 @@
         "description": "Shared users.tokens balance for all six slots, independent of account type."
       },
       {
+        "key": "level",
+        "label": "Character Level",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 85,
+        "maxTotalBalance": 85,
+        "requiresItemId": false,
+        "requiresCharacterId": true,
+        "description": "Set one owned character to level 1–85. Reset XP to the start of that level and raise rank only if needed. Lowering level keeps rank. Exam progress and rewards stay unchanged."
+      },
+      {
         "key": "gold",
         "label": "Gold",
         "kind": "currency",
@@ -104,7 +116,6 @@
       "user_id",
       "session_key",
       "xp",
-      "level",
       "rank",
       "class",
       "prestige",
@@ -139,7 +150,7 @@
       "pvp_trophy",
       "pvp_points"
     ],
-    "safetyNotes": "Lock the existing Game Save and owned character. Revoke native sessions, guild tokens and realtime transports before commit. Credit only bounded, unspent balances or a validated item stack. Grant receipts survive resets. No automatic character creation."
+    "safetyNotes": "Lock the existing Game Save and owned character. Revoke native sessions, guild tokens and realtime transports before commit. Credit bounded balances or a validated stack. Level sets synchronize cumulative XP and promote only beyond the current rank cap. Never demote, grant exam rewards or edit XP and rank independently. Grant receipts survive resets. No automatic character creation."
   },
   "testing": {
     "command": "node --test titles/ninja-saga/tests/*.test.mjs"

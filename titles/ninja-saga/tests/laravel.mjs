@@ -199,6 +199,7 @@ test("patched Laravel and SabreAMF bind every actor, slot, guild token and Frien
   for (const resourceKey of ["gold", "tp", "ss"]) {
     await send(base, grant(player, { resourceKey, characterId: String(own), amount: 5 }));
   }
+  await send(base, grant(player, { resourceKey: "level", characterId: String(own), amount: 85 }));
   const fresh = signed(player, "replacement");
   const reloaded = await launch(fresh);
   assert.equal(reloaded.characters.length, 6);
@@ -206,6 +207,7 @@ test("patched Laravel and SabreAMF bind every actor, slot, guild token and Frien
   const data = await rpc(fresh, "SystemLogin.getCharacterData", [own, ""]);
   assert.match(data, new RegExp("item_02:" + result.afterBalance));
   for (const [field, balance] of Object.entries({
+    character_level: 85, character_xp: 81218659, character_rank: 8,
     tokens: tokens.afterBalance, character_gold: chars[0].gold + 5, character_tp: chars[0].tp + 5, character_ss: chars[0].ss + 5,
   })) {
     assert.ok(data.includes(field + encode(balance).toString("latin1")), field);

@@ -17,14 +17,18 @@ ninja-saga.play.{$FA_DOMAIN} {
 
   # Includes both Engine.IO polling and WebSocket upgrades.
   handle {
-    request_header -X-FA-*
-    forward_auth api:4000 {
-      uri /api/gateway/forward-auth
-      header_up X-FA-Title-Slug ninja-saga
-      copy_headers X-FA-Player-Id X-FA-Player-Name X-FA-Player-Role X-FA-Title-Slug X-FA-Session-Id X-FA-Friend-Ids X-FA-Timestamp X-FA-Signature
-    }
-    reverse_proxy title-ninja-saga:5059 {
-      header_up -Cookie
+    route {
+      request_header -X-FA-*
+      # Caddy skips empty copy_headers values. Seed the signed empty Friend list.
+      request_header X-FA-Friend-Ids ""
+      forward_auth api:4000 {
+        uri /api/gateway/forward-auth
+        header_up X-FA-Title-Slug ninja-saga
+        copy_headers X-FA-Player-Id X-FA-Player-Name X-FA-Player-Role X-FA-Title-Slug X-FA-Session-Id X-FA-Friend-Ids X-FA-Timestamp X-FA-Signature
+      }
+      reverse_proxy title-ninja-saga:5059 {
+        header_up -Cookie
+      }
     }
   }
 }

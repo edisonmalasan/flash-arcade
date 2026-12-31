@@ -32,11 +32,14 @@ At `ecf9012`, the Laravel migrations and `RewardGrantService` store four indepen
 | `gold` | `characters.gold` | 100,000 | 10,000,000 |
 | `tp` | `characters.tp` unspent Talent Points | 500 | 50,000 |
 | `ss` | `characters.ss` unspent Senjutsu stones | 500 | 50,000 |
+| `level` | `characters.level` absolute target | 85 | 85 |
 | `consumable` | `character_items.quantity` per item and character | 10 | 99 |
 
 Omit `characterId` for tokens. All other resources require the decimal string ID of an existing character in the target Player's Game Save, independent of its slot number. Only `consumable` takes an `itemId`. The v56 library and native shop support three level-one battle supplies in category `item` — `item_01` Smoke Bomb, `item_02` Healing Scroll and `item_03` Chakra Scroll. The native table allows duplicate stacks. The adapter rejects duplicates, category mismatches, malformed balances and unknown items. It inserts a missing stack only after confirming ownership.
 
-The allowlist excludes account type, identity and slots, level, XP, class, rank, prestige, exams, stat allocations, tutorials, quests, attendance and claim flags. These participate in native progression and rewards. Learning jutsu, spending TP or stones, unlocking Senjutsu, changing talents, equipping gear and acquiring pets remain native actions. Raw inventory edits, other item types, Clan/Crew balances, Shadow War state, PvP records and rankings are excluded. See [the manifest](title.manifest.json) for field names.
+Setting `level` to 1–85 resets partial progress even when the level stays the same. Laravel's `Character::addXp()` uses cumulative XP. Level 1 starts at zero and every other level starts at the previous level's `x_p_s.character_xp` threshold. The XP catalog extends to 120, but `Character::getMaxLevel()` caps Genin (1), Chunin (3), Jounin (5) and Special Jounin (7) at 20, 40, 60 and 80 respectively. Other ranks cap at 85. If the target exceeds the current cap, the same transaction promotes to the lowest supporting named rank, up to Sannin (8). Lowering the level preserves rank. No exam progress, rewards or stat points change.
+
+The allowlist excludes account type, identity and slots, independent XP and rank edits, class, prestige, exams, stat allocations, tutorials, quests, attendance and claim flags. These participate in native progression and rewards. Learning jutsu, spending TP or stones, unlocking Senjutsu, changing talents, equipping gear and acquiring pets remain native actions. Raw inventory edits, other item types, Clan/Crew balances, Shadow War state, PvP records and rankings are excluded. See [the manifest](title.manifest.json) for field names.
 
 The Core API revokes the Title Session first. The adapter serializes retries by grant UUID, locks the same `users` row as Laravel gameplay and locks the selected character and item rows. A missing save returns `404 GAME_SAVE_NOT_FOUND`. A foreign or missing character returns `404 CHARACTER_NOT_FOUND`. No grant creates a user or character.
 

@@ -65,10 +65,12 @@ function upgrade(base, path, headers) {
 
 test("reject missing, expired, future, wrong-Title and tampered headers on all transports", async t => {
   const { base, call, seen } = await setup(t);
+  // Keep the signed timestamps outside the acceptance window across all requests.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const now = Math.floor(Date.now() / 1000);
   for (const [headers, status] of [
     [{}, 401], [signed("alice", "one", [], { timestamp: now - 301 }), 403],
-    [signed("alice", "one", [], { timestamp: now + 302 }), 403],
+    [signed("alice", "one", [], { timestamp: now + 301 }), 403],
     [signed("alice", "one", [], { titleSlug: "wild-ones" }), 403],
     [{ ...signed(), "X-FA-Friend-Ids": "eve" }, 403],
     [{ ...signed(), "X-FA-Player-Id": "bob" }, 403],
@@ -126,6 +128,21 @@ test("a new launch rotates the native key, evicts both live sockets and prevents
   assert.equal((await call("/launch")).status, 403);
   assert.equal((await call("/amf", signed(), "stale")).status, 403);
   assert.equal(await upgrade(base, "/chat", signed()), 403);
+});
+
+test("failed eviction rolls back level, XP, rank and receipt together", async t => {
+  const { base, db, down, launch } = await setup(t);
+  const player = randomUUID();
+  const headers = signed(player, randomUUID());
+  const save = await launch(headers);
+  await db.query("INSERT INTO characters (user_id, fa_slot) VALUES (?, 1)", [save.account_id]);
+  const before = await db.query("SELECT * FROM characters");
+  const request = grant(player, { resourceKey: "level", characterId: String(before[0].id), amount: 85 });
+  down.add("chat");
+  assert.equal((await send(base, request, 503)).code, "GRANT_UNAVAILABLE");
+  assert.deepEqual(await db.query("SELECT * FROM characters"), before);
+  assert.deepEqual(await db.query("SELECT * FROM fa_grant_receipts"), []);
+  assert.equal((await launch(headers)).session_key, save.session_key);
 });
 
 test("grants require both eviction acknowledgements, revoke guild tokens and close only the target bridges", async t => {
@@ -299,6 +316,13 @@ test("internal health reports MySQL, Laravel, PvP, chat and asset failures indep
     assert.equal(payload.titleSlug, "ninja-saga");
     assert.deepEqual(Object.keys(payload.checks).filter(key => payload.checks[key] === "error"), failed ? [failed] : []);
   }
+});
+
+test("Caddy clears spoofed headers and seeds an empty Friend list before forward auth", () => {
+  const snippet = readFileSync(new URL("../Caddyfile.snippet", import.meta.url), "utf8");
+  const directives = snippet.replace(/#.*$/gm, "").replace(/\s+/g, " ");
+  assert.ok(directives.includes('handle { route { request_header -X-FA-* request_header X-FA-Friend-Ids "" forward_auth api:4000 {'));
+  assert.match(directives, /copy_headers [^}]*X-FA-Friend-Ids [^}]*} reverse_proxy title-ninja-saga:5059 \{ header_up -Cookie/);
 });
 
 test("external client and asset packs only, private services with no published ports", () => {
