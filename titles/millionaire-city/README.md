@@ -40,16 +40,21 @@ Run one process and one replica. The `fa_millionaire_city_data` volume contains 
 
 ## Admin Grants
 
-Only two spendable balances are supported. Upstream stores the Player's money as decimal strings on the `Profile` node in the universe document. The [starter bundle](https://github.com/wman810/millionaire-city-rebuilt/blob/b0ed9a3200f34cdfc2c3daa3290f0de757a6c97c/apps/server/src/saveDefaults/starter.ts) also initializes two world companies. Their separate `DCCoins` values belong to the layout. The [Emulator's resource adjustment and free reward logic](https://github.com/wman810/millionaire-city-rebuilt/blob/b0ed9a3200f34cdfc2c3daa3290f0de757a6c97c/apps/server/src/serverApp.ts) updates the Player's profile.
+Admins can add coins or gold and set City Level. Upstream stores the Player's money and XP as decimal strings on the `Profile` node in the universe document. The [starter bundle](https://github.com/wman810/millionaire-city-rebuilt/blob/b0ed9a3200f34cdfc2c3daa3290f0de757a6c97c/apps/server/src/saveDefaults/starter.ts) also initializes two world companies. Their separate `DCCoins` values belong to the layout. The [Emulator's resource adjustment and free reward logic](https://github.com/wman810/millionaire-city-rebuilt/blob/b0ed9a3200f34cdfc2c3daa3290f0de757a6c97c/apps/server/src/serverApp.ts) updates the Player's profile.
 
 | Key | Profile field | Per grant | Maximum balance | Effect on company value |
 | --- | --- | ---: | ---: | --- |
-| `coins` | `DCCoins` | 1–1,000,000 | 100,000,000 | Add the same number of coins |
-| `gold` | `DCCash` | 1–100 | 10,000 | Add the amount times `cashToCoins` from `settings.xml` (upstream default 60,000) |
+| `coins` | `DCCoins` | 1–10,000,000 | 100,000,000 | Add the same number of coins |
+| `gold` | `DCCash` | 1–25,000 | 30,000 | Add the amount times `cashToCoins` from `settings.xml` (upstream default 60,000) |
+| `level` | `level`, `exp` | Set to 1–235 | 235 | Unchanged |
+
+Setting City Level resets XP to that level's `xpneed` in `rules/XPTable.xml`, even when lowering or reapplying the current level. It awards no rewards. The receipt records the old and new levels. Starter saves have only `exp`. When gameplay next changes XP, the adapter removes the explicit level so the emulator resumes deriving it from XP.
+
+The 0.501 table has 351 rows, but the client's `UserDataFacade.securityUpdate` converts XP to a signed 32-bit integer for `expNow`. Level 235 starts at 2,135,905,480 XP. Level 236 requires 2,165,105,480 XP and would overflow on sync.
 
 Gold uses the free portion of the upstream reward calculation. `DCCashPaid` stays unchanged and cannot exceed total gold. The adapter rejects grants if the resulting company value or the converted gold balance would exceed 2,000,000,000. This leaves headroom below the signed 32-bit limit. Company value is derived and cannot be granted directly.
 
-The allowlist excludes XP, levels, ranking, tutorials, first-action flags, quests, missions, polls and daily bonuses because they drive progression. It also excludes workers, buildings, plots, maps, contracts, timers, upgrades, investments, collectibles and inventory because they reference other state. Identity, Neighbors, sync counters, paid gold and raw save documents cannot be targeted. No item or character selectors are accepted.
+The allowlist excludes direct XP edits, ranking, tutorials, first-action flags, quests, missions, polls and daily bonuses because they drive progression. It also excludes workers, buildings, plots, maps, contracts, timers, upgrades, investments, collectibles and inventory because they reference other state. Identity, Neighbors, sync counters, paid gold and raw save documents cannot be targeted. No item or character selectors are accepted.
 
 The Core API revokes the active Title Session before signing `POST /_fa/internal/admin-grant`. Caddy returns 404 for all `/_fa/internal*` requests. The adapter verifies the separate Admin Grant signature and checks the strict shared body schema. Previously authorized Flash writes still streaming during the grant are rejected. Relaunch the Title to load the new balance.
 
