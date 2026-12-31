@@ -25,7 +25,7 @@ async function fixture(t) {
       stacks: {}, floors: [3], employees: [4], recipes: [5], demandPoint: 120, gourmetPoint: 91 };
   }
   const session = accountId => ({
-    accountId, account: { id: accountId }, csrfToken: tab, rpcSessionToken: "native",
+    accountId, account: { id: accountId, disabled: false }, csrfToken: tab, rpcSessionToken: "native",
     expiresAt: new Date(Date.now() + 60000),
   });
   const state = {
@@ -33,8 +33,15 @@ async function fixture(t) {
     sessions: { [alice]: session(alice), [bob]: session(bob) }, receipts: {},
   };
   const db = {
-    account: { findMany: () => [] },
-    session: { findUnique: () => state.sessions[alice] },
+    account: {
+      findUnique({ where }) {
+        const row = state.sessions[where.id];
+        const filter = where.sessions.some;
+        return row && row.account.disabled === where.disabled && row.csrfToken === filter.csrfToken &&
+          row.expiresAt > filter.expiresAt.gt ? row.account : null;
+      },
+      findMany: () => [],
+    },
     async $transaction(callback) {
       const next = structuredClone(state);
       const byId = id => Object.values(next.saves).find(row => row.id === id);
