@@ -131,7 +131,7 @@ function block(context, x, y, size, value, alpha = 1) {
   context.globalAlpha = 1;
 }
 
-function grid(view, rows) {
+function grid(view, rows, start = 0) {
   const { context, unit, width, height } = view;
   context.clearRect(0, 0, width, height);
   context.strokeStyle = "rgba(255,255,255,.05)";
@@ -140,7 +140,12 @@ function grid(view, rows) {
   for (let x = 1; x < 10; x += 1) { context.moveTo(x * unit, 0); context.lineTo(x * unit, height); }
   for (let y = 1; y < 20; y += 1) { context.moveTo(0, y * unit); context.lineTo(width, y * unit); }
   context.stroke();
-  rows.forEach((row, y) => row.forEach((value, x) => value && block(context, x * unit, y * unit, unit, value)));
+  for (let y = start; y < rows.length; y++) {
+    const row = rows[y];
+    for (let x = 0; x < row.length; x++) {
+      if (row[x]) block(context, x * unit, (y - start) * unit, unit, row[x]);
+    }
+  }
 }
 
 function preview(view, types, step) {
@@ -161,17 +166,52 @@ function draw() {
   const { board, hold, next, rival } = views;
   if (!board) return;
   const game = match?.game;
-  grid(board, game ? game.board.slice(HIDDEN) : []);
-  preview(hold, [game?.holdType], 3);
-  preview(next, game ? game.queue.slice(0, 5) : [], 2.7);
-  grid(rival, match?.rival ? match.rival.cells() : []);
-  if (!game) return;
-  const { type, r, x } = game.active;
+  if (!game) {
+    if (board.empty) return;
+    board.empty = true;
+    grid(board, []);
+    grid(rival, []);
+    preview(hold, [], 3);
+    preview(next, [], 2.7);
+    return;
+  }
+
+  // A new match and resize both replace the views. A hold can change
+  // the queue without a lock, and the replay advances independently.
+  const opponent = match.rival;
+  const revision = opponent?.game?.revision ?? opponent?.board;
+  if (rival.revision !== revision || rival.garbage !== opponent?.garbage) {
+    grid(rival, opponent.cells());
+    rival.revision = revision;
+    rival.garbage = opponent.garbage;
+  }
+  if (hold.type !== game.holdType) {
+    hold.type = game.holdType;
+    preview(hold, [hold.type], 3);
+  }
+  if (next.revision !== game.revision || next.first !== game.queue[0] || next.length !== game.queue.length) {
+    preview(next, game.queue.slice(0, 5), 2.7);
+    next.revision = game.revision;
+    next.first = game.queue[0];
+    next.length = game.queue.length;
+  }
+
+  const { type, r, x, y } = game.active;
+  if (board.revision === game.revision && board.flash === match.flash &&
+      board.type === type && board.r === r && board.x === x && board.y === y) return;
+  board.revision = game.revision;
+  board.flash = match.flash;
+  board.type = type;
+  board.r = r;
+  board.x = x;
+  board.y = y;
+  grid(board, game.board, HIDDEN);
   if (!game.over) {
-    for (const [layer, alpha] of [[game.ghostY(), 0.22], [game.active.y, 1]]) {
+    for (let i = 0; i < 2; i++) {
+      const layer = i ? y : game.ghostY();
       for (const [cx, cy] of SHAPES[type][r]) {
         const py = layer + cy - HIDDEN;
-        if (py >= 0) block(board.context, (x + cx) * board.unit, py * board.unit, board.unit, TYPES.indexOf(type) + 1, alpha);
+        if (py >= 0) block(board.context, (x + cx) * board.unit, py * board.unit, board.unit, TYPES.indexOf(type) + 1, i ? 1 : 0.22);
       }
     }
   }
@@ -253,13 +293,24 @@ function rivalEvents() {
 function hud() {
   const { game, mode, elapsed } = match;
   const arena = mode === "arena";
-  $("clock").textContent = arena ? clock(MATCH_MS - elapsed + 999) : precise(elapsed);
+  const second = Math.floor((MATCH_MS - elapsed + 999) / 1000);
+  if (!arena || match.second !== second) {
+    $("clock").textContent = arena ? clock(MATCH_MS - elapsed + 999) : precise(elapsed);
+    match.second = second;
+  }
   $("clock").classList.toggle("low", arena && MATCH_MS - elapsed < 15000);
+  const pending = game.pendingLines();
+  if (match.pending !== pending) {
+    $("incoming").style.height = Math.min(100, pending * 5) + "%";
+    match.pending = pending;
+  }
+  if (match.hudRevision === game.revision && match.hudKos === match.kos && match.hudScore === game.score) return;
+  match.hudRevision = game.revision;
+  match.hudKos = match.kos;
+  match.hudScore = game.score;
   $("score-line").textContent = arena ? `KO ${match.kos} : ${game.kosTaken}` : `${Math.max(0, 40 - game.lines)} lines left`;
-  $("incoming").style.height = `${Math.min(100, game.pendingLines() * 5)}%`;
-  const stats = [["Score", game.score], ["Lines", game.lines], ["Sent", game.sent], ["Combo", Math.max(0, game.combo)]];
-  const html = stats.map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`).join("");
-  if ($("stats").innerHTML !== html) $("stats").innerHTML = html;
+  $("stats").innerHTML = `<dt>Score</dt><dd>${game.score}</dd><dt>Lines</dt><dd>${game.lines}</dd>` +
+    `<dt>Sent</dt><dd>${game.sent}</dd><dt>Combo</dt><dd>${Math.max(0, game.combo)}</dd>`;
 }
 
 async function finish() {
@@ -312,7 +363,7 @@ async function showResult(done, body, won, note) {
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(100, now - last);
+  const dt = Math.max(0, Math.min(100, now - last));
   last = now;
   if (match && !match.paused && !match.done) {
     if (match.countdown > 0) {

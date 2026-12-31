@@ -91,3 +91,19 @@ test("ghost rivals attack on schedule and can be knocked out", () => {
   ghost.receive(1);
   assert.deepEqual(ghost.drain(), [{ type: "ko" }]);
 });
+
+test("replay display buffer follows frames, garbage and overflow without rebuilding idle rows", () => {
+  const rival = new GhostRival([[100, "0".repeat(190) + "1234567801", 0]]);
+  const rows = rival.cells();
+  const bottom = rows[19];
+  assert.equal(rival.cells(), rows);
+  rival.update(100);
+  assert.equal(rival.cells()[19], bottom);
+  assert.equal(bottom.join(""), "1234567801");
+  rival.receive(2);
+  assert.equal(rival.cells()[17].join(""), "1234567801");
+  assert.deepEqual(bottom, garbageRow(4));
+  rival.receive(17);
+  assert.ok(rival.cells().every(row => row.every(value => !value)));
+  assert.deepEqual(rival.drain(), [{ type: "ko" }]);
+});

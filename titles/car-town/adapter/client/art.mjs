@@ -97,8 +97,13 @@ function details(g, shape, paint, decal, spin) {
     g.arc(x, -shape.r, shape.r + 3, Math.PI, 0);
     g.fillStyle = "#1d1f24";
     g.fill();
-    wheel(g, x, shape.r, shape.r, spin);
+    if (spin !== null) wheel(g, x, shape.r, shape.r, spin);
   }
+}
+
+export function drawWheels(g, shapeName, spin) {
+  const shape = SHAPES[shapeName] ?? SHAPES.coupe;
+  for (const x of shape.wheels) wheel(g, x, shape.r, shape.r, spin);
 }
 
 function wing(g, shape, paint) {

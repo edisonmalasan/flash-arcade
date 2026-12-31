@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -12,7 +13,22 @@ const { slug, upstream: { repo, pinnedCommit } } = manifest;
 const { GameError } = game;
 export const TIP_COINS = 25;
 
-const client = (name, type) => [type, readFileSync(new URL(`./client/${name}`, import.meta.url))];
+// Compute validators once. These unversioned URLs must revalidate after a deploy.
+function client(name, type) {
+  const body = readFileSync(new URL(`./client/${name}`, import.meta.url));
+  const tag = '"' + createHash("sha256").update(body).digest("base64url") + '"';
+  return (req, res) => {
+    if (name !== "index.html") {
+      res.setHeader("Cache-Control", "private, no-cache");
+      res.setHeader("ETag", tag);
+      const tags = req.headers["if-none-match"]?.split(",").map(value => value.trim());
+      if (tags?.some(value => value === "*" || value === tag || value === "W/" + tag)) {
+        return res.writeHead(304).end();
+      }
+    }
+    res.writeHead(200, { "Content-Type": type }).end(body);
+  };
+}
 const script = "text/javascript; charset=utf-8";
 const files = {
   "/": client("index.html", "text/html; charset=utf-8"),
@@ -129,11 +145,15 @@ export function createAdapter({ secret, dbPath, now = Date.now, hubOrigin = proc
     const player = auth.identity;
 
     if (method === "GET" && Object.hasOwn(files, path)) {
-      const [type, content] = files[path];
-      return res.writeHead(200, { "Content-Type": type }).end(content);
+      return files[path](req, res);
     }
     if (method === "GET" && path === "/api/state") {
-      const { save, serverNow } = withSave(player);
+      // A returning player with an unchanged name needs only a WAL snapshot.
+      // Re-read inside the write transaction on creation or rename.
+      const current = store.load(player.playerId);
+      const { save, serverNow } = current?.name === player.playerName
+        ? { save: current, serverNow: now() }
+        : withSave(player);
       return send(res, 200, { ok: true, playerId: player.playerId, save, serverNow });
     }
     if (method === "GET" && path === "/api/friends") {

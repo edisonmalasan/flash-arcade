@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -8,13 +9,32 @@ import { grant } from "./grants.mjs";
 import { GameError, SHOP, Store } from "./storage.mjs";
 
 const { slug, upstream: { repo, pinnedCommit } } = manifest;
-const file = (name, type) => [type, readFileSync(new URL(`./client/${name}`, import.meta.url))];
+// Compute validators once. These unversioned URLs must revalidate after a deploy.
+function file(name, type) {
+  const body = readFileSync(new URL(`./client/${name}`, import.meta.url));
+  return serve(body, type, name !== "index.html");
+}
+
+function serve(body, type, cache = true) {
+  const tag = '"' + createHash("sha256").update(body).digest("base64url") + '"';
+  return (req, res) => {
+    if (cache) {
+      res.setHeader("Cache-Control", "private, no-cache");
+      res.setHeader("ETag", tag);
+      const tags = req.headers["if-none-match"]?.split(",").map(value => value.trim());
+      if (tags?.some(value => value === "*" || value === tag || value === "W/" + tag)) {
+        return res.writeHead(304).end();
+      }
+    }
+    res.writeHead(200, { "Content-Type": type }).end(body);
+  };
+}
 const STATIC = new Map([
   ["/", file("index.html", "text/html; charset=utf-8")],
   ["/style.css", file("style.css", "text/css; charset=utf-8")],
   ["/engine.js", file("engine.js", "text/javascript; charset=utf-8")],
   ["/app.js", file("app.js", "text/javascript; charset=utf-8")],
-  ["/favicon.ico", ["image/svg+xml", `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2"><path fill="#d6ff3f" d="M0 0h3v1H2v1H1V1H0z"/></svg>`]],
+  ["/favicon.ico", serve(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2"><path fill="#d6ff3f" d="M0 0h3v1H2v1H1V1H0z"/></svg>`, "image/svg+xml")],
 ]);
 
 async function readJson(req, limit) {
@@ -123,8 +143,7 @@ export function createAdapter({ secret, dbPath, hubOrigin = process.env.FA_HUB_O
     const player = auth.identity;
 
     if (get && STATIC.has(path)) {
-      const [type, body] = STATIC.get(path);
-      return res.writeHead(200, { "Content-Type": type }).end(body);
+      return STATIC.get(path)(req, res);
     }
     if (get && path === "/api/profile") return json({ profile: store.profile(player), shop: SHOP });
     if (get && path === "/api/friends/leaderboard") return json({ entries: store.leaderboard(player) });

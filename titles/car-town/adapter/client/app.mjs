@@ -1,10 +1,10 @@
 import * as rules from "./rules.mjs";
-import { drawCarIso, drawCarSide, drawMechanic, poly, shade } from "./art.mjs";
+import { drawCarIso, drawCarSide, drawWheels, drawMechanic, poly, shade } from "./art.mjs";
 import { engineRev, engineStart, engineStop, setMuted, sfx, unlock } from "./audio.mjs";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("scene");
-const g = canvas.getContext("2d");
+let g = canvas.getContext("2d");
 const W = 1100;
 const H = 680;
 const FONT = 'Bahnschrift, "Roboto Condensed", "Arial Narrow", sans-serif';
@@ -19,6 +19,7 @@ let opponentId = "rookie";
 let tuneModel = null;
 let pending = false;
 const particles = [];
+const MAX_PARTICLES = 8 * 17;
 const serverNow = () => Date.now() + skew;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -381,35 +382,92 @@ function drawProgress(i, t) {
   g.fillText(`${spec.name}  ${Math.ceil(left / 1000)}s`, sx, y - 2);
 }
 
-function drawGarage(t, dt) {
+// Render once at the same backing resolution as the main canvas. Keep
+// bays and cars separate so a walking mechanic can pass behind them.
+function cacheSprite(x, y, width, height, paint) {
+  const layer = document.createElement("canvas");
+  layer.width = Math.ceil(width * ratio);
+  layer.height = Math.ceil(height * ratio);
+  const display = g;
+  g = layer.getContext("2d");
+  g.setTransform(ratio, 0, 0, ratio, -x * ratio, -y * ratio);
+  paint();
+  g = display;
+  return () => g.drawImage(layer, x, y, width, height);
+}
+
+function drawWorkshop() {
   drawRoom();
   toolbox(0.15, 0.25, "#c8385a");
   toolbox(2.9, 0.15, "#2d6cdf");
   tyres(0.5, 6.2);
   tyres(5.6, 0.6);
   box(0.15, 3, 0.45, 0.8, 30, "#8a6a3f");
+}
 
-  const things = [];
-  BAYS.forEach((b, i) => things.push({ depth: b[0] + b[1], draw: () => drawBay(i) }));
-  save.cars.slice().sort((a) => (a.model === save.activeCar ? -1 : 1)).slice(0, 4).forEach((car, i) => {
-    const [px, py] = PARKING[i];
-    things.push({ depth: px + py, draw: () => drawCarIso(g, rules.carModel(car.model).shape, car.paint, car.decal, ...iso(px, py), 0.9) });
+let workshop;
+let garageSave;
+let selectedBay;
+let readyMask;
+const fixtures = [];
+const mechanics = crew.map((person, index) => ({ person, index }));
+const byDepth = (a, b) => a.depth - b.depth;
+
+function cacheGarage(ready) {
+  garageSave = save;
+  selectedBay = popupBay;
+  readyMask = ready;
+  fixtures.length = 0;
+  BAYS.forEach(([x, y], i) => {
+    const [sx, sy] = bayScreen(i);
+    fixtures.push({ depth: x + y, draw: cacheSprite(sx - 120, sy - 170, 240, 246, () => drawBay(i)) });
   });
-  crew.forEach((m, i) => {
-    if (i >= rules.bayCount(save.level)) return;
-    const job = save.jobs[i];
-    const busy = job && serverNow() < job.readyAt;
-    const [tx, ty] = busy ? [BAYS[i][0] + 0.2, BAYS[i][1] + 0.95] : m.home;
+  const cars = save.cars.slice().sort((a, b) => Number(b.model === save.activeCar) - Number(a.model === save.activeCar));
+  cars.slice(0, PARKING.length).forEach((car, i) => {
+    const [px, py] = PARKING[i];
+    const [x, y] = iso(px, py);
+    const draw = cacheSprite(x - 90, y - 100, 180, 160, () =>
+      drawCarIso(g, rules.carModel(car.model).shape, car.paint, car.decal, x, y, 0.9));
+    fixtures.push({ depth: px + py, draw });
+  });
+  fixtures.sort(byDepth);
+}
+
+function drawGarage(t, dt) {
+  workshop ??= cacheSprite(0, 0, W, H, drawWorkshop);
+  workshop();
+  const now = serverNow();
+  let ready = 0;
+  for (let i = 0; i < BAYS.length; i++) {
+    if (save.jobs[i] && now >= save.jobs[i].readyAt) ready |= 1 << i;
+  }
+  if (garageSave !== save || selectedBay !== popupBay || readyMask !== ready) cacheGarage(ready);
+
+  for (const actor of mechanics) {
+    const { person: m, index: i } = actor;
+    const busy = save.jobs[i] && !(ready & (1 << i));
+    const tx = busy ? BAYS[i][0] + 0.2 : m.home[0];
+    const ty = busy ? BAYS[i][1] + 0.95 : m.home[1];
     const dist = Math.hypot(tx - m.x, ty - m.y);
     const walk = Math.min(dist, dt * 2.2);
     if (dist > 0.01) { m.x += ((tx - m.x) / dist) * walk; m.y += ((ty - m.y) / dist) * walk; }
-    things.push({ depth: m.x + m.y, draw: () => drawMechanic(g, ...iso(m.x, m.y), t + i, busy && dist < 0.05, CREW[i]) });
-  });
-  things.sort((a, b) => a.depth - b.depth).forEach((thing) => thing.draw());
-  for (let i = 0; i < 4; i += 1) drawProgress(i, t);
+    actor.depth = m.x + m.y;
+    actor.working = busy && dist < 0.05;
+  }
+  mechanics.sort(byDepth);
+  let cursor = 0;
+  for (const { person, index, depth, working } of mechanics) {
+    if (index >= rules.bayCount(save.level)) continue;
+    while (cursor < fixtures.length && fixtures[cursor].depth <= depth) fixtures[cursor++].draw();
+    drawMechanic(g, ...iso(person.x, person.y), t + index, working, CREW[index]);
+  }
+  while (cursor < fixtures.length) fixtures[cursor++].draw();
+  for (let i = 0; i < BAYS.length; i++) drawProgress(i, t);
 }
 
 function burst(x, y, text) {
+  const overflow = particles.length + (reducedMotion ? 1 : 17) - MAX_PARTICLES;
+  if (overflow > 0) particles.splice(0, overflow);
   particles.push({ x, y: y - 40, vx: 0, vy: -50, life: 1.4, text });
   if (reducedMotion) return;
   for (let i = 0; i < 16; i += 1) particles.push({ x, y: y - 60, vx: (Math.random() - 0.5) * 260, vy: -120 - Math.random() * 220, life: 1 });
@@ -590,12 +648,29 @@ async function finishRace() {
   renderPanel();
 }
 
+function raceCar(car, scale) {
+  const { shape } = rules.carModel(car.model);
+  const body = cacheSprite(-64 * scale, -65 * scale, 128 * scale, 74 * scale, () =>
+    drawCarSide(g, shape, car.paint, car.decal, 0, 0, scale, null));
+  return (x, y, spin) => {
+    g.save();
+    g.translate(x, y);
+    body();
+    g.scale(scale, scale);
+    drawWheels(g, shape, spin);
+    g.restore();
+  };
+}
+
+const sky = g.createLinearGradient(0, 0, 0, 330);
+sky.addColorStop(0, "#2b3358");
+sky.addColorStop(1, "#e88a52");
+const markers = [[0, 8], [rules.DISTANCE, 40]];
+
 function drawStrip(now) {
   const run = race?.run;
   const camera = run ? Math.min(run.x, rules.DISTANCE + 6) : 0;
   const PPM = 22;
-  const sky = g.createLinearGradient(0, 0, 0, 330);
-  sky.addColorStop(0, "#2b3358"); sky.addColorStop(1, "#e88a52");
   g.fillStyle = sky; g.fillRect(0, 0, W, H);
   for (let i = -1; i < 16; i += 1) {
     const k = i + Math.floor((camera * 4) / 90);
@@ -615,7 +690,7 @@ function drawStrip(now) {
     g.fillStyle = "#f4ead5"; g.fillRect(sx(m) - 2, 276, 4, 26);
     g.fillText(`${m} m`, sx(m), 266);
   }
-  for (const [mark, width] of [[0, 8], [rules.DISTANCE, 40]]) {
+  for (const [mark, width] of markers) {
     for (let y = 300; y < 550; y += 10) {
       g.fillStyle = (y / 10) % 2 ? "#f4ead5" : "#1d1f24";
       g.fillRect(sx(mark), y, width / 2, 10);
@@ -628,9 +703,11 @@ function drawStrip(now) {
     label(550, 120, "Pick a rival below to line up", "#f4ead5");
     return;
   }
-  const spin = (x) => (x * 3) % (Math.PI * 2);
-  drawCarSide(g, rules.carModel(race.car.model).shape, race.car.paint, race.car.decal, sx(race.rival.x) - 60, 390, 1.5, spin(race.rival.x));
-  drawCarSide(g, rules.carModel(race.mine.model).shape, race.mine.paint, race.mine.decal, sx(run.x) - 66, 515, 1.8, spin(run.x));
+
+  race.rivalArt ??= raceCar(race.car, 1.5);
+  race.mineArt ??= raceCar(race.mine, 1.8);
+  race.rivalArt(sx(race.rival.x) - 60, 390, race.rival.x * 3);
+  race.mineArt(sx(run.x) - 66, 515, run.x * 3);
   label(Math.max(90, Math.min(W - 90, sx(race.rival.x) - 60)), 306, race.name, "#f4ead5");
   if (run.boost > 0 && !reducedMotion) {
     poly(g, [[sx(run.x) - 165, 488], [sx(run.x) - 225 - Math.random() * 30, 494], [sx(run.x) - 165, 500]], "#57d1bd");
@@ -719,7 +796,7 @@ canvas.height = H * ratio;
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
   last = now;
   g.setTransform(ratio, 0, 0, ratio, 0, 0);
   if (save && tab === "garage") {

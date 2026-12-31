@@ -23,6 +23,7 @@ export function createAdapter(db, redis, env) {
   if (!gateway || gateway === env.SECRET_KEY) throw new Error("Separate gateway and game secrets required");
 
   async function gate(ctx, next) {
+    ctx.set("Cache-Control", "private, no-store");
     if (ctx.path.startsWith("/_fa/internal")) {
       ctx.set("Cache-Control", "no-store");
       if (ctx.path !== grantPath || ctx.method !== "POST") {
@@ -62,8 +63,10 @@ export function createAdapter(db, redis, env) {
     try {
       ctx.state.identity = identity(ctx.headers, gateway);
       if (!/^\/[a-zA-Z0-9_.\/-]*$/.test(ctx.path) || ctx.path.includes("..")) throw new Denied();
-      ctx.set("Cache-Control", "private, no-store");
-      if (ctx.method === "GET" && /^\/(assets|gamestage)\//.test(ctx.path)) {
+      if (ctx.method === "GET" && (/^\/(assets|gamestage)\//.test(ctx.path) ||
+          ctx.path === "/gameloader.swf" || ctx.path === "/bymr-4be7fb2.swf")) {
+        // Only the CDN location is cached here. The CDN owns the file validator.
+        ctx.set("Cache-Control", "private, max-age=300");
         ctx.redirect(assets + ctx.path);
         return;
       }
@@ -141,9 +144,9 @@ export function createAdapter(db, redis, env) {
   }
 
   async function chatMessage(socket, data, dispatch) {
-    const { id, authorization, userid } = socket.data.player;
+    const { userid } = socket.data.player;
     try {
-      await sessions.requireToken(id, authorization);
+      await sessions.requireSocket(socket.data.player);
       const frame = JSON.parse(data.toString());
       if (frame.type === "auth" && frame.userId !== userid) throw new Denied();
     } catch {

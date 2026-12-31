@@ -73,8 +73,11 @@ export class Saves {
     }
   }
 
+  #findClub;
+
   read(playerId) {
-    const row = this.open().prepare("SELECT player_name, state FROM saves WHERE player_id = ?").get(playerId);
+    this.#findClub ??= this.open().prepare("SELECT player_name, state FROM saves WHERE player_id = ?");
+    const row = this.#findClub.get(playerId);
     return row ? { name: row.player_name, club: JSON.parse(row.state) } : null;
   }
 
@@ -101,6 +104,7 @@ export class Saves {
 
   close() {
     this.#db?.close();
+    this.#findClub = undefined;
     this.#db = undefined;
   }
 }

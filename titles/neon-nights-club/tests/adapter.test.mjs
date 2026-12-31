@@ -441,3 +441,92 @@ test("frame-ancestors CSP defaults to 'none' and strictly validates FA_HUB_ORIGI
     assert.match(await cspFor(bad), /frame-ancestors 'none'/, JSON.stringify(bad));
   }
 });
+
+test("only authenticated static files support conditional GET", async (t) => {
+  const { url: base } = await start(t);
+  const headers = signed(alice);
+  for (const path of ["/client/style.css", "/client/scene.js", "/client/app.js", "/client/audio.js"]) {
+    const asset = await fetch(base + path, { headers });
+    assert.equal(asset.status, 200);
+    assert.equal(asset.headers.get("cache-control"), "private, no-cache");
+    const tag = asset.headers.get("etag");
+    assert.ok(tag);
+    assert.ok((await asset.text()).length);
+    const cached = await fetch(base + path, { headers: { ...headers, "If-None-Match": '"old", W/' + tag } });
+    assert.equal(cached.status, 304);
+    assert.equal(cached.headers.get("etag"), tag);
+    assert.equal(await cached.text(), "");
+    const denied = await fetch(base + path, { headers: { "If-None-Match": tag } });
+    assert.equal(denied.status, 401);
+    assert.match(denied.headers.get("cache-control"), /no-store/);
+  }
+  for (const path of ["/", "/health", "/api/club", "/_fa/internal/admin-grant"]) {
+    const response = await fetch(base + path, { headers: { ...headers, "If-None-Match": "*" } });
+    assert.notEqual(response.status, 304);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    assert.equal(response.headers.get("etag"), null);
+  }
+});
+
+test("HUD polling projects accrued tips without writing or counting them twice", async (t) => {
+  const { club, clock, dbPath, call } = await start(t);
+  const initial = await club();
+  const db = new DatabaseSync(dbPath, { readOnly: true });
+  try {
+    const version = () => db.prepare("PRAGMA data_version").get().data_version;
+    const before = version();
+    clock.now += 10000;
+    const projected = await club();
+    assert.equal(projected.tips, initial.tips + 10 * initial.tipRate);
+    assert.equal(version(), before);
+    const { json } = await call("/api/collect", { body: {} });
+    assert.equal(json.club.tips + json.collected, projected.tips);
+    assert.ok(version() > before);
+  } finally {
+    db.close();
+  }
+});
+
+test("crowded club reuses artwork across frames and tip syncs", async (t) => {
+  const { createScene } = await import("../adapter/client/scene.js");
+  let canvases = 0, gradients = 0;
+  const gradient = () => { gradients++; return { addColorStop() {} }; };
+  const context = new Proxy({ createRadialGradient: gradient, createLinearGradient: gradient }, {
+    get: (target, key) => target[key] ?? (() => {}),
+  });
+  const canvas = { getContext: () => context };
+  const globals = {
+    window: { matchMedia: () => ({ matches: false }) },
+    document: { createElement() { canvases++; return canvas; } },
+    Path2D: class { lineTo() {} closePath() {} },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else delete globalThis[key];
+    });
+  }
+  const scene = createScene(canvas);
+  const layout = [];
+  for (const [type, count] of Object.entries({ dancefloor: 64, speaker: 8, laser: 6, bar: 4, booth: 6, dj: 1, bouncer: 3 })) {
+    for (let i = 0; i < count; i++) {
+      const tile = (layout.length * 37) % 144;
+      layout.push({ type, x: tile % 12, y: Math.floor(tile / 12), level: 3 });
+    }
+  }
+  scene.setClub({ layout, crowd: 28 });
+  const built = { canvases, gradients };
+  assert.ok(canvases && gradients);
+  for (let frame = 0; frame < 120; frame++) {
+    if (frame === 60) scene.setClub({ layout: structuredClone(layout), crowd: 28 });
+    scene.setCoins(99);
+    scene.draw({ dt: 1 / 60, beat: frame / 30, dropping: true });
+  }
+  assert.deepEqual({ canvases, gradients }, built);
+  for (let i = 0; i < 8; i++) assert.ok(scene.takeCoin(null, 0));
+  assert.equal(scene.takeCoin(null, 0), null);
+  scene.setClub({ layout: layout.slice(1), crowd: 28 });
+  assert.ok(canvases > built.canvases);
+});
