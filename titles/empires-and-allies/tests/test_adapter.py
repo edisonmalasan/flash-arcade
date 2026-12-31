@@ -102,6 +102,22 @@ class Contract(unittest.TestCase):
             self.assertEqual(self.request({}, path, "POST")[0], 401)
             self.assertEqual(self.request(signed(), path, "POST")[0], 204)
 
+    def test_only_authenticated_asset_requests_are_cacheable(self):
+        def app(env, start):
+            start("200 OK", [])
+            return [json.dumps([env.get("fa.static", False), "fa.data" in env]).encode()]
+
+        self.gateway.app = app
+        for path in ("/assets/image.png", "/nullassets/building.swf", "/js/ruffle/ruffle.js",
+                     FILES + "ZGame.109338_ruffle.swf", "/gameSettings.xml"):
+            self.assertEqual(self.request({}, path)[0], 401)
+            for method in ("GET", "HEAD"):
+                self.assertEqual(self.request(signed(), path, method), (200, [True, False]))
+        for path in ("/ruffle.html", "/home.html"):
+            self.assertEqual(self.request(signed(), path), (200, [False, True]))
+        for path in ("/" + AMF, FILES + AMF):
+            self.assertEqual(self.request(signed(), path, "POST"), (200, [False, True]))
+
     def test_no_picker_editor_import_or_socket_actions(self):
         for mime in ("application/json", "application/x-www-form-urlencoded", "multipart/form-data"):
             self.assertEqual(self.request(signed(), FILES + AMF, "POST", CONTENT_TYPE=mime)[0], 415)

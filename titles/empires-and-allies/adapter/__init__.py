@@ -82,6 +82,7 @@ class Gateway:
         if method in {"GET", "HEAD"} and (
             path in STATIC or path.startswith(("/img/", "/css/", "/js/ruffle/", "/assets/", "/nullassets/"))
         ):
+            env["fa.static"] = True
             return self.app(env, start_response)
         if method in {"GET", "POST"} and path in STATS:
             return reply(start_response, 204)
