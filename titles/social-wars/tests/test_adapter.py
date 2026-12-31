@@ -1,7 +1,10 @@
+import gzip
 import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -10,13 +13,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from html import unescape
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlencode
 
 TITLE = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(TITLE), str(TITLE.parents[1] / "infra/python-adapter-kit")]
 
-from adapter.__main__ import load_movies
+from adapter.__main__ import load_movies, main
 from adapter.game import Game
 from adapter.http import Application, BASE, DYNAMIC, LOADER, STATIC
 from flash_arcade_adapter import sign_gateway_headers
@@ -69,7 +72,7 @@ class AdapterFixture(unittest.TestCase):
         self.store = self.game.store
         self.app = Application(self.game, SECRET, PUBLIC, CDN, {LOADER: b"loader", BASE: b"base"})
 
-    def request(self, path, headers=None, *, method="GET", query=None, form=None, data=None):
+    def request(self, path, headers=None, *, method="GET", query=None, form=None, data=None, raw_response=False):
         env = {
             "REQUEST_METHOD": method, "PATH_INFO": path, "QUERY_STRING": urlencode(query or {}),
             "HTTP_COOKIE": "USERID=bravo; session_id=bravo; session=bravo; fa_title_session=bravo",
@@ -89,10 +92,88 @@ class AdapterFixture(unittest.TestCase):
         response = []
         raw = b"".join(self.app(env, lambda status, headers: response.append((status, dict(headers)))))
         status, headers = response[0]
+        if raw_response:
+            return int(status[:3]), headers, raw
         return int(status[:3]), json.loads(raw) if headers["Content-Type"] == "application/json" else raw
 
 
 class AdapterTests(AdapterFixture):
+    def test_static_cache_and_authenticated_revalidation(self):
+        root = self.store.saves_dir.parent
+        (root / "unit.swf").write_bytes(b"CWSunit")
+        self.app = Application(self.game, SECRET, PUBLIC, CDN, {LOADER: b"loader", BASE: b"base"},
+                               local_asset_dir=root)
+        for name, payload in [(LOADER, b"loader"), (BASE, b"base"), ("unit.swf", b"CWSunit")]:
+            path = STATIC + name
+            status, headers, body = self.request(path, signed() | {"Accept-Encoding": "gzip"}, raw_response=True)
+            self.assertEqual((status, body), (200, payload))
+            self.assertEqual(headers["Cache-Control"], "private, max-age=86400")
+            self.assertNotIn("Content-Encoding", headers)
+            condition = {"If-None-Match": '"old", W/' + headers["ETag"].removeprefix("W/")}
+            status, cached, body = self.request(path, signed() | condition, raw_response=True)
+            self.assertEqual((status, body), (304, b""))
+            self.assertEqual(cached["ETag"], headers["ETag"])
+            self.assertEqual(cached["Cache-Control"], headers["Cache-Control"])
+            self.assertNotIn("Content-Length", cached)
+            self.assertEqual(self.request(path, condition)[0], 401)
+        path = STATIC + "unit.swf"
+        condition = {"If-None-Match": self.request(path, raw_response=True)[1]["ETag"]}
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("read body for 304")):
+            self.assertEqual(self.request(path, signed() | {"If-None-Match": "*"}, raw_response=True)[0], 304)
+        (root / "unit.swf").write_bytes(b"CWSupdated")
+        self.assertEqual(self.request(path, signed() | condition), (200, b"CWSupdated"))
+
+    def test_config_reuses_both_encodings_and_refreshes_darts_schedule(self):
+        path = DYNAMIC + "get_game_config.php"
+        config = {"darts_items": [{"start_date": "2026-12-28 00:00:00"}]}
+        self.game.config = lambda: config
+        plain = signed() | {"Accept-Encoding": "gzip;q=0, *;q=1"}
+        compressed = signed() | {"Accept-Encoding": "br, GZip;q=0.5"}
+        _, headers, body = self.request(path, plain, raw_response=True)
+        self.assertNotIn("Content-Encoding", headers)
+        self.assertEqual(json.loads(body), config)
+        with patch("gzip.compress", side_effect=AssertionError("recompressed config")), \
+                patch("adapter.http.json.dumps", side_effect=AssertionError("reserialized config")):
+            _, zipped, data = self.request(path, compressed, raw_response=True)
+            self.assertEqual(zipped["Content-Encoding"], "gzip")
+            self.assertEqual(gzip.decompress(data), body)
+            self.assertNotEqual(headers["ETag"], zipped["ETag"])
+            stale = compressed | {"If-None-Match": headers["ETag"]}
+            self.assertEqual(self.request(path, stale, raw_response=True)[0], 200)
+            for request, response in [(plain, headers), (compressed, zipped)]:
+                match = request | {"If-None-Match": response["ETag"]}
+                status, cached, raw = self.request(path, match, raw_response=True)
+                self.assertEqual((status, raw), (304, b""))
+                self.assertEqual(cached["Vary"], "Accept-Encoding")
+                self.assertEqual(cached["Cache-Control"], "private, no-cache")
+        config["darts_items"][0]["start_date"] = "2027-01-04 00:00:00"
+        status, updated, data = self.request(path, compressed | {"If-None-Match": zipped["ETag"]},
+                                             raw_response=True)
+        self.assertEqual(status, 200)
+        self.assertNotEqual(updated["ETag"], zipped["ETag"])
+        self.assertEqual(json.loads(gzip.decompress(data)), config)
+
+    def test_private_state_and_errors_are_never_cached(self):
+        for path, options, code in [
+            ("/health", {}, 200), ("/play.html", {}, 200), (INFO, {"form": {}}, 200),
+            (COMMAND, {"data": {"data": BATCH}}, 200), ("/_fa/reset", {"form": {}}, 403),
+            (STATIC + "missing", {}, 404), (STATIC + BASE, {"headers": {}}, 401),
+            (COMMAND, {"data": {}}, 400),
+        ]:
+            status, headers, _ = self.request(path, raw_response=True, **options)
+            self.assertEqual(status, code)
+            self.assertEqual(headers["Cache-Control"], "no-store")
+            self.assertNotIn("ETag", headers)
+
+    def test_waitress_pool_for_container_and_local_entry_point(self):
+        waitress = Mock()
+        modules = {name: Mock() for name in ("command", "engine", "get_game_config", "version")}
+        with patch.dict(sys.modules, waitress=waitress, **modules), patch.object(sys, "argv", ["adapter"]), \
+                patch.dict(os.environ, {"FA_GATEWAY_HMAC_SECRET": SECRET}, clear=True), \
+                patch("adapter.__main__.load_movies"), patch("adapter.__main__.Game"):
+            main()
+        self.assertEqual(waitress.serve.call_args.kwargs["threads"], 16)
+
     def test_gateway_required_before_routing(self):
         for path in ("/", "/play.html", STATIC + LOADER, INFO, COMMAND, "/_fa/reset",
                      DYNAMIC + "get_game_config.php", DYNAMIC + "track_game_status.php"):
@@ -208,6 +289,18 @@ class AdapterTests(AdapterFixture):
         friends = json.loads(values["friendsInfo"][0])
         self.assertEqual([f["uid"] for f in friends], ["Neutral", "bravo"])
         self.assertEqual(self.request(STATIC + LOADER), (200, b"loader"))
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to execute the play page script")
+    def test_ruffle_settings_and_bounded_ready_observer(self):
+        _, raw = self.request("/play.html")
+        self.assertNotIn(b'quality="high"', raw)
+        subprocess.run(["node", TITLE / "tests/play.cjs"], input=raw, check=True)
+
+    def test_filtered_debug_only_batch_does_not_rewrite_save(self):
+        batch = BATCH | {"commands": [[0, "flash_debug", [], [0] * 8]]}
+        with patch.object(self.store, "mutate") as mutate:
+            self.assertEqual(self.request(COMMAND, data={"data": batch})[0], 200)
+            mutate.assert_not_called()
 
     def test_internal_health_storage_ok_and_degraded(self):
         for writable, code in ((True, 200), (False, 503)):

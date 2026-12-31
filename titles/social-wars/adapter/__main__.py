@@ -62,7 +62,7 @@ def main():
     app = Application(game, os.environ["FA_GATEWAY_HMAC_SECRET"], public_url, cdn, movies,
                       local_asset_dir=local_assets)
     print(f"Starting Social Wars at {args.host}:{args.port}", flush=True)
-    serve(app, host=args.host, port=args.port, max_request_body_size=MAX_BODY)
+    serve(app, host=args.host, port=args.port, threads=16, max_request_body_size=MAX_BODY)
 
 
 if __name__ == "__main__":
