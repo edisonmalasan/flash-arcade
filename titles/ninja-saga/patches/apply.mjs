@@ -65,7 +65,24 @@ edit("app/Http/Controllers/AmfController.php",
 
 const amf = "app/Services/Amf/";
 // CharacterDataService eager-loads the account. Only users has a token balance.
-edit(amf + "SystemLoginService/CharacterDataService.php", ["'tokens' => $char->tokens,", "'tokens' => $char->user->tokens,"]);
+edit(amf + "SystemLoginService/CharacterDataService.php",
+  ["'tokens' => $char->tokens,", "'tokens' => $char->user->tokens,"],
+  // Load the inventory once per call, retaining duplicate stacks and native
+  // wire formats. Never share a snapshot between bodies of an AMF batch.
+  ["// Fetch Recruits", `$inventory = [];
+        $items = CharacterItem::where('character_id', $charId)
+            ->orderBy('id')->toBase()->get(['category', 'item_id', 'quantity']);
+        foreach ($items as $item) {
+            $inventory[$item->category][] = in_array($item->category, ['hair', 'animation'], true)
+                ? $item->item_id : $item->item_id . ':' . $item->quantity;
+        }
+
+        // Fetch Recruits`],
+  [/\$this->getItemsString\(\$charId, ('\w+')\)/g, "implode(',', $inventory[$1] ?? [])"],
+  ["$this->getAnimationsString($charId)", "implode(',', $inventory['animation'] ?? [])"],
+  ["$this->getSkillsString($charId)", "CharacterSkill::where('character_id', $charId)->toBase()->pluck('skill_id')->implode(',')"],
+  [/    private function getItemsString[\s\S]*?(?=    private function getAnnouncements)/, ""],
+  [/    private function getSkillsString[\s\S]*?(?=    private function fixTalentSlots)/, ""]);
 edit(amf + "SystemLoginService/LoginService.php",
   [/        Log::info[\s\S]*?(?=        \$events = )/, "        $user = request()->attributes->get('fa_user');\n"],
   [/\$sessionKey = bin2hex.*\n/, "$sessionKey = $user->session_key;\n"],

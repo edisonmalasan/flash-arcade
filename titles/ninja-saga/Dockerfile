@@ -64,10 +64,12 @@ COPY --from=pvp-server /game/pvp-server/node_modules node_modules
 COPY --from=headers /build/dist packages/shared/dist
 COPY titles/ninja-saga/adapter titles/ninja-saga/adapter
 COPY titles/ninja-saga/title.manifest.json titles/ninja-saga/
-RUN composer update --no-dev --no-scripts --no-interaction --prefer-dist --no-progress \
+RUN composer update --no-dev --no-scripts --no-interaction --prefer-dist --no-progress --optimize-autoloader \
+ && php -d opcache.enable_cli=1 -r 'exit(opcache_get_status(false) ? 0 : 1);' \
+ && php -l app/Services/Amf/SystemLoginService/CharacterDataService.php \
  && php -l app/Http/Controllers/AmfPolicy.php && php -l app/Http/Middleware/Gateway.php \
  && chown -R www-data:www-data storage bootstrap/cache public/game_data \
  && node -e "import('./titles/ninja-saga/adapter/gateway.mjs')"
 USER www-data
 EXPOSE 5059
-CMD ["sh", "-ec", "php artisan migrate --force && exec node titles/ninja-saga/adapter/server.mjs"]
+CMD ["sh", "-ec", "php artisan config:cache && php artisan migrate --force && exec node titles/ninja-saga/adapter/server.mjs"]

@@ -132,8 +132,17 @@ final class AmfPolicy
         FriendRequest::where('character_id', $actor)->whereNotIn('requester_id', $ids)->delete();
         CharacterRecruit::where('character_id', $actor)->where('recruit_id', 'like', 'char\_%')
             ->whereNotIn('recruit_id', array_map(fn ($id) => "char_$id", $ids))->delete();
-        foreach ($ids as $id) {
-            CharacterFriend::firstOrCreate(['character_id' => $actor, 'friend_id' => $id]);
+        // The gateway holds the actor's user lock. Keep existing rows (including
+        // favorites) and add only the missing links, without a query per Friend.
+        if ($ids) {
+            $existing = CharacterFriend::where('character_id', $actor)->pluck('friend_id')->all();
+            $now = now();
+            foreach (array_chunk(array_diff($ids, $existing), 500) as $missing) {
+                CharacterFriend::insert(array_map(static fn ($id) => [
+                    'character_id' => $actor, 'friend_id' => $id,
+                    'created_at' => $now, 'updated_at' => $now,
+                ], $missing));
+            }
         }
         return $ids;
     }

@@ -68,16 +68,29 @@ function proxy(req, res, head, url, identity, sockets) {
       if (req.headers[name]) headers[name] = req.headers[name];
     }
   }
+  // Node 26's global agent pools HTTP connections. Upgrades leave the pool.
   const upstream = request(url, { headers, method: req.method });
   upstream.on("error", () => {
     if (head || res.headersSent) res.destroy();
     else json(res, 502, { error: "Emulator unavailable" });
   });
-  res.once("close", () => upstream.destroy());
+  res.once("close", () => {
+    if (head || !res.writableFinished) upstream.destroy();
+  });
   upstream.on("response", response => {
-    if (head) return res.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
-    delete response.headers["set-cookie"];
-    res.writeHead(response.statusCode, { ...response.headers, "cache-control": "no-store" });
+    if (head) {
+      response.destroy();
+      return res.end("HTTP/1.1 403 Forbidden\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
+    }
+    // PHP's CLI server closes every response. Let Node frame the downstream
+    // message independently so Caddy can reuse its gateway connection.
+    const fields = { ...response.headers };
+    for (const name of ["connection", "keep-alive", "proxy-connection", "transfer-encoding",
+      "upgrade", "te", "trailer", "set-cookie", ...(fields.connection ?? "").split(",")]) {
+      delete fields[name.trim().toLowerCase()];
+    }
+    res.writeHead(response.statusCode, { ...fields, "cache-control": "no-store" });
+    response.on("error", () => res.destroy());
     response.pipe(res);
   });
   if (!head) return req.pipe(upstream);
@@ -157,7 +170,7 @@ export function gateway(db, env = process.env, servers = targets) {
     if (head) res.on("error", () => res.destroy());
     handle(req, res, head).catch(error => {
       const code = error.status ?? 503;
-      if (head) res.end("HTTP/1.1 " + code + " Rejected\r\nConnection: close\r\n\r\n");
+      if (head) res.end("HTTP/1.1 " + code + " Rejected\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
       else json(res, code, { error: code === 503 ? "Unavailable" : "Request rejected" });
     });
   };
