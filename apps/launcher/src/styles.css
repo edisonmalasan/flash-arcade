@@ -54,6 +54,33 @@
 .connection-status .status-checking {
   --led: var(--warn);
 }
+.runtime-inspector .toolbar,
+.runtime-indicators {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.runtime-inspector > p {
+  margin-top: 12px;
+}
+.runtime-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.runtime-row h3 {
+  margin-right: auto;
+}
+.runtime-row :is(code, p) {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
 .launcher-tools .banner,
 .ticket-check form,
 .runners table {

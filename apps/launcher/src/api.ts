@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { createHubApi } from "../../web/src/api.js";
+import type { ActiveDesktopRunner } from "./launch-plan.js";
 
 const HUB_KEY = "fa_launcher_hub_url";
 
@@ -80,8 +81,19 @@ export function createLauncherApi(hubUrl: string, fetchImpl?: typeof fetch) {
   };
 }
 
+export interface RuntimeStatus {
+  runner: ActiveDesktopRunner;
+  installed: boolean;
+  verified: boolean;
+  executable: string;
+  expectedSha256: string | null;
+  actualSha256: string | null;
+  message: string;
+}
+
 interface TauriHost {
-  invoke(command: string, args: Record<string, string>): Promise<unknown>;
+  invoke(command: "inspect_runtimes"): Promise<RuntimeStatus[]>;
+  invoke(command: "launch_desktop_title", args: Record<string, string>): Promise<unknown>;
 }
 
 export function nativeHost() {
