@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -10,7 +12,7 @@ from io import BytesIO
 from pathlib import Path
 from struct import Struct
 from threading import Barrier
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs
 from xml.etree import ElementTree as ET
@@ -262,3 +264,48 @@ class AdapterTests(unittest.TestCase):
             self.assertTrue(asset["sourceUrl"].startswith("${FA_ASSET_CDN_BASE_URL}/pet-society/"))
         forbidden = (".swf", ".warc", ".warc.gz", ".exe", ".dll", ".msi", ".apk", ".air", ".pet")
         self.assertFalse([p for p in TITLE.rglob("*") if p.name.lower().endswith(forbidden)])
+
+    @unittest.skipUnless(shutil.which("node"), "Node is needed to execute the play page script")
+    def test_ruffle_settings_and_bounded_ready_observer(self):
+        html, status = self.app.dispatch("GET", "/index.html", signed(), None)
+        self.assertEqual(status, 200)
+        subprocess.run(["node", TITLE / "tests/play.cjs"], input=html.encode(), check=True)
+
+    def test_waitress_pool_for_container_and_local_entry_point(self):
+        waitress = Mock()
+        mascotsociety = ModuleType("mascotsociety")
+        mascotsociety.__file__ = str(self.root / "mascotsociety/__init__.py")
+        mascotsociety.Profile = Profile
+        mascotsociety.database_handler = Mock()
+        handling = ModuleType("mascotsociety.handling")
+        handler = ModuleType("mascotsociety.handling.handler")
+        handler.handle_message = handle
+        utils = ModuleType("mascotsociety.utils")
+        datastream = ModuleType("mascotsociety.utils.datastream")
+        ids = ModuleType("mascotsociety.utils.datastream.input_data_stream")
+        ids.InputDataStream = Stream
+        share = ModuleType("mascotsociety.utils.share")
+        share.NetworkUid = lambda network, name, uid: uid
+        stubs = {
+            "waitress": waitress,
+            "mascotsociety": mascotsociety,
+            "mascotsociety.handling": handling,
+            "mascotsociety.handling.handler": handler,
+            "mascotsociety.utils": utils,
+            "mascotsociety.utils.datastream": datastream,
+            "mascotsociety.utils.datastream.input_data_stream": ids,
+            "mascotsociety.utils.share": share,
+        }
+        with patch.dict(sys.modules, stubs):
+            import adapter.__main__ as entry
+            import run_local
+            self.assertEqual(entry.THREADS, 16)
+            with patch.object(entry, "serve") as serve_mock, \
+                    patch.object(entry, "create_app", return_value=object()):
+                entry.main()
+                self.assertEqual(serve_mock.call_args.kwargs["threads"], 16)
+            with patch.dict("os.environ", {"PORT": "5055"}, clear=True), \
+                    patch.object(entry, "create_app", return_value=object()), \
+                    patch("builtins.print"):
+                run_local.serve_local(self.root)
+            self.assertEqual(waitress.serve.call_args.kwargs["threads"], 16)

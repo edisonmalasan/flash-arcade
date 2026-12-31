@@ -1,5 +1,8 @@
 """Run at image build time against the pinned, patched Emulator and Flask."""
 
+import gzip
+import zlib
+
 import mascotsociety
 import test_grants
 from pathlib import Path
@@ -108,6 +111,93 @@ class NativeSmoke(TestCase):
         self.assertEqual(path.read_bytes(), saved)
         self.assertEqual(client.post("/_fa/reset", headers={**headers, "X-Confirm-Reset": "pet-society"}).status_code, 200)
         self.assertEqual(call(234).readUintvar32(), before)
+
+
+class AssetTests(TestCase):
+    def setUp(self):
+        from adapter.assets import local_files
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.origin = "http://127.0.0.1:5055"
+        for folder in ("res", "assets"):
+            (self.root / folder).mkdir()
+        for name in ("sdUOjb0FwR", "iEZxrLoUmL"):
+            (self.root / "res" / name).write_text(
+                '<config><paths><path src="/assets/"/></paths>'
+                '<resource src="sdUOjb0FwR" length="1"/></config>')
+        (self.root / "assets/nioCoUxmRd").write_bytes(b"<items/>")
+        for name in ("YMtWIOks1W", "A5Ktfpl8gu"):
+            (self.root / "assets" / name).write_bytes(zlib.compress(b"<items/>"))
+        files = local_files(self.root, self.origin)
+        game = Game(BinaryStore(self.root / "saves"), SEED, Profile, NetworkUid, InputDataStream, handle_message)
+        self.client = make_app(Adapter(game, "secret", self.origin, self.origin, b"stub",
+                                       local_asset=files)).test_client()
+        self.headers = sign_gateway_headers(
+            player_id="01234567-0000-4000-8000-000000000000", player_name="Test",
+            player_role="Player", title_slug="pet-society", session_id="gateway",
+            friend_ids=[], secret="secret")
+
+    def get(self, path, **extra):
+        response = self.client.get(path, headers={**self.headers, **extra})
+        self.addCleanup(response.close)
+        return response
+
+    def test_private_static_revalidation_after_authentication(self):
+        for path in ("/loader.swf", "/pet-society/assets/YMtWIOks1W", "/pet-society/assets/A5Ktfpl8gu"):
+            response = self.get(path, **{"Accept-Encoding": "gzip"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["Cache-Control"], "private, max-age=86400")
+            self.assertNotIn("Content-Encoding", response.headers)
+            if path != "/loader.swf":
+                self.assertEqual(zlib.decompress(response.data), b"<items/>")
+            check = {"If-None-Match": response.headers["ETag"]}
+            cached = self.get(path, **check)
+            self.assertEqual((cached.status_code, cached.data), (304, b""))
+            self.assertEqual(cached.headers["Cache-Control"], "private, max-age=86400")
+            denied = self.client.get(path, headers=check)
+            self.assertEqual(denied.status_code, 401)
+            self.assertEqual(denied.headers["Cache-Control"], "private, no-store")
+
+    def test_xml_variants(self):
+        for name in ("res/iEZxrLoUmL", "res/sdUOjb0FwR", "assets/nioCoUxmRd"):
+            path = "/pet-society/" + name
+            raw = self.get(path, **{"Accept-Encoding": "gzip;q=0"})
+            self.assertEqual(raw.headers["Cache-Control"], "private, max-age=86400")
+            self.assertNotIn("Content-Encoding", raw.headers)
+            wildcard_excluded = self.get(path, **{"Accept-Encoding": "gzip;q=0, *;q=1"})
+            self.assertNotIn("Content-Encoding", wildcard_excluded.headers)
+            if name.startswith("res"):
+                self.assertIn((self.origin + "/pet-society/assets/").encode(), raw.data)
+            ranged = self.get(path, **{"Accept-Encoding": "gzip", "Range": "bytes=0-4"})
+            self.assertEqual(ranged.status_code, 206)
+            self.assertNotIn("Content-Encoding", ranged.headers)
+            self.assertEqual(ranged.data, raw.data[:5])
+            headers = {"Accept-Encoding": "br, GZip;q=0.5", "If-None-Match": raw.headers["ETag"]}
+            compressed = self.get(path, **headers)
+            self.assertEqual(compressed.status_code, 200)
+            self.assertEqual(compressed.headers["Cache-Control"], "private, max-age=86400")
+            self.assertEqual(compressed.headers["Content-Encoding"], "gzip")
+            self.assertEqual(gzip.decompress(compressed.data), raw.data)
+            self.assertNotEqual(raw.headers["ETag"], compressed.headers["ETag"])
+            headers["If-None-Match"] = compressed.headers["ETag"]
+            cached = self.get(path, **headers)
+            self.assertEqual(cached.status_code, 304)
+            self.assertEqual(cached.headers["Cache-Control"], "private, max-age=86400")
+            for response in (raw, ranged, compressed, cached):
+                self.assertIn("Accept-Encoding", response.vary)
+
+    def test_dynamic_and_error_responses_are_never_stored(self):
+        for path in ("/", "/index.html", "/play.html", "/health", "/_fa/reset",
+                     "/pet-society/assets/missing", "/pet-society/res/../profile.pet"):
+            response = self.get(path)
+            self.assertEqual(response.headers["Cache-Control"], "private, no-store", path)
+            self.assertNotIn("ETag", response.headers, path)
+        for data in (b"\x00\xea\x00", b""):
+            response = self.client.post("/api", data=data, headers=self.headers,
+                                        content_type="application/octet-stream")
+            self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+            self.assertNotIn("ETag", response.headers)
 
 
 if __name__ == "__main__":
