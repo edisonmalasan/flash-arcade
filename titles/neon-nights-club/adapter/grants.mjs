@@ -1,7 +1,7 @@
 import { InternalAdminGrantRequestSchema } from "../../../packages/shared/dist/admin-grants.js";
 import { verifyAdminGrantHeaders } from "../../../packages/shared/dist/headers-node.js";
 import manifest from "../title.manifest.json" with { type: "json" };
-import { GameError } from "./game.mjs";
+import { GameError, levelFloor, levelFor } from "./game.mjs";
 
 const schema = InternalAdminGrantRequestSchema.strict();
 
@@ -17,7 +17,7 @@ export function grant(headers, body, secret, saves) {
   if (itemId != null) throw new GameError(400, "INVALID_ITEM_ID", "Items cannot be granted.");
   if (characterId != null) throw new GameError(400, "CHARACTER_NOT_FOUND", "Clubs have no characters.");
   const resource = manifest.adminGrants.resources.find((entry) => entry.key === resourceKey);
-  if (!resource) throw new GameError(400, "UNKNOWN_RESOURCE", "Only coins and vip_passes can be granted.");
+  if (!resource) throw new GameError(400, "UNKNOWN_RESOURCE", "Unsupported club resource.");
   if (amount < resource.minAmount || amount > resource.maxAmount) {
     throw new GameError(400, "AMOUNT_OUT_OF_BOUNDS", "Amount exceeds the permitted range.");
   }
@@ -34,17 +34,19 @@ export function grant(headers, body, secret, saves) {
     }
     const save = saves.read(targetPlayerId);
     if (!save) throw new GameError(404, "GAME_SAVE_NOT_FOUND", "That Player has not opened a club yet.");
-    const beforeBalance = save.club[resourceKey];
-    const afterBalance = beforeBalance + amount;
+    const isLevel = resourceKey === "level";
+    const beforeBalance = isLevel ? levelFor(save.club.xp) : save.club[resourceKey];
+    const afterBalance = isLevel ? amount : beforeBalance + amount;
     if (afterBalance > resource.maxTotalBalance) {
       throw new GameError(400, "BALANCE_CAP_EXCEEDED", "The balance would exceed its safe limit.");
     }
-    save.club[resourceKey] = afterBalance;
+    if (isLevel) save.club.xp = levelFloor(afterBalance);
+    else save.club[resourceKey] = afterBalance;
     saves.write(targetPlayerId, save.name, save.club);
     const result = {
       ok: true, grantId, idempotentReplay: false, titleSlug, targetPlayerId, resourceKey,
       amountApplied: amount, itemId: null, characterId: null, beforeBalance, afterBalance,
-      message: "Grant applied. Relaunch Neon Nights Club to see the new balance.",
+      message: isLevel ? `Club level set to ${afterBalance}.` : "Grant applied. Relaunch Neon Nights Club to see the new balance.",
     };
     db.prepare("INSERT INTO grant_receipts VALUES (?, ?, ?)").run(grantId, adminPlayerId, JSON.stringify(result));
     return result;

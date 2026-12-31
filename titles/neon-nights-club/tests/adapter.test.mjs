@@ -28,7 +28,6 @@ const temp = mkdtempSync(join(tmpdir(), "nnc-test-"));
 after(() => rmSync(temp, { recursive: true, force: true, maxRetries: 4 }));
 
 const read = (name) => readFileSync(join(titleRoot, name), "utf8");
-const manifest = TitleManifestSchema.parse(JSON.parse(read("title.manifest.json")));
 
 function signed(playerId = alice, overrides = {}) {
   return signGatewayHeaders({
@@ -77,16 +76,21 @@ function grant(app, overrides = {}, { headers, signWith = secret, timestamp } = 
 }
 
 test("manifest, assets and edge config satisfy the contract", () => {
+  const manifest = JSON.parse(read("title.manifest.json"));
+  TitleManifestSchema.parse(manifest);
   assert.equal(manifest.service.internalPort, 5062);
   assert.equal(manifest.social.projectionMode, "friend_filtered");
-  assert.deepEqual(manifest.adminGrants.resources.map((r) => r.key), ["coins", "vip_passes"]);
+  assert.deepEqual(manifest.adminGrants.resources.map((r) => r.key), ["coins", "vip_passes", "level"]);
+  const level = manifest.adminGrants.resources.find((r) => r.key === "level");
+  assert.deepEqual([level.label, level.kind, level.mode], ["Club Level", "stat", "set"]);
+  assert.ok(!manifest.adminGrants.excludedFields.includes("level"));
   const assets = AssetManifestSchema.parse(JSON.parse(read("assets.manifest.json")));
   assert.equal(assets.titleSlug, slug);
   assert.ok(assets.assets.every((asset) => !asset.required));
   const caddy = read("Caddyfile.snippet");
   assert.match(caddy, /handle \/health \{\s+respond "Not Found" 404/);
   assert.match(caddy, /handle \/_fa\/internal\* \{\s+respond "Not Found" 404/);
-  assert.match(caddy, /request_header -X-FA-\*/);
+  assert.match(caddy, /route \{\s+request_header -X-FA-\*\s+(?:#.*\s+)?request_header X-FA-Friend-Ids ""\s+forward_auth/);
   for (const header of Object.keys(signed())) assert.ok(caddy.includes(header), header);
   assert.doesNotMatch(read("docker-compose.title.yml"), /^\s+ports:/m);
 });
@@ -314,6 +318,24 @@ test("Admin Grants credit safe resources once and only to existing clubs", async
   assert.equal((await restarted.club()).coins, 1100);
 });
 
+test("Club Level sets the XP floor and replay preserves subsequent tip collection", async (t) => {
+  const app = await start(t);
+  const initial = await app.club();
+  const request = { grantId: randomUUID(), resourceKey: "level", amount: 99 };
+  const { json } = await grant(app, request);
+  assert.deepEqual([json.beforeBalance, json.afterBalance, json.amountApplied], [1, 99, 99]);
+  assert.deepEqual(await app.club(), { ...initial, level: 99, xp: 40 * 98 ** 2, tipValue: initial.tipValue + 98 });
+  const lower = await grant(app, { resourceKey: "level", amount: 4 });
+  assert.deepEqual([lower.json.beforeBalance, lower.json.afterBalance], [99, 4]);
+  const { club, collected } = (await app.call("/api/collect", { body: {} })).json;
+  assert.deepEqual([club.level, club.xp, collected], [4, 362, initial.tipValue + 3]);
+  await app.close();
+  const restarted = await start(t, { dbPath: app.dbPath });
+  assert.deepEqual((await grant(restarted, request)).json, { ...json, idempotentReplay: true });
+  assert.equal((await grant(restarted, { ...request, amount: 1 })).json.code, "GRANT_ID_CONFLICT");
+  assert.deepEqual(await restarted.club(), club);
+});
+
 test("Admin Grants reject bad signatures, fields and bounds without mutating", async (t) => {
   const app = await start(t);
   await app.club();
@@ -323,6 +345,7 @@ test("Admin Grants reject bad signatures, fields and bounds without mutating", a
     [401, {}, { headers: {} }],
     [403, { titleSlug: "farmville" }],
     [400, { resourceKey: "xp" }],
+    [400, { resourceKey: "level", amount: 100 }],
     [400, { resourceKey: "hype" }],
     [400, { amount: 0 }],
     [400, { amount: 1.5 }],

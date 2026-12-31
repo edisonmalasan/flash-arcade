@@ -42,8 +42,9 @@ Friend names are read from their own club saves; a Friend without a club is list
 
 ## Admin Grants
 
-`coins` (1–100,000, balance cap 100,000,000) and `vip_passes` (1–500, cap 50,000), for existing
-clubs only, idempotent by `grantId`. `xp`, `level`, `hype`, `layout`, `tracksUnlocked` and
+Admins can add `coins` or `vip_passes` to an existing club. Setting `level` (Club Level, 1–99)
+moves XP to the start of that level and leaves item upgrades intact. Repeating a `grantId`
+returns the original receipt. Direct edits to `xp`, `hype`, `layout`, `tracksUnlocked` and
 `totalGuests` are excluded.
 
 ## Tests

@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { signAdminGrantHeaders, signGatewayHeaders } from "../../../packages/shared/dist/headers-node.js";
 import { AdapterHealthResponseSchema, InternalAdminGrantResponseSchema } from "../../../packages/shared/dist/index.js";
 import { createAdapter } from "../adapter/server.mjs";
+import manifest from "../title.manifest.json" with { type: "json" };
 
 const secret = "test-gateway-secret";
 const slug = "tetris-battle";
@@ -194,6 +195,33 @@ test("admin grants are signed, idempotent, bounded and need a save", async t => 
   }
   const { data } = await call(app, "/api/profile");
   assert.deepEqual([data.profile.coins, data.profile.energy, data.profile.tickets, data.profile.rank], [800, 25, 3, 1]);
+});
+
+test("Arena Rank resets cumulative stars to the rank floor and replays without undoing wins", async t => {
+  const level = manifest.adminGrants.resources.find(r => r.key === "level");
+  assert.deepEqual([level.label, level.kind, level.mode], ["Arena Rank", "stat", "set"]);
+  const app = await boot(t);
+  const finish = async rival => (await call(app, "/api/match/finish", { body: arena({ rival }) })).data.profile;
+  const profile = async () => (await call(app, "/api/profile")).data.profile;
+  const initial = await finish(1);
+  assert.equal(initial.stars, 2);
+  for (const amount of [0, 1.5, 21]) {
+    assert.equal((await grant(app, { resourceKey: "level", amount })).status, 400);
+  }
+  assert.equal((await grant(app, { resourceKey: "stars", amount: 3 })).data.code, "UNKNOWN_RESOURCE");
+  const first = await grant(app, { resourceKey: "level", amount: 20 });
+  assert.deepEqual([first.data.beforeBalance, first.data.afterBalance, first.data.amountApplied], [1, 20, 20]);
+  assert.deepEqual(await profile(), { ...initial, rank: 20, stars: 57 });
+  const lower = await grant(app, { resourceKey: "level", amount: 4 });
+  assert.deepEqual([lower.data.beforeBalance, lower.data.afterBalance], [20, 4]);
+  assert.deepEqual(await profile(), { ...initial, rank: 4, stars: 9 });
+  const win = await finish(4);
+  assert.deepEqual([win.rank, win.stars], [4, 11]);
+  assert.deepEqual((await grant(app, first.body)).data, { ...first.data, idempotentReplay: true });
+  assert.equal((await grant(app, { ...first.body, amount: 1 })).data.code, "GRANT_ID_CONFLICT");
+  assert.deepEqual(await profile(), win);
+  const promoted = await finish(4);
+  assert.deepEqual([promoted.rank, promoted.stars], [5, 13]);
 });
 
 test("client ships no trademarked copy and no binaries", () => {

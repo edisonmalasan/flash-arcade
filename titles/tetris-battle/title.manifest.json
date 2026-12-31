@@ -63,6 +63,16 @@
         "maxAmount": 10000000,
         "maxTotalBalance": 100000000,
         "description": "Adds shop tickets used for block themes."
+      },
+      {
+        "key": "level",
+        "label": "Arena Rank",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 20,
+        "maxTotalBalance": 20,
+        "description": "Sets the arena rank and resets cumulative stars to three per completed rank. Match records stay unchanged."
       }
     ],
     "excludedFields": [

@@ -58,11 +58,22 @@
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds rush Tokens without touching progression."
+      },
+      {
+        "key": "level",
+        "label": "Garage Level",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 99,
+        "maxTotalBalance": 99,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Sets the garage level and XP to the start of that level without awarding Tokens."
       }
     ],
     "excludedFields": [
       "xp",
-      "level",
       "cars",
       "upgrades",
       "racesWon",

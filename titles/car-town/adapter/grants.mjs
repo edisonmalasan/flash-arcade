@@ -1,7 +1,7 @@
 import { InternalAdminGrantRequestSchema } from "../../../packages/shared/dist/admin-grants.js";
 import { verifyAdminGrantHeaders } from "../../../packages/shared/dist/headers-node.js";
 import manifest from "../title.manifest.json" with { type: "json" };
-import { GameError } from "./game.mjs";
+import { GameError, rules } from "./game.mjs";
 
 const schema = InternalAdminGrantRequestSchema.strict();
 const reject = (status, code, message) => {
@@ -22,7 +22,7 @@ export function applyGrant(store, headers, body, secret) {
   if (request.itemId != null) reject(400, "INVALID_ITEM_ID", "Items are unsupported.");
   if (request.characterId != null) reject(400, "CHARACTER_NOT_FOUND", "Characters are unsupported.");
   const resource = manifest.adminGrants.resources.find((entry) => entry.key === request.resourceKey);
-  if (!resource) reject(400, "UNKNOWN_RESOURCE", "Only coins and tokens can be granted.");
+  if (!resource) reject(400, "UNKNOWN_RESOURCE", "Unsupported garage resource.");
   if (request.amount < resource.minAmount || request.amount > resource.maxAmount) {
     reject(400, "AMOUNT_OUT_OF_BOUNDS", "Amount exceeds the permitted range.");
   }
@@ -36,15 +36,17 @@ export function applyGrant(store, headers, body, secret) {
       return { ...JSON.parse(receipt.result), idempotentReplay: true };
     }
     const save = store.load(targetPlayerId) ?? reject(404, "GAME_SAVE_NOT_FOUND", "The Player has no garage yet.");
+    const isLevel = resourceKey === "level";
     const beforeBalance = save[resourceKey];
-    const afterBalance = beforeBalance + amount;
+    const afterBalance = isLevel ? amount : beforeBalance + amount;
     if (afterBalance > resource.maxTotalBalance) reject(409, "BALANCE_CAP_EXCEEDED", "The balance would exceed its cap.");
     save[resourceKey] = afterBalance;
+    if (isLevel) save.xp = rules.levelFloor(afterBalance);
     store.save(targetPlayerId, save);
     const result = {
       ok: true, grantId, idempotentReplay: false, titleSlug, targetPlayerId, resourceKey,
       amountApplied: amount, itemId: null, characterId: null, beforeBalance, afterBalance,
-      message: "Grant applied.",
+      message: isLevel ? `Garage level set to ${afterBalance}.` : "Grant applied.",
     };
     store.db.prepare("INSERT INTO grant_receipts (grant_id, request, result, created_at) VALUES (?, ?, ?, ?)")
       .run(grantId, identity, JSON.stringify(result), Date.now());
