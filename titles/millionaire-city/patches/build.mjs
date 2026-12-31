@@ -59,6 +59,13 @@ function section(code, start, end) {
 }
 
 function overlay(file, code) {
+  if (file.endsWith("/saveDefaults/tutorial.ts")) {
+    // A completed city with HQ never uses the parsed map. Keep timer and
+    // mission normalization on every update, but split tiles only for repair.
+    const tiles = section(code, "  const terrainTiles = parseChunkSet", "  const hasHeadQuarter =");
+    const repair = section(code, "  if (!needsTutorialRepair)", "  changed =");
+    code = code.replace(tiles, "").replace(repair, repair + tiles);
+  }
   if (file.endsWith("/repository.ts")) {
     // Keep the compatibility checks without the singleton's automatic reset logic.
     return [
@@ -114,7 +121,10 @@ function overlay(file, code) {
           });
         </script>
     `);
-    code = code.replace("data: options.assetsBaseUrl", 'data: options.appUrl + "/mcity/0.501/Datas/"')
+    // The object parameter takes precedence over Ruffle's display-aware
+    // setting. Native Flash already defaults to high.
+    code = code.replace('<param name="quality" value="high" />', "")
+      .replace("data: options.assetsBaseUrl", 'data: options.appUrl + "/mcity/0.501/Datas/"')
       .replace('name="allowScriptAccess" value="always"', 'name="allowScriptAccess" value="sameDomain"');
   }
   // Numeric 1 is a SWF-local profile slot, never a persistence key.

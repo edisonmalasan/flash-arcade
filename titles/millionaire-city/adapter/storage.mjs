@@ -4,6 +4,9 @@ import { DatabaseSync } from "node:sqlite";
 // This serializes a Player's entire batch (including reset) under the WAL writer lock.
 export class Saves {
   #db;
+  #readSync;
+  #readSave;
+  #writeSave;
   constructor(filename) {
     this.filename = filename;
   }
@@ -29,6 +32,10 @@ export class Saves {
           result TEXT NOT NULL CHECK(json_valid(result))
         ) STRICT;
       `);
+      this.#readSync = db.prepare("SELECT sync FROM saves WHERE player_id = ?");
+      this.#readSave = db.prepare("SELECT sync, documents FROM saves WHERE player_id = ?");
+      this.#writeSave = db.prepare(`INSERT INTO saves VALUES (?, ?, ?) ON CONFLICT(player_id)
+        DO UPDATE SET sync=excluded.sync, documents=excluded.documents`);
       this.#db = db;
       return db;
     } catch (error) {
@@ -64,11 +71,20 @@ export class Saves {
     }
   }
 
-  withPlayer({ playerId, playerName }, game, action) {
-    return this.transaction(db => {
-      const row = db.prepare("SELECT sync, documents FROM saves WHERE player_id = ?").get(playerId);
+  withPlayer({ playerId, playerName }, game, action, { heartbeat = false } = {}) {
+    // The pinned service only reads the sync counter for ping/empty batches.
+    // Preserve normal seeding when a heartbeat is the first request.
+    if (heartbeat) {
+      this.open();
+      const session = this.#readSync.get(playerId);
+      if (session) return action({ getSession: () => session });
+    }
+    return this.transaction(() => {
+      const row = this.#readSave.get(playerId);
       const documents = row ? JSON.parse(row.documents) : game.createFreshSaveBundle(playerId);
       const profile = game.getUniverseProfile(documents.universe);
+      let dirty = !row || profile.extId !== playerId || profile.userName !== playerName;
+      const initialMail = profile.checkmail;
       profile.extId = playerId;
       profile.userName = playerName;
       const initialExp = profile.exp;
@@ -80,6 +96,7 @@ export class Saves {
         incrementSessionSync: () => ++session.sync,
         getDocument: (_slot, tag) => documents[tag],
         setDocument: (_slot, tag, doc) => {
+          dirty = true;
           // Upstream writes XP only. Restore its XP-derived level on the first
           // gameplay XP change so an admin-set level cannot freeze progression.
           if (tag === game.SAVE_TAGS.universe && profile.exp !== initialExp) delete profile.level;
@@ -87,10 +104,12 @@ export class Saves {
         },
       };
       const result = action(repo, profile);
-      const json = JSON.stringify(documents);
-      if (!row || row.documents !== json || row.sync !== session.sync) {
-        db.prepare(`INSERT INTO saves VALUES (?, ?, ?) ON CONFLICT(player_id)
-          DO UPDATE SET sync=excluded.sync, documents=excluded.documents`).run(playerId, session.sync, json);
+      // Registration is the sole direct profile edit outside the command service.
+      if (dirty || initialMail !== profile.checkmail || row.sync !== session.sync) {
+        const json = JSON.stringify(documents);
+        if (!row || row.documents !== json || row.sync !== session.sync) {
+          this.#writeSave.run(playerId, session.sync, json);
+        }
       }
       return result;
     });
