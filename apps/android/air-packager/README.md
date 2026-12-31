@@ -63,7 +63,11 @@ The script invokes `adt -package -target apk-captive-runtime` and outputs both t
 
 ## Android Playability Matrix
 
-- **In-App Ruffle WebView**: `empires-and-allies`, `restaurant-city`, `wild-ones` (touch D-pad/action controls enabled by default for `wild-ones`).
-- **Native HARMAN Adobe AIR Companion**: `ninja-saga`, `backyard-monsters`.
-- **PC Desktop Only (Windows Flash Player 32 PPAPI in `FlashArcade-Setup.exe`)**: `social-empires`, `social-wars`, `farmville`, `pet-society`, `millionaire-city`.
-- **Deferred (post-v1 HTML5)**: `car-town`, `tetris-battle`, `neon-nights-club`.
+Android supports 12 of the [13 playable Titles](../../../docs/title-catalog.md). Only the two AIR games need this packager.
+
+| Runtime | Title slugs |
+| --- | --- |
+| In-App Ruffle WebView | `empires-and-allies`, `social-empires`, `social-wars`, `pet-society`, `restaurant-city`, `millionaire-city`, `wild-ones` |
+| Native HTML5 WebView | `car-town`, `tetris-battle`, `neon-nights-club` |
+| HARMAN Adobe AIR companion | `ninja-saga`, `backyard-monsters` |
+| PC Desktop Only | `farmville` |

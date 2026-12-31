@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildAndroidAirDeepLink } from "@flash-arcade/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -194,6 +195,19 @@ describe("@flash-arcade/android origin lock & launch validation", () => {
     expect(deepLinkForRuffle.ok).toBe(false);
   });
 
+  it.each(["ninja-saga", "backyard-monsters"])("preserves Hub-issued Android AIR links for %s", (titleSlug) => {
+    const link = buildAndroidAirDeepLink({
+      titleSlug,
+      origin: `https://${titleSlug}.play.example.test`,
+      ticket: "fresh-android-air-ticket",
+    });
+    expect(validateAndroidLaunchTarget(link, "play.example.test", "adobe-air-android")).toMatchObject({
+      ok: true, titleSlug, targetUrl: link, mode: "adobe-air-android",
+    });
+    const wrongRunner = link.replace("runner=adobe-air-android", "runner=ppapi-kiosk");
+    expect(validateAndroidLaunchTarget(wrongRunner, "play.example.test", "adobe-air-android").ok).toBe(false);
+  });
+
   it("validates Adobe AIR companion deep links and redeem URLs while blocking untrusted origins", () => {
     const deepLinkOk = validateAndroidLaunchTarget(
       "flasharcade://launch?title=ninja-saga&ticket=0123456789abcdef0123456789abcdef&origin=https%3A%2F%2Fninja-saga.play.flasharcade.local&runner=adobe-air",
@@ -326,6 +340,12 @@ describe("@flash-arcade/android API client & native bridge", () => {
     await api.respondFriendRequest("req-1", "accept");
     await api.removeFriend("friend-1");
     await api.launchTitle("wild-ones");
+    await api.revokeOwnTitleSession("wild-ones");
+    await api.resetGameSave("wild-ones");
+    expect(requests.slice(-2)).toMatchObject([
+      { method: "POST", body: "{}" },
+      { method: "POST", body: JSON.stringify({ confirmed: true }) },
+    ]);
 
     const authedPaths = [
       "/api/auth/me",
@@ -334,6 +354,8 @@ describe("@flash-arcade/android API client & native bridge", () => {
       "/api/friends/requests/req-1/accept",
       "/api/friends/friend-1",
       "/api/titles/wild-ones/launch",
+      "/api/titles/wild-ones/session/revoke",
+      "/api/titles/wild-ones/save/reset",
     ];
     for (const p of authedPaths) {
       const req = requests.find((r) => r.url.endsWith(p));
@@ -458,6 +480,9 @@ describe("@flash-arcade/android UI rendering & touch controller", () => {
     expect(html).toContain("Torque Yard");
     expect(html).toContain("Tetris Battle");
     expect(html).toContain("Neon Nights Club");
+    expect(html.match(/>Native HTML5<\/span>/g)).toHaveLength(3);
+    expect(html.match(/>In-App Ruffle WebView<\/span>/g)).toHaveLength(7);
+    expect(html).not.toContain("Reset Game Save");
     // PC-only title (FarmVille) is hidden by default filter
     expect(html).not.toContain('data-title="farmville"');
   });
@@ -476,9 +501,10 @@ describe("@flash-arcade/android UI rendering & touch controller", () => {
     const redeemUrl =
       "https://wild-ones.play.flasharcade.local/_fa/redeem?ticket=0123456789abcdef0123456789abcdef";
     const html = renderToStaticMarkup(
-      <GameStage title={wildOnes} launchUrl={redeemUrl} onExit={() => undefined} />,
+      <GameStage title={wildOnes} launchUrl={redeemUrl} onReload={vi.fn()} revokeSession={vi.fn()} onExit={vi.fn()} />,
     );
     expect(html).toContain("Wild Ones");
+    expect(html).toContain("Loading Wild Ones");
     expect(html).toContain(redeemUrl);
     expect(html).toContain("Touch Pad");
     expect(html).toContain("Reload");

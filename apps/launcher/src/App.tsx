@@ -7,7 +7,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { App } from "../../web/src/App.js";
 import { HubContext, useHub } from "../../web/src/HubContext.js";
-import { createLauncherApi, initialHubUrl, nativeHost, normalizeHubUrl, saveHubUrl } from "./api.js";
+import { createLauncherApi, initialHubUrl, nativeHost, normalizeHubUrl, saveHubUrl, type RuntimeStatus } from "./api.js";
 import {
   derivePlaySubdomainSuffix,
   prepareDesktopLaunch,
@@ -224,6 +224,85 @@ function HubConnection({ hubUrl, suffix, refresh, connect }: ToolsProps) {
   );
 }
 
+const managedRunners = ["ppapi-kiosk", "flash-projector", "adobe-air"] as const;
+
+function RuntimeDetails({ status }: { status: RuntimeStatus }) {
+  // The host also permits unpinned binaries locally. Only a pinned check verifies integrity.
+  const { installed, verified, expectedSha256, executable, message } = status;
+  const checked = installed && Boolean(expectedSha256);
+  return (
+    <>
+      <div className="runtime-indicators">
+        <span className={`led status-${installed ? "online" : "offline"}`}>
+          {installed ? "Installed" : "Not installed"}
+        </span>
+        <span className={`led status-${!checked ? "maintenance" : verified ? "online" : "offline"}`}>
+          {!checked ? "SHA-256 unchecked" : verified ? "SHA-256 verified" : "Verification failed"}
+        </span>
+      </div>
+      <code>{executable}</code>
+      <p className="small muted">{message}</p>
+    </>
+  );
+}
+
+export function ClientRuntimes() {
+  const host = nativeHost();
+  const [statuses, setStatuses] = useState<RuntimeStatus[]>([]);
+  const [refresh, setRefresh] = useState(0);
+  const [checking, setChecking] = useState(Boolean(host));
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!host) return;
+    let current = true;
+    setChecking(true);
+    setError("");
+    host.invoke("inspect_runtimes").then(
+      (result) => {
+        if (!current) return;
+        setStatuses(result);
+        setChecking(false);
+      },
+      (err) => {
+        if (!current) return;
+        setStatuses([]);
+        setError(err instanceof Error ? err.message : String(err));
+        setChecking(false);
+      },
+    );
+    return () => { current = false; };
+  }, [host, refresh]);
+
+  return (
+    <section className="panel runtime-inspector" aria-label="Client Runtimes">
+      <div className="toolbar">
+        <h2>Client Runtimes</h2>
+        <button type="button" disabled={!host || checking} onClick={() => setRefresh((n) => n + 1)}>
+          {checking ? "Checking…" : "Refresh"}
+        </button>
+      </div>
+      {!host && (
+        <p className="muted">Browser preview. Open the Desktop App to check installations and SHA-256 hashes.</p>
+      )}
+      {error && <p className="banner err" role="alert">Couldn’t inspect runtimes. {error}</p>}
+      <div aria-live="polite" aria-busy={checking}>
+        {managedRunners.map((runner) => {
+          const status = statuses.find((item) => item.runner === runner);
+          return (
+            <div className="runtime-row" key={runner}>
+              <h3>{runner}</h3>
+              {status ? <RuntimeDetails status={status} /> : (
+                <span className="led status-maintenance">{checking ? "Checking…" : "Not inspected"}</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function LauncherTools(props: ToolsProps) {
   const [deepLinkInput, setDeepLinkInput] = useState("");
   const [prepared, setPrepared] = useState<ValidatedDesktopLaunch | null>(null);
@@ -243,6 +322,7 @@ function LauncherTools(props: ToolsProps) {
   return (
     <main className="launcher-tools">
       <HubConnection {...props} />
+      <ClientRuntimes />
       <section className="ticket-check panel" aria-label="Deep Link Inspector">
         <h2>Check a Launch Ticket</h2>
         <p className="muted">Check a Desktop link without redeeming its Launch Ticket.</p>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  buildLauncherDeepLink,
+  buildAndroidAirDeepLink,
   type FriendsOverview,
   type PlayerPublic,
 } from "@flash-arcade/shared";
@@ -20,6 +20,7 @@ import {
 } from "./android-catalog.js";
 import { isNativeAndroid } from "./android-bridge.js";
 import { AirHandoffModal } from "./components/AirHandoffModal.js";
+import { ConfirmDialog } from "./components/ConfirmDialog.js";
 import { GameStage } from "./components/GameStage.js";
 import {
   BoltIcon,
@@ -74,6 +75,7 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
 
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [launchingSlug, setLaunchingSlug] = useState<string | null>(null);
+  const [resetTarget, setResetTarget] = useState<AndroidCatalogEntry | null>(null);
   const [activeStage, setActiveStage] = useState<ActiveStageState | null>(null);
   const [activeAirHandoff, setActiveAirHandoff] = useState<ActiveAirHandoffState | null>(null);
 
@@ -307,6 +309,38 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
     }
   };
 
+  const resetSave = async (entry: AndroidCatalogEntry) => {
+    try {
+      await api.resetGameSave(entry.slug);
+      setNotice({ kind: "ok", text: `Game Save reset approved for ${entry.name}.` });
+    } catch (err) {
+      setNotice({ kind: "error", text: err instanceof Error ? err.message : "Game Save reset failed." });
+    } finally {
+      setResetTarget(null);
+      window.scrollTo(0, 0);
+    }
+  };
+
+  const issueLaunch = async (entry: AndroidCatalogEntry) => {
+    const kind = entry.playability.kind;
+    if (kind !== "ruffle-webview" && kind !== "adobe-air-android") {
+      throw new Error(entry.playability.reason);
+    }
+    const launch = await api.launchTitle(entry.slug, "Android");
+    const validation = validateAndroidLaunchTarget(launch.launchUrl, playSubdomainSuffix, kind);
+    if (!validation.ok) throw new Error(validation.reason);
+    if (
+      launch.channel !== "Android" ||
+      launch.titleSlug !== entry.slug ||
+      (validation.titleSlug && validation.titleSlug !== entry.slug) ||
+      validation.origin !== launch.titleOrigin ||
+      validation.ticket !== launch.ticket
+    ) {
+      throw new Error("Launch Ticket does not match the requested Title.");
+    }
+    return validation;
+  };
+
   const handlePlayTitle = async (entry: AndroidCatalogEntry) => {
     if (!entry.playability.playable) {
       setNotice({
@@ -329,22 +363,8 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
     setLaunchingSlug(entry.slug);
     setNotice(null);
     try {
-      const launch = await api.launchTitle(entry.slug, "Android");
-      const expectedKind = entry.playability.kind;
-      if (expectedKind !== "ruffle-webview" && expectedKind !== "adobe-air-android") {
-        throw new Error(entry.playability.reason);
-      }
-
-      const validation = validateAndroidLaunchTarget(
-        launch.launchUrl,
-        playSubdomainSuffix,
-        expectedKind,
-      );
-      if (!validation.ok) {
-        throw new Error(validation.reason);
-      }
-
-      if (expectedKind === "ruffle-webview") {
+      const validation = await issueLaunch(entry);
+      if (validation.mode === "ruffle-webview") {
         setActiveStage({
           title: entry,
           launchUrl: validation.redeemUrl,
@@ -356,11 +376,11 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
           `org.flasharcade.air.${entry.slug.replace(/-/g, "")}`;
         const deepLink = validation.targetUrl.startsWith("flasharcade://")
           ? validation.targetUrl
-          : buildLauncherDeepLink({
+          : buildAndroidAirDeepLink({
               titleSlug: entry.slug,
               ticket: validation.ticket,
               origin: validation.origin,
-              runner: "adobe-air",
+              packageName: pkg,
             });
         setActiveAirHandoff({
           title: entry,
@@ -386,7 +406,7 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
       case "floor":
         return {
           title: "Arcade Floor",
-          subtitle: `${playableCount} Titles playable on Android via Ruffle WebView or Adobe AIR 51.1.`,
+          subtitle: `${playableCount} Titles playable on Android via Ruffle, Native HTML5 or Adobe AIR 51.1.`,
         };
       case "friends":
         return {
@@ -671,7 +691,7 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
 
                     <div className="badge-row">
                       {playability.kind === "ruffle-webview" && (
-                        <span className="runtime-badge ruffle">In-App Ruffle WebView</span>
+                        <span className="runtime-badge ruffle">{playability.label}</span>
                       )}
                       {playability.kind === "adobe-air-android" && (
                         <span className="runtime-badge air">Adobe AIR Companion</span>
@@ -702,7 +722,7 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
                         <button
                           type="button"
                           className="primary-btn"
-                          disabled={isBusy || entry.effectiveAvailability === "Offline"}
+                          disabled={launchingSlug !== null || entry.effectiveAvailability === "Offline"}
                           onClick={() => void handlePlayTitle(entry)}
                         >
                           {isBusy
@@ -717,6 +737,17 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
                           {playability.kind === "desktop-only"
                             ? "Requires PC Desktop App"
                             : "Not Yet Available"}
+                        </button>
+                      )}
+                      {player && playability.playable && (
+                        <button
+                          type="button"
+                          className="danger-btn"
+                          disabled={launchingSlug !== null || entry.effectiveAvailability !== "Online"}
+                          aria-label={`Reset Game Save for ${entry.name}`}
+                          onClick={() => setResetTarget(entry)}
+                        >
+                          Reset Game Save
                         </button>
                       )}
                     </div>
@@ -966,10 +997,22 @@ export function AndroidApp({ api: injectedApi, initialFilter = "android-playable
         </button>
       </nav>
 
+      {resetTarget && (
+        <ConfirmDialog
+          heading={`Reset Game Save for ${resetTarget.name}?`}
+          message="This permanently erases your progress in this game. You can reset it once per hour."
+          action="Confirm Reset"
+          onCancel={() => setResetTarget(null)}
+          onConfirm={() => resetSave(resetTarget)}
+        />
+      )}
+
       {activeStage && (
         <GameStage
           title={activeStage.title}
           launchUrl={activeStage.launchUrl}
+          onReload={async () => (await issueLaunch(activeStage.title)).redeemUrl}
+          revokeSession={() => api.revokeOwnTitleSession(activeStage.title.slug)}
           onExit={() => setActiveStage(null)}
         />
       )}

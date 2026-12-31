@@ -167,6 +167,8 @@ export interface AndroidApiClient {
   respondFriendRequest(requestId: string, action: "accept" | "decline"): Promise<{ request: unknown }>;
   removeFriend(friendId: string): Promise<{ ok: true }>;
   launchTitle(slug: string, channel?: DeliveryChannel): Promise<LaunchResponse>;
+  revokeOwnTitleSession(slug: string): Promise<{ ok: true; titleSlug: string; revoked: boolean }>;
+  resetGameSave(slug: string): Promise<{ titleSlug: string; resetApproved: true; nextAllowedResetAt: string }>;
 }
 
 export function createAndroidApi(
@@ -343,6 +345,22 @@ export function createAndroidApi(
         hubUrl,
         `/api/friends/${encodeURIComponent(friendId)}`,
         { method: "DELETE" },
+        fetchImpl,
+        sessionToken,
+      ),
+    revokeOwnTitleSession: (slug) =>
+      requestJson(
+        hubUrl,
+        `/api/titles/${encodeURIComponent(slug)}/session/revoke`,
+        { method: "POST", body: "{}", signal: AbortSignal.timeout(5000) },
+        fetchImpl,
+        sessionToken,
+      ),
+    resetGameSave: (slug) =>
+      requestJson(
+        hubUrl,
+        `/api/titles/${encodeURIComponent(slug)}/save/reset`,
+        { method: "POST", body: JSON.stringify({ confirmed: true }) },
         fetchImpl,
         sessionToken,
       ),

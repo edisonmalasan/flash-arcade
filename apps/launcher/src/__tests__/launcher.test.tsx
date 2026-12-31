@@ -2,12 +2,24 @@ import { buildLauncherDeepLink } from "@flash-arcade/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../../../web/src/App.js";
-import { LauncherApp } from "../App.js";
+import { ClientRuntimes, LauncherApp } from "../App.js";
 import { createLauncherApi, normalizeHubUrl } from "../api.js";
 import { resolveSuffix, validateIssuedLaunch } from "../launch-plan.js";
 
 beforeEach(() => vi.stubGlobal("localStorage", { getItem: () => null }));
 afterEach(() => vi.unstubAllGlobals());
+
+it("lists all three managed runners in preview without claiming installation or verification", () => {
+  const html = renderToStaticMarkup(<ClientRuntimes />);
+  expect(html).toContain("Client Runtimes");
+  expect(html).toContain("Browser preview");
+  for (const runner of ["ppapi-kiosk", "flash-projector", "adobe-air"]) {
+    expect(html).toContain(runner);
+  }
+  expect(html.match(/Not inspected/g)).toHaveLength(3);
+  expect(html).not.toContain("SHA-256 verified");
+  expect(html).toContain("Refresh");
+});
 
 it("keeps the Web Hub navigation and adds launcher tools without exposing Admin to guests", () => {
   vi.stubGlobal("location", new URL("http://localhost:1420/"));

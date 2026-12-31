@@ -43,6 +43,7 @@ export interface AndroidCatalogEntry {
 
 interface StaticClassification {
   kind: AndroidPlayabilityKind;
+  nativeHtml5?: boolean;
   companionPackageName?: string;
   touchControlsRecommended?: boolean;
   reason?: string;
@@ -86,15 +87,18 @@ const STATIC_ANDROID_CLASSIFICATION: Readonly<Record<string, StaticClassificatio
   },
   "car-town": {
     kind: "ruffle-webview",
+    nativeHtml5: true,
     reason: "Runs natively in-app as an HTML5 Canvas game inside Flash Arcade WebView.",
   },
   "tetris-battle": {
     kind: "ruffle-webview",
+    nativeHtml5: true,
     touchControlsRecommended: true,
     reason: "Runs natively in-app as an HTML5 Canvas stacker arena with touch controls.",
   },
   "neon-nights-club": {
     kind: "ruffle-webview",
+    nativeHtml5: true,
     reason: "Runs natively in-app as an HTML5 Canvas club sim inside Flash Arcade WebView.",
   },
 
@@ -123,15 +127,15 @@ export function isPlayableOnAndroid(kind: AndroidPlayabilityKind): boolean {
 
 function buildPlayabilityInfo(
   kind: AndroidPlayabilityKind,
-  opts: { companionPackageName?: string; touchControlsRecommended?: boolean; reason?: string } = {},
+  opts: Omit<StaticClassification, "kind"> = {},
 ): AndroidPlayabilityInfo {
   switch (kind) {
     case "ruffle-webview":
       return {
         kind,
         playable: true,
-        label: "In-App Ruffle",
-        runtimeLabel: "Ruffle WebView",
+        label: opts.nativeHtml5 ? "Native HTML5" : "In-App Ruffle WebView",
+        runtimeLabel: opts.nativeHtml5 ? "Native HTML5" : "Ruffle WebView",
         reason: opts.reason ?? "Runs in-app inside the Flash Arcade landscape Ruffle WebView.",
         touchControlsRecommended: Boolean(opts.touchControlsRecommended),
       };
@@ -354,7 +358,15 @@ export function validateAndroidLaunchTarget(
       };
     }
     try {
-      const payload = parseLauncherDeepLink(trimmed);
+      // The shared parser understands desktop runner names. Keep the original Android
+      // URI (including its package) intact for handoff and normalize only the parser input.
+      if (parsed.searchParams.get("runner") === "adobe-air-android") {
+        parsed.searchParams.set("runner", "adobe-air");
+      }
+      const payload = parseLauncherDeepLink(parsed.toString());
+      if (payload.runner !== "adobe-air") {
+        return { ok: false, reason: "Android companion links require an Adobe AIR runner." };
+      }
       if (!isAllowedPlayOrigin(payload.origin, playSubdomainSuffix)) {
         return {
           ok: false,

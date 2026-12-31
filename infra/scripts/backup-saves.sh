@@ -18,7 +18,8 @@ echo "[backup] Dumping core PostgreSQL database..."
 docker exec "$PG_CONTAINER" pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB" > "$STAGING_DIR/core-postgres-$STAMP.dump"
 
 echo "[backup] Archiving per-Title save volumes..."
-for vol in $(docker volume ls -q --filter "name=fa_"); do
+# Include both explicit fa_* names and Compose projects such as fa-social-wars_*.
+docker volume ls -q | awk '/^fa[_-]/' | LC_ALL=C sort -u | while IFS= read -r vol; do
   echo "  - $vol"
   docker run --rm -v "${vol}:/source:ro" -v "${STAGING_DIR}:/dest" alpine \
     tar -czf "/dest/${vol}-${STAMP}.tar.gz" -C /source .

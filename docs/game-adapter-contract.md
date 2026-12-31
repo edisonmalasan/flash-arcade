@@ -238,7 +238,8 @@ Every **Title** declares an `adminGrants` object validated by `TitleAdminGrantsC
 
 Rules:
 - Only declare fields proven safe after inspecting the **Emulator**'s real save format, database schema, and client invariants.
-- **Intentionally excluded** fields (XP, level, tutorial markers, quest/story states, raw binary/inventory blobs that can desync client state) MUST be listed in `excludedFields` and documented in `titles/<slug>/README.md`.
+- List intentionally excluded fields in `excludedFields` and document them in `titles/<slug>/README.md`. Examples include raw XP, tutorial markers, quest flags and binary inventory data.
+- Resources default to `mode: "add"`. Admin Level Configuration uses `mode: "set"` on a declared `level` resource. The amount is the absolute target. Social Wars and Social Empires synchronize XP with levels 1–99. Backyard Monsters synchronizes yard points with levels 1–56. Keep level excluded on other Titles.
 - Every `resource` MUST set tight `minAmount` and `maxAmount` bounds (and `maxTotalBalance` where overflow could corrupt AS3 32-bit integers or binary structures).
 
 ### 8.2 Internal Endpoint & HMAC Authentication Boundary
