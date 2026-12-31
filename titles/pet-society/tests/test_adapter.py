@@ -239,6 +239,19 @@ class AdapterTests(unittest.TestCase):
         for xml, folder in ((manifest, "res"), (ET.parse(config), "assets")):
             self.assertEqual(xml.find("paths/path").get("src"), f"{CDN}/pet-society/{folder}/")
 
+    def test_production_route_seeds_empty_friends_before_auth(self):
+        snippet = (TITLE / "Caddyfile.snippet").read_text()
+        directives = [line.strip() for line in snippet.splitlines()
+                      if line.strip() and not line.strip().startswith("#")]
+        start = directives.index("handle {")
+        self.assertEqual(directives[start:start + 5], [
+            "handle {", "route {", "request_header -X-FA-*",
+            'request_header X-FA-Friend-Ids ""', "forward_auth api:4000 {",
+        ])
+        self.assertIn("handle_path /_fa/ruffle/* {", directives)
+        self.assertIn("header_up -Cookie", directives)
+        self.assertIn("header_up -Authorization", directives)
+
     def test_external_assets_only(self):
         manifest = json.loads((TITLE / "assets.manifest.json").read_text())
         paths = {item["targetPath"] for item in manifest["assets"]}
