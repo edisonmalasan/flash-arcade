@@ -95,6 +95,10 @@ class Game:
         return None
 
     def execute(self, identity, data):
+        # A batch can be empty after the adapter removes stale flash_debug snapshots.
+        if not data["commands"]:
+            return
+
         def apply(save):
             self.migrate(save)
             self.command(save, data)

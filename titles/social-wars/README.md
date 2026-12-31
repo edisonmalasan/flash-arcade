@@ -1,8 +1,22 @@
 # Social Wars
 
 Tier 1, wave v1. The Emulator is [AcidCaos/socialwarriors at c3fceeb](https://github.com/AcidCaos/socialwarriors/tree/c3fceeb1f8e93734a293b9bc25ae6025656f6822)
-(GPL-3.0). Desktop uses Flash Player 32 through `ppapi-kiosk`. Ruffle hangs
-while loading buildings ([ruffle#24594](https://github.com/ruffle-rs/ruffle/issues/24594)).
+(GPL-3.0). Desktop uses Flash Player 32 through `ppapi-kiosk`. Web uses the
+shared Ruffle build. Dense bases can still stall while loading buildings
+and updating animated units ([ruffle#24594](https://github.com/ruffle-rs/ruffle/issues/24594)).
+
+Ruffle chooses its renderer automatically. Forcing the legacy `webgl` backend
+on nightly 2026-12-30 caused missing terrain. At launch the adapter selects
+high quality up to the original 1090 × 600 physical pixels and medium quality
+above that size. This reduces antialiasing work without resizing the HUD.
+The movie retains its own frame rate.
+
+When comparing Ruffle builds, use an isolated copy of a populated village,
+close Daily News and zoom out fully. Record frame intervals and a browser
+CPU profile both while assets load and once requests stop. On nightly
+2026-12-30 the slow frames were dominated by AVM2 `goto_and_stop` calling
+`run_inner_goto_frame`, especially MovieClip construction and frame scripts.
+Check terrain, units and HUD text when testing another renderer.
 
 ## Request and save handling
 
@@ -11,6 +25,12 @@ requests, copies the signed gateway headers and removes cookies before proxying
 to `title-social-wars:5052`. Only the internal `GET /health` bypasses signature
 verification. The public health path returns 404.
 
+The adapter permits private browser caching of static assets for one day.
+Use a new URL when replacing an asset that must update immediately. Game
+configuration is revalidated on each request. The adapter keeps plain and
+gzip JSON in memory and rebuilds both when the upstream darts schedule rolls
+over. Player data, launch pages, admin operations and errors use `no-store`.
+
 The [overlay](patches/README.md) runs the upstream command engine under a
 standard-library WSGI adapter served by Waitress. It uses the verified Player ID
 for FlashVars, commands and the single canonical Game Save. The legacy `user`
@@ -18,7 +38,8 @@ field on `get_player_info.php` selects a read-only visit. Both the Neighbor list
 and direct visits require a current accepted Friend or a static village. Friend
 visits omit private state. General Mike and quest maps use the pinned fixtures.
 
-Run **one process and one replica** per volume. The shared Python adapter kit
+Run **one process and one replica** per volume. Docker and the local launcher
+both use 16 Waitress threads in that process. The shared Python adapter kit
 holds a per-Player reentrant lock through each update, flushes a temporary JSON
 file and replaces the original atomically. Back up `fa_social_wars_data` daily
 to encrypted off-box storage per ADR 0013. The only reset operation is an
