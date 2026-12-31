@@ -3,6 +3,7 @@ import { connect } from "node:net";
 import { verifyGatewayHeaders } from "../../../packages/shared/dist/headers-node.js";
 import manifest from "../title.manifest.json" with { type: "json" };
 import { bridge } from "./bridge.mjs";
+import { assetCache, localAssets } from "./assets.mjs";
 import { gamePage } from "./page.mjs";
 import { Launches } from "./store.mjs";
 import { adminGrant } from "./grants.mjs";
@@ -51,6 +52,7 @@ export function adapter({ secret, store, game, accept, origin, cdnBase, local })
     throw new Error("Expected HTTPS CDN base URL");
   }
   const cdn = base ? base.href.replace(/\/$/, "") + "/wild-ones" : origin;
+  const serve = localAssets(local?.assets);
   const launches = new Launches(store);
   const verify = req => verifyGatewayHeaders(req.headers, { expectedTitleSlug: manifest.slug, secret }).identity;
   const server = createServer(async (req, res) => {
@@ -82,8 +84,8 @@ export function adapter({ secret, store, game, accept, origin, cdnBase, local })
       if (get && (path === "/gamewo-v26.swf" || /^\/(assets|images|ruffle)\/[\w.\-/%]+$/.test(path))) {
         const asset = new URL(cdn + path);
         if (!asset.href.startsWith(cdn + "/") || /%(?!20)|\.\.|\.(php|zip)$/i.test(path)) return send(404);
-        if (!base) return local.serve(path, res);
-        return res.writeHead(302, { location: asset.href }).end();
+        if (!base) return serve(path, req, res);
+        return res.writeHead(302, { location: asset.href, "cache-control": assetCache }).end();
       }
       const live = launches.current(identity);
       if (!live) return send(403);
@@ -111,7 +113,7 @@ export function adapter({ secret, store, game, accept, origin, cdnBase, local })
     const identity = verify(req);
     const live = identity && launches.forUpgrade(identity);
     if (!live || req.url.split("?")[0] !== "/socket" || req.headers.origin !== origin) {
-      return socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      return socket.end("HTTP/1.1 403 Forbidden\r\nCache-Control: no-store\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
     }
     accept(req, socket, head, stream => {
       if (launches.forUpgrade(identity) !== live) return stream.destroy();
