@@ -1,11 +1,11 @@
 """WSGI boundary. No upstream routes or client cookies reach the Emulator."""
 
-import gzip
 import json
 from http import HTTPStatus
 
 from flash_arcade_adapter import GatewayAuthError, build_health_payload, verify_gateway_headers
 
+from .cache import AssetCache
 from .farms import bind_batch, validate_id
 from .grants import CONFIG, admin_grant
 
@@ -27,6 +27,7 @@ class Application:
         self.secret = secret
         self.farms = farms
         self.assets = assets
+        self.cache = AssetCache()
         self.runtime = runtime
 
     def __call__(self, env, start_response):
@@ -66,9 +67,12 @@ class Application:
                 except OSError:
                     status, mime, data = 503, "text/plain", b""
 
+        if not any(name == "Cache-Control" for name, _ in extra):
+            extra.append(("Cache-Control", "private, no-store"))
+        if status != 304:
+            extra.extend([("Content-Type", mime), ("Content-Length", str(len(data)))])
         start_response(f"{status} {HTTPStatus(status).phrase}", [
-            ("Content-Type", mime), ("Content-Length", str(len(data))),
-            ("Cache-Control", "private, no-store"), ("X-Content-Type-Options", "nosniff"), *extra,
+            ("X-Content-Type-Options", "nosniff"), *extra,
         ])
         return [data]
 
@@ -80,13 +84,9 @@ class Application:
         if method == "GET":
             if path == "/play.html":
                 return 200, "text/html; charset=utf-8", self.farms.run(identity, self.runtime.render)
-            if path == "/masterysigns/v1/masterysign_items.amf.gz":
-                extra.append(("Content-Encoding", "gzip"))
-                return 200, "application/x-amf", gzip.compress(b"")
-            if path == "/crossdomain.xml":
-                return 200, "text/xml", b'<cross-domain-policy><site-control permitted-cross-domain-policies="none"/></cross-domain-policy>'
-            if path.startswith(("/assets/", "/embeds/", "/xml/", "/assethash/", "/img/")):
-                return self.assets.read(path)
+            if (path in ("/crossdomain.xml", "/masterysigns/v1/masterysign_items.amf.gz")
+                    or path.startswith(("/assets/", "/embeds/", "/xml/", "/assethash/", "/img/"))):
+                return self.cache.serve(path, env, extra, self.assets.read)
         if method == "POST":
             if path == "/_fa/reset":
                 if env.get("HTTP_X_CONFIRM_RESET") != "farmville" or int(env.get("CONTENT_LENGTH") or 0):

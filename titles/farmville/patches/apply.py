@@ -45,6 +45,30 @@ def patch_server(src):
     )
 
 
+def patch_items(src):
+    # All pinned callers go through these two lookups. Keep the AMF decoder
+    # and its JSON output, including existing local installations.
+    return replace(src, section(src, "def load_items()", "def item_has_feature"), '''from adapter.catalog import Catalog
+
+
+def load_items():
+    global _cached_items
+    if not os.path.exists(CACHE_ITEMS_JSON):
+        _cache_items()
+    _cached_items = Catalog(CACHE_ITEMS_JSON)
+
+
+def get_item_by_name(name):
+    return _cached_items.lookup("name", name)
+
+
+def get_item_by_code(code):
+    return _cached_items.lookup("code", code)
+
+
+''')
+
+
 def patch_commands(src):
     src = replace(src, "neighbor_metadata, save_session", "neighbor_metadata\nfrom adapter.farms import require_neighbor")
     src = replace(src, section(src, "    # The worked object arrives", "    # Reward the visitor"),
@@ -87,7 +111,7 @@ def patch_template(src):
 
 
 if __name__ == "__main__":
-    for name, transform in (("player.py", patch_player), ("server.py", patch_server),
+    for name, transform in (("player.py", patch_player), ("server.py", patch_server), ("items.py", patch_items),
                             ("commands.py", patch_commands), ("templates/play.html", patch_template)):
         path = Path(name)
         patched = transform(path.read_text(encoding="utf-8"))

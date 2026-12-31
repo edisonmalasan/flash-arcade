@@ -6,6 +6,22 @@ This Tier 1, v1 Title uses [AcidCaos/farmvillage](https://github.com/AcidCaos/fa
 
 Build with the repository root as Docker context. Compose expects the existing external network `flash-arcade-internal`, `FA_DOMAIN`, `FA_GATEWAY_HMAC_SECRET`, `FA_ASSET_CDN_BASE_URL` (HTTPS, port 443) and `FA_FARMVILLE_ASSETS` (an absolute host directory). The service runs as UID 10001. Mount the startup files read-only and grant that UID write access to the isolated `fa_farmville_data` volume at `/app/saves`. Run one replica and one Waitress process. The locks are process-local. Include the volume in daily encrypted off-box backups.
 
+### Server performance and caches
+
+The single Waitress process has 16 workers. Signed static GETs share a 64 MiB,
+2,048-entry memory cache. Concurrent misses for the same representation share
+one fetch. Browsers can reuse successful responses privately for one day and
+revalidate with ETags. Plain text assets of at least 1 KiB can use HTTP gzip.
+The Flash client still receives the native compressed config bytes. Play,
+gateway, health, administrative and error responses use `no-store`.
+
+The first launch builds a disposable SQLite item index beside the generated
+items JSON. A changed JSON size or modification time triggers a rebuild.
+Local archive mode keeps the indexed CDX and extracted files under
+`FA_DATA_DIR/warc-cache`. When replacing a pack at the same URLs, stop the
+server, clear its generated configuration cache and the corresponding WARC
+cache, and clear the kiosk's HTTP cache. Keep the Player save files intact.
+
 ### Provision assets once, outside the checkout
 
 1. Use the authorized external mirror described in [assets.manifest.json](assets.manifest.json). The four Archive.org `original-farmville` WARC packs total about 17 GB. Stage the archives in private storage. Record and verify SHA-256 digests during provisioning. Directory entries need a per-file checksum inventory. `PENDING_PROVISION` means a release digest has yet to be supplied. The service does not verify the mirror's inventory at runtime.

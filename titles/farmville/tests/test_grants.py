@@ -170,7 +170,8 @@ class GrantTests(unittest.TestCase):
             self.assertEqual((status, reply["code"]), (409, "GRANT_ID_CONFLICT"))
         self.assertEqual(self.path.read_bytes(), before)
 
-    def test_signed_admin_boundary(self):
+    @patch("time.time", return_value=1_800_000_000)
+    def test_signed_admin_boundary(self, _clock):
         before = self.path.read_bytes()
         body = grant_body()
         headers = grant_headers(body)
