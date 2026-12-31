@@ -69,16 +69,28 @@ export function secureNamespace(namespace, db) {
     if (!socket.fa || evicted.has(socket.fa.session)) return next(new Error("Missing identity"));
     const check = () => current(db, socket.fa, socket.faCharacter);
     // Also close idle sockets and polling sessions when no packets arrive.
-    const timer = setInterval(() => check().catch(() => socket.disconnect(true)), 2000);
+    let checking = false;
+    const timer = setInterval(async () => {
+      if (checking) return;
+      checking = true;
+      try { await check(); }
+      catch { socket.disconnect(true); }
+      finally { checking = false; }
+    }, 2000);
     timer.unref();
     (socket.fa.sockets ??= new Set()).add(socket);
-    socket.once("disconnect", () => {
+    const cleanup = () => {
       clearInterval(timer);
       socket.fa.sockets.delete(socket);
-    });
+      socket.conn.off("close", cleanup);
+    };
+    // A namespace that fails to connect never emits "disconnect".
+    socket.conn.once("close", cleanup);
+    socket.once("disconnect", cleanup);
     let pending = Promise.resolve();
     socket.use(([event, packet], accept) => {
       pending = pending.then(async () => {
+        if (!socket.connected) return;
         if (event === "auth" || event === "System.auth") {
           requireAccess(!socket.faCharacter && packet?.character_id != null);
           socket.faCharacter = packet.character_id;

@@ -1,5 +1,6 @@
 ninja-saga.play.{$FA_DOMAIN} {
   import tls_wildcard
+  header >Cache-Control "no-store"
 
   handle /_fa/internal* {
     respond "Not Found" 404

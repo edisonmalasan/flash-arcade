@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createServer, request } from "node:http";
-import { once } from "node:events";
+import { Agent, createServer, request } from "node:http";
+import { EventEmitter, once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { AdapterHealthResponseSchema, AssetManifestSchema } from "../../../packages/shared/dist/index.js";
@@ -94,6 +94,7 @@ test("authenticate AMF, clan, crew and polling, drop client identity and preserv
   for (const path of ["/amf", "/gateway.php", "/clan/season", "/crew/season"]) {
     const response = await call(path + "?session_key=evil&user_id=99&account_id=4", headers, body);
     assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(response.headers.get("set-cookie"), null);
     const req = seen.at(-1);
     assert.equal(req.url, path);
@@ -106,6 +107,35 @@ test("authenticate AMF, clan, crew and polling, drop client identity and preserv
     assert.equal((await call("/" + service + "/socket.io/?EIO=4&transport=polling&user_id=4")).status, 200);
     assert.equal(seen.at(-1).name, service);
     assert.equal(seen.at(-1).url, "/socket.io/?EIO=4&transport=polling");
+  }
+});
+
+test("PHP closing its connection does not close the downstream connection", async t => {
+  const php = await listen(t, createServer((req, res) => {
+    req.resume();
+    res.writeHead(200, {
+      connection: "close, X-Private", "x-private": "upstream", "cache-control": "public",
+      "content-type": "application/x-amf",
+    });
+    res.end("reply");
+  }));
+  const server = gateway(database(t), env, { php });
+  const base = await listen(t, server);
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  t.after(() => agent.destroy());
+  const headers = signed();
+  const launch = await fetch(base + "/launch", { headers });
+  assert.equal(launch.headers.get("cache-control"), "no-store");
+  await launch.json();
+  for (const reused of [false, true]) {
+    const req = request(base + "/amf", { agent, headers, method: "POST" });
+    req.end("request");
+    const [reply] = await once(req, "response");
+    assert.equal(req.reusedSocket, reused);
+    assert.equal(reply.headers["cache-control"], "no-store");
+    assert.equal(reply.headers["x-private"], undefined);
+    assert.equal(reply.headers["content-type"], "application/x-amf");
+    assert.equal(Buffer.concat(await Array.fromAsync(reply)).toString(), "reply");
   }
 });
 
@@ -238,7 +268,7 @@ test("Engine.IO binds sid and rechecks ownership on auth and stale packets", asy
   assert.ok(await check({ headers: identity(signed("bob", "other")).signed, _query: { sid: "abc" } }));
   const fake = owner => {
     const socket = {
-      request: { fa: identity(owner) }, connected: true, once(_, cb) { this.cleanup = cb; },
+      request: { fa: identity(owner) }, conn: new EventEmitter(), connected: true, once(_, cb) { this.cleanup = cb; },
       use(fn) { this.packet = fn; }, disconnect() { this.connected = false; this.cleanup(); },
     };
     secureNamespace({ use(fn) { fn(socket, assert.ifError); } }, db);
@@ -261,6 +291,21 @@ test("Engine.IO binds sid and rechecks ownership on auth and stale packets", asy
   await launch(signed("alice", "new-session"));
   assert.equal(await emit(socket, "Room.create"), false);
   assert.equal(socket.connected, false);
+});
+
+test("idle checks never overlap or survive a failed namespace handshake", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let checks = 0;
+  const db = { queryOne() { checks++; return new Promise(() => {}); } };
+  const socket = Object.assign(new EventEmitter(), {
+    conn: new EventEmitter(), request: { fa: identity(signed()) }, use() {},
+  });
+  secureNamespace({ use(fn) { fn(socket, assert.ifError); } }, db);
+  t.mock.timers.tick(6000);
+  assert.equal(checks, 1);
+  socket.conn.emit("close");
+  assert.equal(socket.fa.sockets.size, 0);
+  assert.equal(socket.conn.listenerCount("close"), 0);
 });
 
 test("private duels require mutual Friends while public matches remain open", async t => {
@@ -310,6 +355,7 @@ test("internal health reports MySQL, Laravel, PvP, chat and asset failures indep
     config.FA_ASSET_CDN_BASE_URL = failed === "assets" ? "" : env.FA_ASSET_CDN_BASE_URL;
     db.query = failed === "mysql" ? async () => { throw Error("offline"); } : query;
     const response = await call("/health", {});
+    assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(response.status, failed ? 503 : 200);
     const payload = AdapterHealthResponseSchema.parse(await response.json());
     assert.equal(payload.status, failed ? "degraded" : "ok");
@@ -329,6 +375,12 @@ test("external client and asset packs only, private services with no published p
   const dir = new URL("../", import.meta.url);
   const read = path => readFileSync(new URL(path, dir), "utf8");
   const { assets } = AssetManifestSchema.parse(JSON.parse(read("assets.manifest.json")));
+  const origin = read("Caddyfile.assets");
+  const packs = assets.filter(asset => asset.kind === "data-pack").map(asset => "/ninja-saga/" + asset.targetPath + "*");
+  assert.deepEqual(origin.match(/\/ninja-saga\/[\w/]+\*/g)?.sort(), packs.sort());
+  assert.match(origin, /Cache-Control "private, max-age=86400"\s+match status 200 206 304/);
+  assert.match(origin, /handle_errors\s*\{\s*header Cache-Control "no-store"/);
+  assert.match(origin, /encode @text gzip/);
   for (const name of ["NinjaSage.swf", "NSCUSTOM.exe", "Adobe AIR/Versions/1.0/", "enemy/", "skills/", "items/", "mission/", "pets/", "sounds/", "swfpanels/"]) {
     assert.ok(assets.some(a => a.targetPath === name && a.sourceUrl.startsWith("${FA_ASSET_CDN_BASE_URL}/ninja-saga/")));
   }

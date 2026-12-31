@@ -1,0 +1,31 @@
+# Dedicated asset origin. Mount the verified pack root read-only at
+# /srv/assets/ninja-saga. The game subdomain remains behind forward_auth.
+{$FA_NS_ASSET_ADDRESS} {
+  root * /srv/assets
+  header Access-Control-Allow-Origin *
+  header Cache-Control "no-store"
+
+  @pack {
+    method GET HEAD
+    path /ninja-saga/enemy/* /ninja-saga/skills/* /ninja-saga/items/* /ninja-saga/mission/* /ninja-saga/pets/* /ninja-saga/sounds/* /ninja-saga/swfpanels/* /ninja-saga/consumables/* /ninja-saga/essentials/* /ninja-saga/materials/* /ninja-saga/npcs/* /ninja-saga/game_data/56/* /ninja-saga/static/lib/*
+    path_regexp pack \.(swf|mp3|bin|png|json|xml|txt)$
+  }
+  handle @pack {
+    header {
+      Cache-Control "private, max-age=86400"
+      match status 200 206 304
+    }
+    @text path *.json *.xml *.txt
+    encode @text gzip {
+      minimum_length 1
+    }
+    file_server
+  }
+  handle {
+    respond 404
+  }
+  handle_errors {
+    header Cache-Control "no-store"
+    respond "{err.status_text}" {err.status_code}
+  }
+}

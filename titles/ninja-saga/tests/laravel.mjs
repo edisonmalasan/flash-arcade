@@ -174,6 +174,10 @@ test("patched Laravel and SabreAMF bind every actor, slot, guild token and Frien
   const friends = await rpc(alice, "Friend.friends", [own, "bad", 1]);
   assert.match(friends, /BobNinja/);
   assert.doesNotMatch(friends, /EveNinja/);
+  await db.query("UPDATE character_friends SET is_favorite = 1 WHERE character_id = ? AND friend_id = ?", [own, victim]);
+  await rpc(alice, "Friend.friends", [own, "bad", 1]);
+  const links = await db.query("SELECT is_favorite FROM character_friends WHERE character_id = ?", [own]);
+  assert.deepEqual(links.map(link => link.is_favorite), [1]);
   assert.doesNotMatch(await rpc(signed(player, "native-one"), "Friend.friends", [own, "bad", 1]), /BobNinja/);
   assert.match(await rpc(alice, "Friend.addFriend", [own, "bad", victim]), /request sent/);
   assert.match(await rpc(signed("bob", "other", [player]), "Friend.friendRequests", [victim, "", 1]), /Alice0/);
@@ -204,7 +208,17 @@ test("patched Laravel and SabreAMF bind every actor, slot, guild token and Frien
   const reloaded = await launch(fresh);
   assert.equal(reloaded.characters.length, 6);
   assert.equal(reloaded.tokens, tokens.afterBalance);
+  for (const [type, item, quantity] of [
+    ["hair", "hair_example", 1], ["animation", "anim_example", 1],
+    ["material", "material_example", 9], ["material", "material_example", 8],
+  ]) {
+    await db.query("INSERT INTO character_items (character_id, category, item_id, quantity) VALUES (?, ?, ?, ?)",
+      [own, type, item, quantity]);
+  }
   const data = await rpc(fresh, "SystemLogin.getCharacterData", [own, ""]);
+  assert.match(data, /material_example:9,material_example:8/);
+  assert.match(data, /hair_example(?!:)/);
+  assert.match(data, /anim_example(?!:)/);
   assert.match(data, new RegExp("item_02:" + result.afterBalance));
   for (const [field, balance] of Object.entries({
     character_level: 85, character_xp: 81218659, character_rank: 8,
