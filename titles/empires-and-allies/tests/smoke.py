@@ -9,6 +9,7 @@ import msgspec
 from pyamf import AMF0, AMF3, ASObject, remoting
 
 from adapter import AMF, FILES, SLUG
+from adapter.grants import LEVEL_XP
 from flash_arcade_adapter import sign_admin_grant_headers, sign_gateway_headers
 
 
@@ -56,6 +57,33 @@ def check_grant(client):
     reload = rpc(client, actor, "UserService.initUser", [], AMF3)
     data = remoting.decode(reload.data)["/1"].body["data"][0]["data"]
     assert data["userInfo"]["world"]["resources"]["coins"] == 5045
+
+    from game_settings import game_settings
+
+    levels = game_settings["settings"]["levels"]["level"]
+    assert [(int(row["-num"]), int(row["-requiredXP"])) for row in levels] == list(enumerate(LEVEL_XP, 1))
+    body.update(grantId=str(uuid4()), resourceKey="level", amount=len(LEVEL_XP))
+    signed = sign_admin_grant_headers(
+        grant_id=body["grantId"], admin_player_id=admin, target_player_id=target, title_slug=SLUG,
+        resource_key="level", amount=body["amount"], secret=os.environ["FA_GATEWAY_HMAC_SECRET"])
+    expected = snapshot()
+    expected["user_object"]["userInfo"]["player"].update(level=85, xp=234419)
+    result = client.post("/_fa/internal/admin-grant", headers=signed, json=body)
+    assert result.status_code == 200 and snapshot() == expected, result.data
+    reload = rpc(client, actor, "UserService.initUser", [], AMF3)
+    player = remoting.decode(reload.data)["/1"].body["data"][0]["data"]["userInfo"]["player"]
+    assert (player["level"], player["xp"]) == (85, 234419)
+
+    # A quest can advance a configured island beyond the last explicit energy cap.
+    from flask import session
+    from quest_engine import do_rewards
+
+    with client.application.test_request_context():
+        session.update(snapshot())
+        player = session["user_object"]["userInfo"]["player"]
+        player.update(level=66, xp=46222)
+        do_rewards("Quest", {"_type": "xp", "_count": "1"}, {})
+        assert (player["level"], player["xp"], player["energyMax"]) == (67, 46223, 46)
 
 
 def run():

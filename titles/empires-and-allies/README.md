@@ -4,7 +4,7 @@ Tier 1, v0.1. This Game Adapter targets [Raise the Empires](https://github.com/A
 
 ## Request and save lifecycle
 
-Caddy handles Launch Ticket redemption through the API and forwards the eight gateway headers. The outer WSGI middleware checks the signature, slug, required headers and timestamp before Flask opens a session. It discards cookies and query parameters. Player routes cover the host pages, assets, AMF, stats acknowledgements, balances and explicit reset. Socket.IO is initialized for Emulator logging, but its debug transport is closed to clients.
+Caddy handles Launch Ticket redemption through the API. After forward authentication, it forwards the eight gateway headers and strips `Cookie` and `Authorization` before proxying to the Title. The outer WSGI middleware checks the signature, slug, required headers and timestamp before Flask opens a session. It discards cookies and query parameters. Player routes cover the host pages, assets, AMF, stats acknowledgements, balances and explicit reset. Socket.IO is initialized for Emulator logging, but its debug transport is closed to clients.
 
 One threaded Gunicorn worker owns the per-Player reentrant locks. Keep one replica per volume. The lock spans the full Flask load, dispatch and successful AMF save. The adapter stores native MessagePack state with the upstream BattleContext hooks in `/data/save.db` on `fa_empires_and_allies_data`. Its own `saves` table maps each unique Player UUID to a stable numeric client ID above the NPC range. Session renewal preserves that ID. The schema starts empty and does not import local Flask sessions.
 
@@ -14,7 +14,7 @@ To reset, send an authenticated same-origin `POST /_fa/reset` with `X-Confirm-Re
 
 The internal `GET /health` runs a rolled-back SQLite write and returns 200 or 503. Caddy returns 404 publicly. The probe checks storage only.
 
-## Progress-safe Admin Grants
+## Admin Grants
 
 The API audits the operation and revokes the target's Title Session before sending a signed JSON `POST /_fa/internal/admin-grant`. Caddy blocks public access to `/_fa/internal*`. The adapter checks the shared HMAC, requires canonical UUIDs and accepts only the keys below. A Player session cannot authorize a grant. The API owns the audit reason, which the shared signature omits.
 
@@ -22,7 +22,13 @@ The gameplay lock serializes in-flight requests with grants. One SQLite `BEGIN I
 
 The signed Player route `GET /_fa/balances` returns only the caller's persisted balances under `balances`. Both routes return `404 GAME_SAVE_NOT_FOUND` until `UserService.initUser` creates an island, including after reset. Opening a page alone only reserves a numeric ID. An invalid save returns 409. Relaunch through the hub after a grant.
 
-### Allowed balances at 2065a43
+### Player level at 2065a43
+
+Set `level` to an absolute value from 1 through 85. The adapter writes `player.level` and resets `player.xp` to the corresponding cumulative threshold in `gamesettings-converted.json`, even for a downgrade or the same level. Level 1 starts at 0 XP and level 85 at 234,419 XP. The receipt records the old and new levels. The balances route exposes only the level for this pair.
+
+The grant skips rewards and leaves energy, quests and inventory untouched. On reload the Emulator can apply unlocks such as the Titan Lab at 1,881 XP. Lowering the level does not undo prior unlocks. For subsequent quest level-ups above 66, the overlay uses the state machine's fallback energy cap of 46.
+
+### Additive balances at 2065a43
 
 All amounts are positive integers. These limits leave headroom below the signed AS3 maximum of 2,147,483,647 enforced by `keep_save_values_in_range`. Paths are relative to `user_object.userInfo`.
 
@@ -39,7 +45,7 @@ All amounts are positive integers. These limits leave headroom below the signed 
 
 ### Exclusions
 
-- XP, level, social ranks, tutorials, seen flags, quests, campaign, unlocks, buildings, fleets, battles and backups control progression. Keep identity, resource order, caps, experiments, timers and purchase history unchanged.
+- Direct XP grants, social ranks, tutorials, seen flags, quests, campaign, unlocks, buildings, fleets, battles and backups are excluded. Keep identity, resource order, caps, experiments, timers and purchase history unchanged.
 - Inventory and token edits can satisfy `inventoryCount` during login or bypass `inventoryAdded` events. This includes blueprints, villain tokens and gated items. Several building parts already refill to their cap on login. No item or character selectors are supported.
 - Ammo has client regeneration and quest prompts. Bombing Run fuel is client-reported and tied to rounds. Bounty bonds and promotional counters lack a verified independent credit path. None are grantable. The manifest lists excluded fields and the adapter denies all undeclared keys.
 

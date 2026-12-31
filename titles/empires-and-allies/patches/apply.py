@@ -120,6 +120,9 @@ def apply(root):
         replace(text, "import libscrc", "from adapter.flask_app import zid"),
         "return libscrc.iso(session.sid.encode()) // 2048", "return zid()",
     ))
+    # The energy table ends at 66. Match state_machine.do_state_rewards for levels 67–85.
+    cap_lookup = """[e['-cap'] for e in game_settings['settings']['energycaps']['energycap'] if e['-level'] == level["-num"]]"""
+    edit("quest_engine.py", lambda text: replace(text, cap_lookup, cap_lookup + " or [46]"))
     edit("empires-server.py", patch_server)
     (root / "empires-server.py").rename(root / "empires_server.py")
     for page in ("home", "ruffle"):

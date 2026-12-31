@@ -159,11 +159,22 @@
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Available from level 20 within the experiment and level cap."
+      },
+      {
+        "key": "level",
+        "label": "Player Level",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 85,
+        "maxTotalBalance": 85,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Sets the player level and resets XP to that level's starting threshold. Does not grant level-up rewards."
       }
     ],
     "excludedFields": [
       "xp",
-      "level",
       "tutorialProgress",
       "quests",
       "completedQuests",
@@ -189,7 +200,7 @@
       "battle",
       "backup"
     ],
-    "safetyNotes": "Requires an initialized Game Save. The API revokes the Title Session first. Only listed balances change under the gameplay lock and a SQLite WAL transaction with a durable grant journal. Energy must fit both counters. Element Z must fit the native level and experiment cap. Inventory can advance quests or unlock content and is excluded."
+    "safetyNotes": "Requires an initialized Game Save. The API revokes the Title Session first. Changes run under the gameplay lock in a SQLite WAL transaction with a durable grant journal. Setting level derives XP from the native table. Raw XP grants are disabled. Level changes can affect unlocks on reload and leave quests, inventory and energy caps unchanged in the transaction. Energy must fit both counters. Element Z must fit the native level and experiment cap."
   },
   "testing": {
     "command": "python -m unittest discover -s titles/empires-and-allies/tests -p \"test_*.py\" -v"

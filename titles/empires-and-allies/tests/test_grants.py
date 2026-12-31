@@ -20,7 +20,7 @@ def island(zid):
         "save_version": "0.08a.2026_12_20",
         "user_object": {
             "userInfo": {
-                "player": {"uid": zid, "cash": 15, "level": 24, "xp": 2500,
+                "player": {"uid": zid, "cash": 15, "level": 24, "xp": 2600,
                            "tutorialProgress": "tut_step_inviteFriendsViral",
                            "energy": 10.0, "energyMax": 34, "lastEnergyCheck": 1234,
                            "mana": {"value": 1}, "inventory": {"items": {"B01": 20}}},
@@ -79,11 +79,13 @@ class Grants(unittest.TestCase):
         payload = b"".join(response)
         return status[0], json.loads(payload) if payload else None
 
-    def test_every_declared_grant_preserves_progress_and_other_saves(self):
+    def test_additive_grants_preserve_progress_and_other_saves(self):
         other = identity(OTHER)
         self.db.load(other)
         self.db.write(other, b"untouched")
         for rule in CONFIG["resources"]:
+            if rule.get("mode") == "set":
+                continue
             key = rule["key"]
             with self.subTest(key=key):
                 self.write(self.original)
@@ -103,6 +105,75 @@ class Grants(unittest.TestCase):
                 self.assertEqual((result["beforeBalance"], result["afterBalance"]), (before, before + 1))
                 self.assertEqual(JsonCodec.decode(self.snapshot()), expected)
                 self.assertEqual(self.db.load(other)[1], b"untouched")
+
+    def test_level_sets_only_level_and_xp_at_both_limits_and_between(self):
+        rule = next(r for r in CONFIG["resources"] if r["key"] == "level")
+        self.assertEqual((rule["mode"], rule["minAmount"], rule["maxAmount"],
+                          rule["maxTotalBalance"]), ("set", 1, 85, 85))
+        expected = copy.deepcopy(self.original)
+        player = expected["user_object"]["userInfo"]["player"]
+        for level, xp in [(85, 234419), (21, 1881), (1, 0), (67, 46223)]:
+            with self.subTest(level=level):
+                before = player["level"]
+                status, result = self.request(grant(resourceKey="level", amount=level))
+                self.assertEqual(status, 200, result)
+                self.assertEqual((result["beforeBalance"], result["afterBalance"],
+                                  result["amountApplied"]), (before, level, level))
+                player.update(level=level, xp=xp)
+                self.assertEqual(JsonCodec.decode(self.snapshot()), expected)
+                balances = self.request(headers=signed(TARGET), path="/_fa/balances")[1]["balances"]
+                self.assertEqual(balances["level"], level)
+                self.assertNotIn("xp", balances)
+
+    def test_level_replay_preserves_gameplay_and_reset(self):
+        body = grant(resourceKey="level", amount=2)
+        status, receipt = self.request(body)
+        self.assertEqual(status, 200, receipt)
+        self.assertEqual((receipt["beforeBalance"], receipt["afterBalance"]), (24, 2))
+        self.assertFalse(receipt["idempotentReplay"])
+        played = JsonCodec.decode(self.snapshot())
+        played["user_object"]["userInfo"]["player"].update(level=3, xp=21)
+        self.write(played)
+        start = self.snapshot()
+        replay = receipt | {"idempotentReplay": True}
+        self.assertEqual(self.request(body), (200, replay))
+        self.assertEqual(self.request(body | {"amount": 3})[1]["code"], "GRANT_ID_CONFLICT")
+        self.assertEqual(self.snapshot(), start)
+        self.db.reset(self.actor)
+        self.assertEqual(self.request(body), (200, replay))
+        self.assertIsNone(self.snapshot())
+
+    def test_level_bounds_and_raw_xp_rejected(self):
+        start = self.snapshot()
+        self.assertIn("xp", CONFIG["excludedFields"])
+        self.assertNotIn("level", CONFIG["excludedFields"])
+        self.assertEqual(self.request(grant(resourceKey="xp"))[1]["code"], "UNKNOWN_RESOURCE")
+        for amount in (0, 86, True, 2.5):
+            status, result = self.request(grant(resourceKey="level", amount=amount))
+            self.assertEqual((status, result["code"]), (400, "AMOUNT_OUT_OF_BOUNDS"))
+        self.assertEqual(self.snapshot(), start)
+
+    def test_level_rejects_invalid_progress_without_recording_receipt(self):
+        body = grant(resourceKey="level", amount=24)
+        for key, cases in [("level", [0, 86, 2.0]), ("xp", [-1, 1.25, 2147483648])]:
+            for value in cases + [True, "3", None]:
+                with self.subTest(key=key, value=value):
+                    data = copy.deepcopy(self.original)
+                    player = data["user_object"]["userInfo"]["player"]
+                    if value is None:
+                        del player[key]
+                    else:
+                        player[key] = value
+                    self.write(data)
+                    start = self.snapshot()
+                    status, result = self.request(body)
+                    self.assertEqual((status, result["code"]), (409, "INVALID_GAME_SAVE"))
+                    self.assertEqual(self.snapshot(), start)
+        # Replayed battles can award half XP. A same-level set resets that progress.
+        self.original["user_object"]["userInfo"]["player"]["xp"] = 2601.5
+        self.write(self.original)
+        self.assertEqual(self.request(body)[0], 200)
+        self.assertEqual(JsonCodec.decode(self.snapshot())["user_object"]["userInfo"]["player"]["xp"], 2580)
 
     def test_hmac_required_and_bound_to_actor_target_and_operation(self):
         start, body = self.snapshot(), grant()
@@ -131,6 +202,8 @@ class Grants(unittest.TestCase):
             self.assertEqual(self.request(grant(**extra))[0], 400)
         self.assertEqual(self.snapshot(), start)
         for rule in CONFIG["resources"]:
+            if rule.get("mode") == "set":
+                continue
             key = rule["key"]
             with self.subTest(key=key):
                 data = copy.deepcopy(self.original)
@@ -217,6 +290,7 @@ class Grants(unittest.TestCase):
                           BEGIN SELECT RAISE(ABORT, 'failed'); END""")
         start = self.snapshot()
         self.assertEqual(self.request(grant())[0], 503)
+        self.assertEqual(self.request(grant(resourceKey="level", amount=85))[0], 503)
         self.assertEqual(self.snapshot(), start)
 
     def test_inflight_gameplay_finishes_before_grant(self):
