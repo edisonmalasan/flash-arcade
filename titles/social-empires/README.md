@@ -14,11 +14,24 @@ unsigned endpoint is the internal `GET /health`. It probes the save volume
 and reports HTTP 200 or 503. CDN availability is outside this check.
 
 The [overlay](patches/README.md) replaces the Flask entry point. Waitress runs
-one threaded process on `0.0.0.0:5051`. Keep **one process and one replica** per
+one process with 16 threads on `0.0.0.0:5051`. Keep **one process and one replica** per
 `fa_social_empires_data` volume. Each command batch runs under the kit's
 per-Player lock, then the kit flushes and atomically replaces
 `/app/saves/<player-id>.save.json`. Include this volume in daily encrypted
 off-box backups. The image runs as UID/GID 10001.
+
+The browser may cache shared game assets privately for one day. Serve ETags
+from the CDN so the proxy can answer conditional requests while streaming
+assets. Local files use size and modification time. Version asset URLs when
+replacing files that need to reach clients immediately. The adapter prepares
+plain and gzip config at startup and requires revalidation on reuse. Restart
+the adapter to pick up config changes. Player responses remain uncached.
+
+Ruffle selects medium quality when the fitted stage exceeds 760 by 600
+physical pixels at launch. At native size or smaller it selects high quality.
+The adapter guards redundant `gotoAndStop` calls in `IsoElement.controlAnimation`
+in memory for the pinned client SWF (never modifying stored assets). Set
+`FA_SOCIAL_EMPIRES_FRAME_PATCH=0` to disable this optimization.
 
 The signed Friend list selects existing saves by ID. NPC villages are also
 visible. Arthur variants and quests stay directly visitable by their static

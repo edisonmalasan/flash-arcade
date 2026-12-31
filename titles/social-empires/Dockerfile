@@ -19,7 +19,8 @@ RUN pip install --no-cache-dir jsonpatch==1.33 waitress==3.0.2 \
 COPY --from=source /source/ ./
 COPY infra/python-adapter-kit/flash_arcade_adapter/ flash_arcade_adapter/
 COPY titles/social-empires/adapter/ adapter/
+COPY titles/social-empires/patches/frame_seeks.py ./patches/
 COPY titles/social-empires/title.manifest.json ./
 USER 10001:10001
 EXPOSE 5051
-CMD ["waitress-serve", "--listen=0.0.0.0:5051", "--threads=8", "--call", "adapter:create_app"]
+CMD ["waitress-serve", "--listen=0.0.0.0:5051", "--threads=16", "--call", "adapter:create_app"]

@@ -11,6 +11,7 @@ from flash_arcade_adapter import (
 )
 from flash_arcade_adapter.storage import SAFE_PLAYER_ID_RE
 
+from .cache import GameConfig
 from .grants import handle_grant
 from .host import DYNAMIC, STATIC, asset, base_url, local_asset, play_html
 
@@ -77,7 +78,7 @@ class Application:
             raise ValueError("Missing gateway secret")
         self.villages = villages
         self.command = command
-        self.config = json.dumps(config, separators=(",", ":")).encode()
+        self.config = GameConfig(config)
         self.secret = secret
         self.origin = base_url(origin, origin=True)
         self.cdn = base_url(cdn)
@@ -119,11 +120,11 @@ class Application:
             return respond(302, b"", extra=[("Location", "/play.html")])
         if method == "GET" and (path.startswith(STATIC) or path == "/img/profile/1025.png"):
             rel = path.removeprefix(STATIC).lstrip("/")
-            if self.local_asset_dir:
-                result = local_asset(self.local_asset_dir, rel, start_response)
-                return result if result is not None else respond(404)
             try:
-                result = asset(self.cdn, rel, start_response)
+                if self.local_asset_dir:
+                    result = local_asset(self.local_asset_dir, rel, env, start_response)
+                else:
+                    result = asset(self.cdn, rel, env, start_response)
             except OSError:
                 return respond(502)
             return result if result is not None else respond(404)
@@ -141,7 +142,7 @@ class Application:
             return respond(404)
         endpoint = path[len(DYNAMIC):]
         if endpoint == "get_game_config.php":
-            return respond(200, self.config)
+            return self.config.respond(env, start_response)
         if endpoint in ("track_game_status.php", "sync_error_track.php"):
             return respond(200, b"")
         if endpoint == "get_continent_ranking.php":

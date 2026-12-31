@@ -1,3 +1,4 @@
+import gzip
 import io
 import json
 import os
@@ -107,11 +108,79 @@ class AdapterCase(unittest.TestCase):
             response.update(fields)
 
         result = b"".join(self.app(env, start_response))
+        self.response = response
         self.assertNotIn("Set-Cookie", response)
+        if status >= 400 or not (path.startswith(STATIC) or path == DYNAMIC + "get_game_config.php"):
+            self.assertEqual(response["Cache-Control"], "no-store")
+            self.assertNotIn("ETag", response)
+        if response.get("Content-Encoding") == "gzip":
+            return result
         return json.loads(result) if result and response["Content-Type"] == "application/json" else result
 
 
 class AdapterTests(AdapterCase):
+    def test_config_variants_are_reused_and_revalidated_after_auth(self):
+        path = DYNAMIC + "get_game_config.php"
+        self.assertEqual(self.request(path), {"items": []})
+        plain = self.response["ETag"]
+        headers = {**signed(), "Accept-Encoding": "br, GZip", "If-None-Match": plain}
+        with patch("gzip.compress", side_effect=AssertionError("recompressed")):
+            compressed = self.request(path, headers)
+            self.assertEqual(gzip.decompress(compressed), b'{"items":[]}')
+            self.assertEqual(int(self.response["Content-Length"]), len(compressed))
+            self.assertEqual(self.response["Vary"], "Accept-Encoding")
+            packed = self.response["ETag"]
+            self.assertNotEqual(plain, packed)
+            headers["If-None-Match"] = f'"other", W/{packed}'
+            self.assertEqual(self.request(path, headers, status=304), b"")
+            self.assertEqual(self.response["Cache-Control"], "private, no-cache")
+            self.assertEqual(self.response["Vary"], "Accept-Encoding")
+            self.assertEqual(self.request(path, headers, body={}), compressed)
+        for encoding in ("*;q=1, gzip;q=0", "gzip;q=bogus", "br", "xgzip"):
+            self.request(path, {**headers, "Accept-Encoding": encoding})
+            self.assertEqual(self.response["ETag"], plain)
+        self.request(path, {"If-None-Match": "*"}, status=401)
+
+    def test_local_static_validation_avoids_file_read(self):
+        root = self.store.saves_dir.parent
+        movie = root / "assets/swf/120608_dynamic.swf"
+        movie.parent.mkdir(parents=True)
+        movie.write_bytes(b"fixture")
+        self.app.local_asset_dir = root.resolve()
+        path = STATIC + "swf/05122012_dynamic.swf"
+        self.assertEqual(self.request(path), b"fixture")
+        self.assertEqual(self.response["Cache-Control"], "private, max-age=86400")
+        tag = self.response["ETag"]
+        headers = {**signed(), "If-None-Match": tag}
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("read on 304")):
+            self.assertEqual(self.request(path, headers, status=304), b"")
+        self.assertEqual(self.response["ETag"], tag)
+        self.assertNotIn("Content-Length", self.response)
+        movie.write_bytes(b"changed fixture")
+        self.assertEqual(self.request(path, headers), b"changed fixture")
+        self.assertNotEqual(self.response["ETag"], tag)
+        self.request(STATIC + "missing", headers, status=404)
+        self.request(path, {"If-None-Match": tag}, status=401)
+
+    def test_cdn_revalidation_closes_stream_without_reading(self):
+        with patch("adapter.host.build_opener") as opener:
+            stream = io.BytesIO(b"fixture")
+            stream.headers = Message()
+            stream.headers["ETag"] = '"test"'
+            opener.return_value.open.return_value = stream
+            self.request(STATIC + "test.swf", {**signed(), "If-None-Match": 'W/"test"'}, status=304)
+            self.assertTrue(stream.closed)
+            self.assertEqual(self.response["ETag"], '"test"')
+            self.assertEqual(self.response["Cache-Control"], "private, max-age=86400")
+
+    def test_ruffle_quality_and_ready_observer(self):
+        page = self.request("/play.html").decode()
+        self.assertIn('logLevel: "error"', page)
+        self.assertIn('> 760 ? "medium" : "high"', page)
+        self.assertNotIn('quality="high"', page)
+        self.assertIn("sent = true;\n    stopWatching();", page)
+        self.assertIn("setTimeout(stopWatching, 30000)", page)
+
     def test_auth_required_before_routing(self):
         for path in ["/play.html", COMMAND, INFO, STATIC + "movie.swf", "/new.html",
                      "/_fa/reset", "/null", DYNAMIC + "get_game_config.php"]:
@@ -190,19 +259,19 @@ class AdapterTests(AdapterCase):
 
     def test_neighbors_flashvars_and_visits(self):
         self.store.load_or_create("bob")
-        self.store.load_or_create("eve")
+        self.store.load_or_create("unlisted-eve")
         headers = signed(friends=["bob", "alice", "missing"])
         with patch.object(self.store, "list_existing_player_ids", side_effect=AssertionError):
             info = self.request(INFO, headers)
             self.assertEqual([n["pid"] for n in info["neighbors"]], ["1111", "bob"])
-            page = self.request("/play.html?USERID=eve&user_key=123456789", headers).decode()
+            page = self.request("/play.html?USERID=unlisted-eve&user_key=123456789", headers).decode()
         variables = parse_qs(unescape(re.search('flashvars="([^"]+)"', page)[1]))
         self.assertEqual([f["uid"] for f in json.loads(variables["friendsInfo"][0])], ["1111", "bob"])
         self.assertEqual(variables["dynamicUrl"], [ORIGIN + DYNAMIC])
         self.assertEqual(variables["staticUrl"], [ORIGIN + STATIC])
         for key in ["USERID", "user_key", "fb_sig_user"]:
             self.assertEqual(variables[key], ["alice"])
-        for forbidden in ["eve", "123456789", "session-123", "attacker.invalid", SECRET]:
+        for forbidden in ["unlisted-eve", "123456789", "session-123", "attacker.invalid", SECRET]:
             self.assertNotIn(forbidden, page)
         src = urlsplit(unescape(re.search('src="([^"]+)"', page)[1]))
         self.assertEqual(src.path, STATIC + "flash/SELoader.swf")
@@ -214,7 +283,7 @@ class AdapterTests(AdapterCase):
         self.assertNotIn("cash", visit["playerInfo"])
         self.assertEqual(visit["privateState"], {})
         self.assertEqual(visit["neighbors"], [])
-        self.request(INFO + "?user=eve", headers, status=404)
+        self.request(INFO + "?user=unlisted-eve", headers, status=404)
         self.request(INFO + "?user=bob", status=404)
         self.request(INFO + "?user=bob&map=-1", headers, status=404)
         self.assertEqual([n["pid"] for n in self.request(INFO)["neighbors"]], ["1111"])

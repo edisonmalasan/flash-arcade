@@ -2,18 +2,21 @@ social-empires.play.{$FA_DOMAIN} {
   import tls_wildcard
 
   handle /_fa/redeem* {
+    header >Cache-Control "no-store"
     reverse_proxy api:4000 {
       header_up X-FA-Title-Slug social-empires
     }
   }
 
   handle_path /_fa/ruffle/* {
+    header >Cache-Control "no-store"
     root * /srv/assets/_shared/ruffle
     file_server
   }
 
   @internal path /health /_fa/reset /_fa/internal*
   handle @internal {
+    header Cache-Control "no-store"
     respond "Not Found" 404
   }
 

@@ -67,7 +67,7 @@ def main():
             os.chdir(root)
             app = create_app()
             print(f"Social Empires listening at http://127.0.0.1:{port} (origin {origin})", flush=True)
-            serve(app, host="127.0.0.1", port=port, threads=8, max_request_body_size=MAX_BODY)
+            serve(app, host="127.0.0.1", port=port, threads=16, max_request_body_size=MAX_BODY)
         finally:
             os.chdir(previous)
 
