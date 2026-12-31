@@ -1,6 +1,7 @@
-"""Signed, additive Admin Grants for existing FarmVille saves."""
+"""Signed Admin Grants for existing FarmVille saves."""
 
 import json
+from bisect import bisect_right
 from pathlib import Path
 
 from flash_arcade_adapter import GatewayAuthError, verify_admin_grant_headers
@@ -11,6 +12,20 @@ MANIFEST = json.loads((Path(__file__).resolve().parents[1] / "title.manifest.jso
 CONFIG = MANIFEST["adminGrants"]
 LIMITS = {resource["key"]: resource for resource in CONFIG["resources"]}
 FIELDS = {"gold": "gold", "cash": "cash", "fuel": "energy", "turbo_chargers": "turboChargers"}
+# game_settings.level_to_xp(1..100) from the pinned v855098 gameSettings.xml.
+# Native farms store XP alone. The number of thresholds reached is the Farmer Level.
+LEVEL_XP = (
+    0, 15, 30, 70, 140, 250, 400, 600, 850, 1150,
+    1500, 1900, 2400, 3000, 3700, 4500, 5400, 6400, 7500, 8700,
+    10000, 11500, 13500, 16000, 19000, 22500, 26500, 31000, 36000, 42000,
+    49000, 57000, 65000, 74000, 83000, 93000, 103000, 113000, 123000, 133000,
+    143000, 153000, 163000, 173000, 183000, 193000, 203000, 213000, 223000, 233000,
+    243000, 253000, 263000, 273000, 283000, 293000, 303000, 313000, 323000, 333000,
+    343000, 353000, 363000, 373000, 383000, 393000, 403000, 413000, 423000, 433000,
+    443500, 454500, 466000, 478000, 490500, 504000, 518500, 534000, 550500, 568000,
+    587000, 607500, 629500, 653000, 678500, 706000, 735500, 767000, 801000, 837500,
+    876500, 918500, 963500, 1012000, 1064000, 1120000, 1180000, 1244500, 1313500, 1387500,
+)
 REQUEST_FIELDS = {"grantId", "adminPlayerId", "targetPlayerId", "titleSlug", "resourceKey",
                   "amount", "reason", "itemId", "characterId"}
 
@@ -33,7 +48,8 @@ def validate(body):
     if body.get("itemId") is not None or body.get("characterId") is not None:
         return reject(400, "INVALID_SELECTOR", "FarmVille accepts no item or character IDs.")
     key = body.get("resourceKey")
-    if not CONFIG["supported"] or not isinstance(key, str) or key not in FIELDS or key not in LIMITS:
+    if (not CONFIG["supported"] or not isinstance(key, str) or key not in LIMITS
+            or (key != "level" and key not in FIELDS)):
         return reject(400, "UNKNOWN_RESOURCE", "Resource is not grantable.")
     amount = body.get("amount")
     if type(amount) is not int or not LIMITS[key]["minAmount"] <= amount <= LIMITS[key]["maxAmount"]:
@@ -68,23 +84,40 @@ def apply(save, body):
         before = receipt["before"]
         if type(before) is not int or before < 0:
             raise ValueError("Invalid receipt")
-        if receipt != {**operation, "before": before}:
+        expected = {**operation, "before": before}
+        if key == "level":
+            expected["after"] = amount
+        if receipt != expected:
             return False, reject(409, "GRANT_ID_CONFLICT", "Grant ID already used for another operation.")
+        after = receipt["after"] if key == "level" else before + amount
+    elif key == "level":
+        xp = player.get("xp")
+        if type(xp) is not int or not 0 <= xp <= 2**31 - 1:
+            return False, reject(409, "INVALID_GAME_SAVE", "Invalid Farmer XP.")
+        before = bisect_right(LEVEL_XP, xp)
+        after = amount
+        if "level" in player:
+            if type(player["level"]) is not int or player["level"] != before:
+                return False, reject(409, "INVALID_GAME_SAVE", "Farmer Level does not match XP.")
+            player["level"] = after
+        player["xp"] = LEVEL_XP[after - 1]
+        receipts[grant_id] = {**operation, "before": before, "after": after}
     else:
         container = player["energyManager"] if key == "turbo_chargers" else player
         before = container[FIELDS[key]]
         limit = LIMITS[key]["maxTotalBalance"]
         if key == "fuel":
             limit = min(limit, player["energyMax"])
-        if before + amount > limit:
+        after = before + amount
+        if after > limit:
             return False, reject(409, "BALANCE_CAP_EXCEEDED", "Grant exceeds the balance cap.")
-        container[FIELDS[key]] = before + amount
+        container[FIELDS[key]] = after
         receipts[grant_id] = {**operation, "before": before}
 
     return not replay, (200, {
         "ok": True, "grantId": grant_id, "titleSlug": MANIFEST["slug"], "targetPlayerId": uid,
         "idempotentReplay": replay, "resourceKey": key, "amountApplied": amount,
-        "itemId": None, "characterId": None, "beforeBalance": before, "afterBalance": before + amount,
+        "itemId": None, "characterId": None, "beforeBalance": before, "afterBalance": after,
         "message": "Grant already applied." if replay else "Grant applied.",
     })
 
