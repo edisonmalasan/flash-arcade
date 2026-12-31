@@ -67,6 +67,17 @@ def public_farm(save):
 
 
 class FarmStore(LockedAtomicJsonSaveStore):
+    def run_batch(self, uid, operation):
+        # The response is already encoded. No caller needs a deep copy of the
+        # committed world, and a failed first batch need not create a save.
+        with self._lock_for(validate_id(uid)):
+            save = self.load_readonly(uid)
+            if save is None:
+                save = self._default_factory(uid)
+            result = operation(save)
+            self._atomic_write(self._save_path(uid), save)
+            return result
+
     def reset_save(self, player_id):
         uid = validate_id(player_id)
         with self._lock_for(uid):
@@ -127,7 +138,7 @@ class Farms:
                     save[RECEIPTS] = receipts
 
         # Dispatch and response encoding must succeed before the atomic replace.
-        return self.store.mutate(uid, batch)[1]
+        return self.store.run_batch(uid, batch)
 
     def reset(self, identity):
         self.store.reset_save(validate_id(identity.player_id))

@@ -12,6 +12,7 @@ import pyamf
 from pyamf import remoting
 
 from adapter.__main__ import Runtime
+from adapter.amf import encode_result
 from adapter.assets import Assets
 from adapter.farms import Farms
 from adapter.grants import LEVEL_XP, LIMITS
@@ -32,6 +33,12 @@ def rpc(app, headers, name, params, encoding=pyamf.AMF3, expected=200):
 def main():
     pack = Path(sys.argv[1]).resolve()
     runtime = Runtime(pack, "https://farmville.play.example.org")
+    shared = {"name": "Farmer 🌱", "n": 0.125, "empty": {}}
+    for result in ({"values": [shared, shared, True, False, None, "x" * 65536]},
+                   json.loads(Path("villages/AcidCaos.json").read_bytes())):
+        reference = remoting.Envelope(pyamf.AMF0)
+        reference["/1"] = remoting.Response(result)
+        assert encode_result("/1", result) == remoting.encode(reference, strict=True).getvalue()
     from game_settings import level_to_xp, xp_to_level
 
     maximum = LIMITS["level"]["maxAmount"]

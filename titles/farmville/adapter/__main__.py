@@ -5,6 +5,7 @@ import logging
 import os
 from pathlib import Path
 
+from .amf import UnsupportedValue, encode_result
 from .assets import Assets
 from .farms import Farms, session
 from .http import Application, MAX_BODY
@@ -56,6 +57,12 @@ class Runtime:
     def dispatch(self, key, header, commands):
         import pyamf
         result = self.server.dispatch(header["uid"], commands)
+        try:
+            return encode_result(key, result)
+        except UnsupportedValue:
+            # AMF-specific types may be echoed by commands. Preserve Py3AMF's
+            # aliases, reference handling and strict lengths for those batches.
+            pass
         envelope = self.remoting.Envelope(pyamf.AMF0)
         envelope[key] = self.remoting.Response(result)
         return self.remoting.encode(envelope, strict=True).getvalue()
@@ -68,7 +75,7 @@ def main(host="0.0.0.0", port=5053):
     cdx_dir = os.getenv("FA_FARMVILLE_CDX_DIR")
     if not cdx_dir and (host == "127.0.0.1" or os.getenv("FA_LOCAL_HTTP") == "true") and (pack_root / "cdx").is_dir():
         cdx_dir = str(pack_root / "cdx")
-    warc_cache = Path(os.getenv("FA_DATA_DIR", "saves")) / "warc-cache" if os.getenv("FA_LOCAL_HTTP") == "true" else None
+    warc_cache = Path(os.getenv("FA_DATA_DIR", "saves")) / "warc-cache" if cdx_dir else None
     assets = Assets(pack_root, os.getenv("FA_ASSET_CDN_BASE_URL", ""), local_warc_cdx=cdx_dir, warc_cache_dir=warc_cache)
     runtime = farms = None
     try:
@@ -85,7 +92,7 @@ def main(host="0.0.0.0", port=5053):
     if not assets.ready():
         logging.warning("Startup pack or CDN missing. Flash playback is unavailable and health is degraded.")
     print(f"Serving FarmVille on {host}:{port}", flush=True)
-    serve(app, host=host, port=port, threads=6, max_request_body_size=MAX_BODY)
+    serve(app, host=host, port=port, threads=16, max_request_body_size=MAX_BODY)
 
 
 if __name__ == "__main__":
