@@ -4,6 +4,7 @@ import manifest from "../title.manifest.json" with { type: "json" };
 
 const schema = InternalAdminGrantRequestSchema.strict();
 const companyValueCap = 2_000_000_000;
+const intMax = 2_147_483_647;
 
 export class GrantError extends Error {
   constructor(status, code, message) {
@@ -18,7 +19,7 @@ function missingSave() {
 }
 
 function balance(value) {
-  if (typeof value !== "string" || !/^(0|[1-9]\d{0,9})$/.test(value) || Number(value) > 2_147_483_647) {
+  if (typeof value !== "string" || !/^(0|[1-9]\d{0,9})$/.test(value) || Number(value) > intMax) {
     missingSave();
   }
   return Number(value);
@@ -45,10 +46,42 @@ function readCity(db, id, game) {
   if (balance(profile.DCCashPaid) > balance(profile.DCCash)) missingSave();
   return {
     index: universe.universe.indexOf(profile),
+    profile,
     coins: balance(profile.DCCoins),
     gold: balance(profile.DCCash),
     companyValue: balance(profile.companyValue),
   };
+}
+
+function levelUpdate({ profile }, { levelXp }, resource, amount) {
+  // 0.501 UserDataFacade.securityUpdate sends expNow as a signed int.
+  // The upstream loader returns [0] for a missing or empty XPTable.xml.
+  if (levelXp.length !== 351 || levelXp[0] !== 0 ||
+      levelXp.some((xp, i) => !Number.isSafeInteger(xp) || (i > 0 && xp <= levelXp[i - 1])) ||
+      levelXp.findIndex(xp => xp > intMax) !== resource.maxAmount) {
+    throw new GrantError(503, "INVALID_XP_TABLE", "The City Level rules are missing or incompatible.");
+  }
+  const exp = balance(profile.exp);
+  const beforeBalance = levelXp.findIndex(xp => xp > exp);
+  // Starter cities have only exp. An explicit level overrides XP in the emulator.
+  if (profile.level !== undefined && balance(profile.level) !== beforeBalance) missingSave();
+  return { beforeBalance, afterBalance: amount, field: "level", derivedField: "exp", derivedValue: levelXp[amount - 1] };
+}
+
+function currencyUpdate(city, rules, resource, amount) {
+  const resourceKey = resource.key;
+  const beforeBalance = city[resourceKey];
+  const afterBalance = beforeBalance + amount;
+  const rate = resourceKey === "coins" ? 1 : rules.cashToCoins;
+  const companyValue = city.companyValue + amount * rate;
+  if (afterBalance > resource.maxTotalBalance || !Number.isSafeInteger(rate) || rate < 1 ||
+      !Number.isSafeInteger(companyValue) || companyValue > companyValueCap ||
+      (resourceKey === "gold" && afterBalance * rate > companyValueCap)) {
+    throw new GrantError(409, "BALANCE_CAP_EXCEEDED", "The balance or company value would exceed its safe limit.");
+  }
+
+  const field = resourceKey === "coins" ? "DCCoins" : "DCCash";
+  return { beforeBalance, afterBalance, field, derivedField: "companyValue", derivedValue: companyValue };
 }
 
 function apply(db, game, rules, request, resource) {
@@ -64,28 +97,24 @@ function apply(db, game, rules, request, resource) {
   }
 
   const city = readCity(db, targetPlayerId, game);
-  const beforeBalance = city[resourceKey];
-  const afterBalance = beforeBalance + amount;
-  const rate = resourceKey === "coins" ? 1 : rules.cashToCoins;
-  const companyValue = city.companyValue + amount * rate;
-  if (afterBalance > resource.maxTotalBalance || !Number.isSafeInteger(rate) || rate < 1 ||
-      !Number.isSafeInteger(companyValue) || companyValue > companyValueCap ||
-      (resourceKey === "gold" && afterBalance * rate > companyValueCap)) {
-    throw new GrantError(409, "BALANCE_CAP_EXCEEDED", "The balance or company value would exceed its safe limit.");
-  }
+  const isLevel = resourceKey === "level";
+  const { beforeBalance, afterBalance, field, derivedField, derivedValue } = isLevel
+    ? levelUpdate(city, rules, resource, amount)
+    : currencyUpdate(city, rules, resource, amount);
 
   // The two paths are in the Player profile, never the similarly named world company.
   // Keep numeric attributes as strings and avoid re-serializing unrelated JS numbers.
   const base = `$.universe.universe[${city.index}]`;
-  const field = resourceKey === "coins" ? "DCCoins" : "DCCash";
   const update = db.prepare(`UPDATE saves SET documents=json_set(documents, ?, ?, ?, ?)
     WHERE player_id = ?`).run(base + "." + field, String(afterBalance),
-      base + ".companyValue", String(companyValue), targetPlayerId);
+      base + "." + derivedField, String(derivedValue), targetPlayerId);
   if (update.changes !== 1) missingSave();
   const result = {
     ok: true, grantId, idempotentReplay: false, titleSlug, targetPlayerId, resourceKey,
     amountApplied: amount, itemId: null, characterId: null, beforeBalance, afterBalance,
-    message: "Grant applied. Relaunch Millionaire City to load the updated balance.",
+    message: isLevel
+      ? `City Level set to ${afterBalance}. Relaunch Millionaire City to load the new level.`
+      : "Grant applied. Relaunch Millionaire City to load the updated balance.",
   };
   const inserted = db.prepare("INSERT INTO grant_receipts (grant_id, admin_id, result) VALUES (?, ?, ?)")
     .run(grantId, adminPlayerId, JSON.stringify(result));
@@ -107,7 +136,7 @@ export function grant(headers, body, secret, saves, game, rules) {
   if (request.itemId != null) throw new GrantError(400, "INVALID_ITEM_ID", "Items are unsupported.");
   if (request.characterId != null) throw new GrantError(400, "CHARACTER_NOT_FOUND", "Characters are unsupported.");
   const resource = manifest.adminGrants.resources.find(entry => entry.key === request.resourceKey);
-  if (!resource) throw new GrantError(400, "UNKNOWN_RESOURCE", "Only coins and gold can be granted.");
+  if (!resource) throw new GrantError(400, "UNKNOWN_RESOURCE", "Only coins, gold and City Level are supported.");
   if (request.amount < resource.minAmount || request.amount > resource.maxAmount) {
     throw new GrantError(400, "AMOUNT_OUT_OF_BOUNDS", "Amount exceeds the permitted range.");
   }

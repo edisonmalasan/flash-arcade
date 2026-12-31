@@ -19,6 +19,7 @@ export function assets(game, root, baseUrl, { local = false, localOrigin = null 
   const rules = {
     rewards: game.loadGoldPackageRewards(join(data, "rules/fbcredits.xml")),
     cashToCoins: game.loadCashToCoins(join(data, "rules/settings.xml")),
+    levelXp: game.loadLevelXpThresholds(join(data, "rules/XPTable.xml")),
   };
   const cdn = URL.parse(baseUrl);
   const isLocalHttp =

@@ -41,6 +41,13 @@ before(async () => {
     writeFileSync(join(assetRoot, path), "<fixture/>");
   }
   writeFileSync(join(assetRoot, data, "rules/settings.xml"), '<Definition cashToCoins="65000"/>');
+  // Real 0.501 thresholds at the tested levels, synthetic intervening rows.
+  const levelXp = [0, 470, 1010, 1580, 2220, 2890, 3600, 4500, 5630, 7130];
+  while (levelXp.length < 234) levelXp.push(levelXp.length * 1000);
+  levelXp.push(2135905480, 2165105480);
+  while (levelXp.length < 351) levelXp.push(levelXp.at(-1) + 1000);
+  writeFileSync(join(assetRoot, data, "rules/XPTable.xml"), "<XPTable>" +
+    levelXp.map((xp, i) => `<level id="${i + 1}" xpneedold="0" xpneed="${xp}" />`).join("\n") + "</XPTable>");
   process.env.FA_MCITY_ASSETS = assetRoot;
   build(engine);
   game = await loadEmulator(engine);
@@ -315,12 +322,17 @@ test("asset manifest is external, no prohibited files or public ports, no single
   assert.ok(manifest.assets.every(x => x.sourceUrl.startsWith("${FA_ASSET_CDN_BASE_URL}/millionaire-city/")));
   assert.deepEqual(readdirSync(title, { recursive: true }).filter(f => /\.(swf|warc(\.gz)?|dll|exe|msi|apk|air)$/i.test(f)), []);
   assert.doesNotMatch(read("docker-compose.title.yml"), /^\s*ports:/m);
-  assert.match(read("Caddyfile.snippet"), /handle \/_fa\/internal\*\s*\{\s*respond "Not Found" 404/);
+  const caddy = read("Caddyfile.snippet");
+  assert.match(caddy, /handle \/_fa\/internal\*\s*\{\s*respond "Not Found" 404/);
+  assert.match(caddy, /handle_path \/_fa\/ruffle\/\*/);
+  assert.match(caddy.replace(/#.*$/gm, "").replace(/\s+/g, " "),
+    /handle \{ route \{ request_header -X-FA-\* request_header X-FA-Friend-Ids "" forward_auth api:4000 \{ [^}]*copy_headers [^}]*X-FA-Friend-Ids [^}]*\} reverse_proxy title-millionaire-city:5057 \{ header_up -Cookie header_up -Authorization \}/);
   assert.doesNotMatch(readFileSync(join(engine, "apps/server/src/commandHandlers.js"), "utf8"),
     /getOptionalDocument|ensureDefaultUser|DEFAULT_USER_ID/);
 });
 
 const grants = manifest.adminGrants;
+const currencies = grants.resources.filter(resource => resource.kind === "currency");
 const adminPlayerId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
 function credit(fields = {}) {
@@ -376,11 +388,11 @@ test("Admin Grants require distinct signed headers, fresh timestamps and matchin
 test("coins and free gold preserve sync, paid gold, progress, world and every other Player", async t => {
   const app = await start(t);
   assert.equal(grants.activeSessionPolicy, "revoke_before_grant");
-  assert.deepEqual(grants.resources.map(r => r.key), ["coins", "gold"]);
+  assert.deepEqual(grants.resources.map(r => r.key), ["coins", "gold", "level"]);
   await app.batch(alice, rename("Harbor"));
   await app.post("/Game", { cmd: "payments", data: { type: "gold", sku: "test" } });
   await app.batch(bob, rename("Inland"));
-  for (const resource of grants.resources) {
+  for (const resource of currencies) {
     const [city, other] = snapshot(app).cities;
     const expected = JSON.parse(city.documents);
     const profile = game.getUniverseProfile(expected.universe);
@@ -403,6 +415,76 @@ test("coins and free gold preserve sync, paid gold, progress, world and every ot
     assert.deepEqual(JSON.parse(updated.documents), expected);
     assert.equal((await app.profile(alice))[key], profile[key]);
     assert.equal((await app.profile(alice)).DCCashPaid, "5");
+  }
+});
+
+test("City Level sets exact XP in both directions and replays the original receipt after a downgrade", async t => {
+  const app = await start(t);
+  const resource = grants.resources.find(r => r.key === "level");
+  assert.equal(resource.label, "City Level");
+  assert.equal(resource.kind, "stat");
+  assert.equal(resource.mode, "set");
+  assert.equal(resource.minAmount, 1);
+  assert.equal(resource.maxAmount, 235);
+  assert.equal(resource.maxTotalBalance, 235);
+  assert.ok(!grants.excludedFields.includes("level"));
+  assert.ok(["exp", "xp"].every(key => grants.excludedFields.includes(key)));
+  await app.batch(alice, { _cmd: "update_money", _dat: { exp: 1009 } });
+  await app.profile(bob);
+  const [city, other] = snapshot(app).cities;
+  const expected = JSON.parse(city.documents);
+  const profile = game.getUniverseProfile(expected.universe);
+  assert.equal(profile.level, undefined);
+  const upgrade = credit({ resourceKey: "level", amount: 235 });
+  const applied = await submit(app, upgrade);
+  assert.equal(applied.beforeBalance, 2);
+  assert.equal(applied.afterBalance, 235);
+  assert.equal(applied.amountApplied, 235);
+  assert.equal(applied.idempotentReplay, false);
+  function checkCity(level, exp) {
+    const [updated, untouched] = snapshot(app).cities;
+    assert.deepEqual(untouched, other);
+    assert.equal(updated.sync, city.sync);
+    Object.assign(profile, { level, exp });
+    assert.deepEqual(JSON.parse(updated.documents), expected);
+  }
+  checkCity("235", "2135905480");
+  assert.equal((await app.profile(alice)).exp, "2135905480");
+  const downgrade = await submit(app, credit({ resourceKey: "level", amount: 10 }));
+  assert.equal(downgrade.beforeBalance, 235);
+  assert.equal(downgrade.afterBalance, 10);
+  checkCity("10", "7130");
+  const after = snapshot(app);
+  assert.deepEqual(await submit(app, upgrade), { ...applied, idempotentReplay: true });
+  assert.equal((await submit(app, { ...upgrade, amount: 1 }, 409)).code, "GRANT_ID_CONFLICT");
+  assert.deepEqual(snapshot(app), after);
+  await submit(app, credit({ resourceKey: "level", amount: 1 }));
+  checkCity("1", "0");
+});
+
+test("gameplay XP can advance an admin-set city and setting the same level resets partial XP", async t => {
+  const app = await start(t);
+  await app.profile(alice);
+  await submit(app, credit({ resourceKey: "level", amount: 2 }));
+  await app.batch(alice, { _cmd: "update_money", _dat: { exp: 1011 } });
+  const result = await submit(app, credit({ resourceKey: "level", amount: 3 }));
+  assert.equal(result.beforeBalance, 3);
+  assert.equal(result.afterBalance, 3);
+  const profile = await app.profile(alice);
+  assert.equal(profile.exp, "1010");
+  assert.equal(profile.level, "3");
+});
+
+test("missing or malformed XP rules cannot set City Level", async t => {
+  for (const xml of [null, '<level xpneed="0" /><level xpneed="470" />']) {
+    const root = mkdtempSync(join(temp, "rules-"));
+    mkdirSync(join(root, data, "rules"), { recursive: true });
+    if (xml) writeFileSync(join(root, data, "rules/XPTable.xml"), xml);
+    const app = await start(t, { assetRoot: root });
+    await app.profile(alice);
+    const before = snapshot(app);
+    assert.equal((await submit(app, credit({ resourceKey: "level" }), 503)).code, "INVALID_XP_TABLE");
+    assert.deepEqual(snapshot(app), before);
   }
 });
 
@@ -444,7 +526,7 @@ test("unknown, excluded, malformed and excessive grants cannot mutate saves or r
     }
   }
   assert.deepEqual(snapshot(app), initial);
-  for (const r of grants.resources) {
+  for (const r of currencies) {
     const key = r.key === "coins" ? "DCCoins" : "DCCash";
     await app.batch(alice, { _cmd: "update_money", _dat: { [key]: r.maxTotalBalance - 1 } });
     const request = credit({ resourceKey: r.key, amount: 1 });
@@ -463,6 +545,8 @@ test("unknown, excluded, malformed and excessive grants cannot mutate saves or r
 
 test("missing, corrupt or misowned cities return GAME_SAVE_NOT_FOUND without automatic repair", async t => {
   const app = await start(t);
+  const setLevel = credit({ resourceKey: "level" });
+  assert.equal((await submit(app, setLevel, 404)).code, "GAME_SAVE_NOT_FOUND");
   assert.equal((await submit(app, credit(), 404)).code, "GAME_SAVE_NOT_FOUND");
   assert.equal(snapshot(app).cities.length, 0);
   await app.profile(alice);
@@ -476,6 +560,16 @@ test("missing, corrupt or misowned cities return GAME_SAVE_NOT_FOUND without aut
     inspect(app, db => db.prepare("UPDATE saves SET documents = ? WHERE player_id = ?").run(JSON.stringify(docs), alice));
     const bad = snapshot(app);
     assert.equal((await submit(app, credit(), 404)).code, "GAME_SAVE_NOT_FOUND");
+    assert.equal((await submit(app, setLevel, 404)).code, "GAME_SAVE_NOT_FOUND");
+    assert.deepEqual(snapshot(app), bad);
+  }
+  for (const patch of [{ exp: undefined }, { exp: 0 }, { exp: "-1" }, { exp: "2.5" }, { exp: "2147483648" },
+    { level: "0" }, { level: "2" }, { level: "236" }, { level: "bad" }, { level: null }]) {
+    const docs = JSON.parse(original);
+    Object.assign(game.getUniverseProfile(docs.universe), patch);
+    inspect(app, db => db.prepare("UPDATE saves SET documents = ? WHERE player_id = ?").run(JSON.stringify(docs), alice));
+    const bad = snapshot(app);
+    assert.equal((await submit(app, setLevel, 404)).code, "GAME_SAVE_NOT_FOUND");
     assert.deepEqual(snapshot(app), bad);
   }
 });
@@ -488,7 +582,8 @@ test("receipt insertion failure rolls back credit, concurrent retries and gamepl
   inspect(app, db => db.exec("CREATE TRIGGER fail_receipt BEFORE INSERT ON grant_receipts BEGIN SELECT RAISE(ABORT,'full'); END"));
   const logged = t.mock.method(console, "error", () => {});
   assert.equal((await submit(app, body, 503)).code, "STORAGE_ERROR");
-  assert.equal(logged.mock.callCount(), 1);
+  assert.equal((await submit(app, credit({ resourceKey: "level" }), 503)).code, "STORAGE_ERROR");
+  assert.equal(logged.mock.callCount(), 2);
   logged.mock.restore();
   assert.deepEqual(snapshot(app), initial);
   inspect(app, db => db.exec("DROP TRIGGER fail_receipt"));

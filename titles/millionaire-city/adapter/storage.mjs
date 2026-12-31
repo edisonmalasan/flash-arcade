@@ -71,6 +71,7 @@ export class Saves {
       const profile = game.getUniverseProfile(documents.universe);
       profile.extId = playerId;
       profile.userName = playerName;
+      const initialExp = profile.exp;
 
       // Upstream sees only this bundle. Its numeric profile slot cannot select a SQL row.
       const session = { sync: row?.sync ?? game.DEFAULT_SYNC };
@@ -78,7 +79,12 @@ export class Saves {
         getSession: () => session,
         incrementSessionSync: () => ++session.sync,
         getDocument: (_slot, tag) => documents[tag],
-        setDocument: (_slot, tag, doc) => { documents[tag] = doc; },
+        setDocument: (_slot, tag, doc) => {
+          // Upstream writes XP only. Restore its XP-derived level on the first
+          // gameplay XP change so an admin-set level cannot freeze progression.
+          if (tag === game.SAVE_TAGS.universe && profile.exp !== initialExp) delete profile.level;
+          documents[tag] = doc;
+        },
       };
       const result = action(repo, profile);
       const json = JSON.stringify(documents);
