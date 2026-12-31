@@ -96,12 +96,13 @@ test("private Compose services and Caddy strip caller credentials before proxyin
   assert.doesNotMatch(compose, /^\s*ports\s*:/m);
   assert.match(compose, /title-restaurant-city-db:[\s\S]*networks: \[restaurant-city-private\]/);
   assert.match(compose, /fa_restaurant_city_pg_data:\/var\/lib\/postgresql\/data/);
-  const caddy = read("Caddyfile.snippet");
+  const caddy = read("Caddyfile.snippet").replace(/#.*$/gm, "");
   assert.match(caddy, /handle \/_fa\/internal\*\s*\{\s*respond "Not Found" 404/);
   assert.match(caddy, /handle \/health\s*\{\s*respond "Not Found" 404/);
-  assert.match(caddy, /request_header -X-FA-\*[\s\S]*forward_auth api:4000/);
-  assert.match(caddy, /reverse_proxy title-restaurant-city:5056[\s\S]*header_up -Cookie/);
+  assert.match(caddy, /handle\s*\{\s*route\s*\{\s*request_header -X-FA-\*\s*request_header X-FA-Friend-Ids ""\s*forward_auth api:4000/);
+  assert.match(caddy, /reverse_proxy title-restaurant-city:5056\s*\{\s*header_up -Cookie\s*header_up -Authorization/);
+  const copied = caddy.match(/^\s*copy_headers (.+)$/m)[1].split(/\s+/);
   for (const key of ["Player-Id", "Player-Name", "Player-Role", "Title-Slug", "Session-Id", "Friend-Ids", "Timestamp", "Signature"]) {
-    assert.ok(caddy.split("copy_headers ")[1].split("\n")[0].includes("X-FA-" + key));
+    assert.ok(copied.includes("X-FA-" + key));
   }
 });

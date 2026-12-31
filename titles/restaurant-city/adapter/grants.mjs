@@ -5,6 +5,20 @@ import manifest from "../title.manifest.json" with { type: "json" };
 const requestSchema = InternalAdminGrantRequestSchema.strict();
 const config = manifest.adminGrants;
 
+// Pinned server src/moderation/rules.ts LEVEL_POINTS, indexed by level
+// including zero. UserProfile.gourmetPoint stores tenths of a displayed point.
+const gourmetThresholds = [
+  0, 50, 70, 100, 200, 500, 1000, 2000, 4000, 6000, 8000, 10000,
+  14000, 18000, 22000, 30000, 38000, 46000, 58000, 70000, 86000,
+  102000, 122000, 142000, 166000, 190000, 218000, 246000, 280000,
+  320000, 370000, 430000, 500000, 580000, 661000, 743000, 826000,
+  910000, 995000, 1081000, 1168000, 1256000, 1345000, 1435000,
+  1526000, 1618000, 1711000, 1805000, 1900000, 1996000, 2093000,
+  2191000, 2290000, 2390000, 2491000, 2593000, 2696000, 2800000,
+  2905000, 3011000, 3118000, 3226000, 3335000, 3445000, 3556000,
+  3668000,
+].map(points => points * 10);
+
 class GrantError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -79,7 +93,7 @@ export async function applyGrant(tx, body, resource) {
   }
 
   const [save] = await tx.$queryRaw`
-    SELECT p.id, p.credits, p."cashBalance", p."playCount", p."userLevel"
+    SELECT p.id, p.credits, p."cashBalance", p."playCount", p."userLevel", p."gourmetPoint"
     FROM "Account" a JOIN "UserProfile" p ON p."networkUid" = a."networkUid"
       AND p.id = 'facebook:' || a."networkUid" AND p."playfishUid" = a."playfishUid"
     WHERE a.id = ${targetPlayerId} FOR UPDATE OF a, p`;
@@ -99,6 +113,15 @@ export async function applyGrant(tx, body, resource) {
     beforeBalance = save.credits;
   } else if (resourceKey === "playfish_cash") {
     beforeBalance = save.cashBalance;
+  } else if (resourceKey === "level") {
+    beforeBalance = save.userLevel;
+    // Fresh restaurants start at level 1 with zero points. Visit rewards can
+    // push points ahead of the stored level, but the level cannot lead points.
+    if (!Number.isInteger(beforeBalance) || beforeBalance < 1 || beforeBalance >= gourmetThresholds.length ||
+        !Number.isInteger(save.gourmetPoint) || save.gourmetPoint < 0 || save.gourmetPoint > 2147483647 ||
+        (beforeBalance > 1 && save.gourmetPoint < gourmetThresholds[beforeBalance])) {
+      throw new GrantError(409, "INVALID_BALANCE", "Invalid stored restaurant level or gourmet points.");
+    }
   } else {
     throw new GrantError(400, "UNKNOWN_RESOURCE", "Unsupported grant.");
   }
@@ -106,7 +129,7 @@ export async function applyGrant(tx, body, resource) {
   if (!Number.isSafeInteger(beforeBalance) || beforeBalance < 0) {
     throw new GrantError(409, "INVALID_BALANCE", "Invalid stored balance.");
   }
-  const afterBalance = beforeBalance + amount;
+  const afterBalance = resourceKey === "level" ? amount : beforeBalance + amount;
   if (afterBalance > resource.maxTotalBalance || afterBalance > 2147483647) {
     throw new GrantError(409, "BALANCE_CAP_EXCEEDED", "Grant would exceed the balance cap.");
   }
@@ -123,6 +146,11 @@ export async function applyGrant(tx, body, resource) {
       create: { id: userProfileId + ":ingredient:" + itemId, userProfileId, globalItemId, number: amount, isLocked: true },
       update: { number: afterBalance, isLocked: true },
     });
+  } else if (resourceKey === "level") {
+    await tx.userProfile.update({
+      where: { id: save.id },
+      data: { userLevel: afterBalance, gourmetPoint: gourmetThresholds[afterBalance] },
+    });
   } else {
     await tx.userProfile.update({
       where: { id: save.id },
@@ -133,7 +161,9 @@ export async function applyGrant(tx, body, resource) {
   const result = {
     ok: true, grantId, titleSlug, targetPlayerId, resourceKey, amountApplied: amount,
     itemId, characterId: null, beforeBalance, afterBalance, idempotentReplay: false,
-    message: "Grant applied. Relaunch Restaurant City to refresh the balance.",
+    message: resourceKey === "level"
+      ? `Restaurant Level set to ${afterBalance}. Relaunch Restaurant City to refresh the level.`
+      : "Grant applied. Relaunch Restaurant City to refresh the balance.",
   };
   await tx.arcadeGrant.create({ data: { grantId: key, adminPlayerId, result } });
   return result;
