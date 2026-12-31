@@ -97,9 +97,15 @@ function launcher(res, game, files, origin, { playerId, playerName }, cityName, 
   if (!m) return;
   var hub = location.protocol + "//" + m[1] + (location.port ? ":" + location.port : "");
   var sent = false;
+  var observer, timeout;
+  function stopWatching() {
+    if (observer) observer.disconnect();
+    clearTimeout(timeout);
+  }
   window.__faNotifyReady = function() {
     if (sent) return;
     sent = true;
+    stopWatching();
     try { window.parent.postMessage({ type: "fa:ready", slug: "millionaire-city" }, hub); } catch (e) {}
   };
   var bound = new WeakSet();
@@ -116,12 +122,11 @@ function launcher(res, game, files, origin, { playerId, playerName }, cityName, 
   }
   function start() {
     scan();
-    if (!document.body || !window.MutationObserver) return;
-    var obs = new MutationObserver(function() {
-      if (sent) { obs.disconnect(); return; }
-      scan();
-    });
-    obs.observe(document.body, { childList: true, subtree: true });
+    var frame = document.getElementById("game_frame");
+    if (sent || !frame || !window.MutationObserver) return;
+    observer = new MutationObserver(scan);
+    observer.observe(frame, { childList: true });
+    timeout = setTimeout(stopWatching, 60000);
   }
   if (document.body) start();
   else document.addEventListener("DOMContentLoaded", start, { once: true });
@@ -134,6 +139,8 @@ if (!(navigator.mimeTypes && navigator.mimeTypes["application/x-shockwave-flash"
     unmuteOverlay: "hidden",
     splashScreen: false,
     allowScriptAccess: true,
+    quality: window.devicePixelRatio > 1 ? "medium" : "high",
+    logLevel: "error",
     maxExecutionDuration: 60,
     urlRewriteRules: [
       ["^https?://graph\\\\.facebook\\\\.com/(.*)$", window.location.origin + "/_fb_shim/graph.facebook.com/$1"],
@@ -216,7 +223,7 @@ export function createAdapter({ game, secret, domain, dbPath, assetRoot, cdn, lo
     const auth = verifyGatewayHeaders(req.headers, { expectedTitleSlug: slug, secret });
     if (!auth.ok) throw new RequestError(auth.code === "TITLE_SLUG_MISMATCH" ? 403 : 401);
     const player = auth.identity;
-    const withSave = fn => saves.withPlayer(player, game, fn);
+    const withSave = (fn, options) => saves.withPlayer(player, game, fn, options);
 
     if ((get || post) && path.startsWith("/_fb_shim/")) return facebook(res, path, player, origin);
     if (get && path === "/launcher") {
@@ -225,7 +232,8 @@ export function createAdapter({ game, secret, domain, dbPath, assetRoot, cdn, lo
     }
     if (post && path === "/Game") {
       const request = parseGameRequest(await playerBody(req, player.playerId, true), player.playerId, game);
-      const xml = withSave(repo => execute(game, repo, player.playerId, request, files.rules));
+      const heartbeat = request.cmd === "cmdList" && request.list.every(({ _cmd }) => _cmd === "ping" || _cmd === "empty");
+      const xml = withSave(repo => execute(game, repo, player.playerId, request, files.rules), { heartbeat });
       return send(res, "application/xml", xml);
     }
     if (post && path === "/_fa/reset") {
@@ -246,7 +254,7 @@ export function createAdapter({ game, secret, domain, dbPath, assetRoot, cdn, lo
         withSave((_, profile) => { if (profile.checkmail !== "2") profile.checkmail = "1"; });
         return send(res, "application/xml", "<response><status>0</status></response>");
       }
-      return files.serve(path, res);
+      return files.serve(path, req, res);
     }
     throw new RequestError(404);
   }

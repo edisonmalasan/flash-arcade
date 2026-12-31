@@ -176,6 +176,134 @@ test("launcher CSP frame-ancestors allows only a strictly validated Hub origin",
   }
 });
 
+test("only authenticated static responses cache, with separate gzip and identity validators", async t => {
+  const { request } = await start(t);
+  const fixture = "a".repeat(8192);
+  for (const ext of ["xml", "json", "swf"]) {
+    const path = data + "compressible." + ext;
+    writeFileSync(join(assetRoot, path), fixture);
+    const identity = await request(path, { ...signed(), "accept-encoding": "gzip;q=0, *;q=1" });
+    assert.equal(identity.headers.get("cache-control"), "private, max-age=86400");
+    assert.equal(identity.headers.get("content-encoding"), null);
+    assert.equal(identity.headers.get("vary"), "Accept-Encoding");
+    assert.equal(await identity.text(), fixture);
+    const etag = identity.headers.get("etag");
+    assert.match(etag, /^"[^"]+"$/);
+    const gzip = await request(path, { ...signed(), "accept-encoding": "br, GZip" });
+    assert.equal(gzip.headers.get("content-encoding"), "gzip");
+    assert.equal(gzip.headers.get("vary"), "Accept-Encoding");
+    const gzipEtag = gzip.headers.get("etag");
+    assert.match(gzipEtag, /^"[^"]+"$/);
+    assert.notEqual(gzipEtag, etag);
+    assert.equal(await gzip.text(), fixture);
+    const hit = await request(path, { ...signed(bob), "accept-encoding": "identity", "if-none-match": '"old", W/' + etag });
+    assert.equal(hit.status, 304);
+    assert.equal(hit.headers.get("etag"), etag);
+    assert.equal(hit.headers.get("vary"), "Accept-Encoding");
+    assert.equal(await hit.text(), "");
+    const gzipHit = await request(path, { ...signed(bob), "accept-encoding": "gzip", "if-none-match": gzipEtag });
+    assert.equal(gzipHit.status, 304);
+    assert.equal(gzipHit.headers.get("etag"), gzipEtag);
+    assert.equal(gzipHit.headers.get("vary"), "Accept-Encoding");
+    assert.equal(await gzipHit.text(), "");
+    const mismatch = await request(path, { ...signed(), "accept-encoding": "gzip", "if-none-match": etag });
+    assert.equal(mismatch.status, 200);
+    assert.equal(mismatch.headers.get("content-encoding"), "gzip");
+    assert.equal(mismatch.headers.get("etag"), gzipEtag);
+    assert.equal(await mismatch.text(), fixture);
+    const denied = await request(path, { "if-none-match": etag });
+    assert.equal(denied.status, 401);
+    assert.match(denied.headers.get("cache-control"), /no-store/);
+  }
+  for (const path of ["/client/Dollars.private.swf", data + "rules/itemDefinitions.xml", data + "splash.swf"]) {
+    const res = await request(path, signed());
+    assert.equal(await res.text(), "<fixture/>");
+    assert.equal((await request(path, { ...signed(), "if-none-match": res.headers.get("etag") })).status, 304);
+  }
+});
+
+test("conditional requests never cache player data, launcher, health, RPCs or misses", async t => {
+  const { request } = await start(t);
+  for (const [path, body] of [
+    ["/launcher"], ["/health"], ["/_fb_shim/graph.facebook.com/me"], [data + "userData/checkMail.html"],
+    [data + "userData/fan.xml"], [data + "missing.xml"], ["/registration/isconfirmed"],
+    ["/Game", { cmd: "login" }], ["/_fa/reset", { confirm: "RESET" }], [manifest.adminGrants.endpoint, {}],
+  ]) {
+    const res = await request(path, { ...signed(), "if-none-match": "*", "content-type": "application/json" },
+      JSON.stringify(body));
+    assert.notEqual(res.status, 304, path);
+    assert.match(res.headers.get("cache-control"), /no-store/, path);
+    assert.equal(res.headers.get("etag"), null, path);
+    await res.text();
+  }
+});
+
+test("Ruffle scales antialiasing and stops observing on readiness or timeout", async t => {
+  const { request } = await start(t);
+  const html = await (await request("/launcher", signed())).text();
+  assert.doesNotMatch(html, /<param name="quality"/);
+  const source = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find(([, js]) => js.includes("RufflePlayer"))[1];
+  for (const devicePixelRatio of [1, 2]) {
+    let timeout, disconnected = false, ready = 0, observeTarget;
+    const frame = {};
+    const context = {
+      devicePixelRatio, navigator: {}, location: new URL(origin),
+      parent: { postMessage() { ready++; } },
+      document: {
+        body: {}, head: { appendChild() {} }, createElement: () => ({}),
+        querySelectorAll: () => [], getElementById: id => id === "game_frame" ? frame : null,
+      },
+      MutationObserver: class {
+        observe(target) { observeTarget = target; }
+        disconnect() { disconnected = true; }
+      },
+      setTimeout(fn, ms) { assert.equal(ms, 60000); timeout = fn; },
+      clearTimeout() { timeout = null; },
+    };
+    context.window = context;
+    new Script(source).runInNewContext(context);
+    assert.equal(context.RufflePlayer.config.quality, devicePixelRatio === 1 ? "high" : "medium");
+    assert.equal(context.RufflePlayer.config.logLevel, "error");
+    assert.equal(observeTarget, frame);
+    if (devicePixelRatio === 1) {
+      context.__faNotifyReady();
+      context.__faNotifyReady();
+      assert.equal(ready, 1);
+    } else {
+      timeout();
+      assert.equal(ready, 0);
+    }
+    assert.equal(disconnected, true);
+    assert.equal(timeout, null);
+  }
+});
+
+test("heartbeats seed once and see the correct Player sync across mixed batches and reset", async t => {
+  const { batch, post } = await start(t);
+  const ping = { _cmd: "ping" };
+  const empty = { _cmd: "empty" };
+  const initial = (await batch(alice, ping))._sync;
+  assert.equal(initial, game.DEFAULT_SYNC);
+  const mixed = await batch(alice, ping, rename("Test"), empty);
+  assert.deepEqual(mixed.list.map(entry => entry._sync), [initial, initial + 1, initial + 1]);
+  assert.equal((await batch(alice, empty, ping))._sync, initial + 1);
+  assert.equal((await batch(bob, ping))._sync, initial);
+  assert.equal((await post("/_fa/reset", { confirm: "RESET" })).status, 204);
+  assert.equal((await batch(alice, ping))._sync, initial);
+});
+
+test("tutorial repair builds the HQ and preserves roads and terrain on later profile updates", async t => {
+  const { batch } = await start(t);
+  await batch(alice, { _cmd: "update_profile", _dat: { action: "tutorial_completed" } });
+  const readWorld = async () => (await batch(alice, world(1))).list[0]._dat.universe[1].World;
+  const before = await readWorld();
+  assert.ok(before[0].Company.some(item => item.sku === "HeadQuarter"));
+  assert.ok(before[2].Map[0].chunk.split(",").includes("5:2"));
+  assert.ok(before[2].Map[1].chunk.split(",").includes("3:4"));
+  await batch(alice, rename("New City"));
+  assert.deepEqual((await readWorld())[2].Map, before[2].Map);
+});
+
 test("form login and nested commands discard hostile identity fields, URL parameters and cookies", async t => {
   const { request, profile } = await start(t);
   const spoof = { uid: bob, token: bob, oauth_token: bob, USERID: bob, user_key: bob, userName: "Mallory" };

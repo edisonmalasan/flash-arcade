@@ -1,5 +1,7 @@
 millionaire-city.play.{$FA_DOMAIN} {
   import tls_wildcard
+  header /_fa/* Cache-Control "private, no-store"
+  header /health Cache-Control "private, no-store"
 
   handle /_fa/redeem* {
     reverse_proxy api:4000 {
