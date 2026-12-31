@@ -1,3 +1,4 @@
+import hashlib
 from html import escape
 from urllib.parse import urlencode, urlsplit
 
@@ -56,9 +57,15 @@ class Adapter:
   if (!m) return;
   var hub = location.protocol + "//" + m[1] + (location.port ? ":" + location.port : "");
   var sent = false;
+  var observer, timeout;
+  function stopWatching() {{
+    if (observer) observer.disconnect();
+    clearTimeout(timeout);
+  }}
   window.__faNotifyReady = function() {{
     if (sent) return;
     sent = true;
+    stopWatching();
     try {{ window.parent.postMessage({{ type: "fa:ready", slug: "pet-society" }}, hub); }} catch (e) {{}}
   }};
   var bound = new WeakSet();
@@ -75,23 +82,26 @@ class Adapter:
   }}
   function start() {{
     scan();
-    if (!document.body || !window.MutationObserver) return;
-    var obs = new MutationObserver(function() {{
-      if (sent) {{ obs.disconnect(); return; }}
-      scan();
-    }});
-    obs.observe(document.body, {{ childList: true, subtree: true }});
+    if (sent || !document.body || !window.MutationObserver) return;
+    observer = new MutationObserver(scan);
+    observer.observe(document.body, {{ childList: true, subtree: true }});
+    timeout = setTimeout(stopWatching, 30000);
   }}
   if (document.body) start();
   else document.addEventListener("DOMContentLoaded", start, {{ once: true }});
 }})();
 if (!(navigator.mimeTypes && navigator.mimeTypes["application/x-shockwave-flash"] && navigator.mimeTypes["application/x-shockwave-flash"].enabledPlugin)) {{
+  // Use 2x instead of 4x MSAA when the backing canvas already exceeds
+  // the movie's native 860 x 700 resolution.
+  var stageWidth = Math.min(innerWidth, innerHeight * 860 / 700);
   window.RufflePlayer = window.RufflePlayer || {{}};
   window.RufflePlayer.config = {{
     publicPath: "/_fa/ruffle/",
     autoplay: "on",
     unmuteOverlay: "hidden",
     splashScreen: false,
+    logLevel: "error",
+    quality: stageWidth * (window.devicePixelRatio || 1) > 860 ? "medium" : "high",
     allowScriptAccess: true,
     letterbox: "on",
     scale: "showAll"
@@ -160,14 +170,25 @@ def make_app(adapter):
 
     app = Flask(__name__, static_folder=None)
     app.config["MAX_CONTENT_LENGTH"] = MAX_BODY
+    loader_tag = hashlib.sha256(adapter.loader).hexdigest() if adapter.loader else None
 
     @app.before_request
     def route():
         return adapter.dispatch(request.method, request.path, request.headers, request.get_data)
 
     @app.after_request
-    def no_cache(response):
-        response.headers["Cache-Control"] = "private, no-store"
+    def cache_policy(response):
+        # Only successful, authenticated, player-independent assets may be reused.
+        asset = request.method == "GET" and (
+            request.path == "/loader.swf" or request.path.startswith("/pet-society/")
+        )
+        if asset and request.path == "/loader.swf" and response.status_code == 200:
+            response.set_etag(loader_tag)
+            response.make_conditional(request)
+        if asset and response.status_code in (200, 206, 304):
+            response.headers["Cache-Control"] = "private, max-age=86400"
+        else:
+            response.headers["Cache-Control"] = "private, no-store"
         return response
 
     return app

@@ -3,7 +3,6 @@
 import argparse
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -34,26 +33,9 @@ def prepare(root):
                     "--quiet", "--target", deps, "Flask==3.1.3", "waitress==3.0.2"], check=True)
 
 
-def local_files(root, static, public):
-    from flask import send_file
-    from prepare_manifests import prepare as rewrite
-
-    generated = root / "res"
-    rewrite(static / "res", generated, public, local=True)
-
-    def serve_asset(relative):
-        if not re.fullmatch(r"(res|assets|new)/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9]+)?", relative):
-            return {}, 404
-        path = (root if relative in ("res/iEZxrLoUmL", "res/sdUOjb0FwR") else static) / relative
-        if not path.is_file() or path.resolve() != path:
-            return {}, 404
-        return send_file(path)
-
-    return serve_asset
-
-
 def serve_local(root):
-    from adapter.__main__ import create_app, MAX_BODY
+    from adapter.__main__ import create_app, MAX_BODY, THREADS
+    from adapter.assets import local_files
     from waitress import serve
 
     port = int(os.getenv("PORT", "5055"))
@@ -64,11 +46,11 @@ def serve_local(root):
     if not (static / "loader.swf").is_file():
         print("External loader missing. RPCs enabled, health degraded.", flush=True)
     elif not os.getenv("FA_ASSET_CDN_BASE_URL"):
-        files = local_files(root, static, public)
+        files = local_files(static, public)
     os.environ.setdefault("FA_ASSET_CDN_BASE_URL", public)
     app = create_app(local=True, local_asset=files)
     print(f"Pet Society listening on http://127.0.0.1:{port}", flush=True)
-    serve(app, host="127.0.0.1", port=port, threads=4, max_request_body_size=MAX_BODY)
+    serve(app, host="127.0.0.1", port=port, threads=THREADS, max_request_body_size=MAX_BODY)
 
 
 def run():
