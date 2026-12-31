@@ -1,16 +1,23 @@
 import { connect } from "node:net";
 import { Transform, pipeline } from "node:stream";
 
+const empty = Buffer.alloc(0);
+
 export function frame(packet) {
-  const body = Buffer.from(JSON.stringify(packet));
-  if (body.length > 999999) throw new Error("Oversize frame");
-  return Buffer.concat([Buffer.from(String(body.length).padStart(6, "0")), body]);
+  const json = JSON.stringify(packet);
+  const size = Buffer.byteLength(json);
+  if (size > 999999) throw new Error("Oversize frame");
+  const bytes = Buffer.allocUnsafe(size + 6);
+  bytes.write(String(size).padStart(6, "0"), 0, "ascii");
+  bytes.write(json, 6);
+  return bytes;
 }
 
 // The movie speaks a POST-like preamble followed by six ASCII decimal digits
 // per JSON body. Neither TCP segments nor WebSocket messages delimit packets.
 export class Protocol extends Transform {
-  #bytes = Buffer.alloc(0);
+  #bytes = empty;
+  #partial;
   #scope;
   #authenticated = false;
 
@@ -39,8 +46,13 @@ export class Protocol extends Transform {
       target += "?" + new URLSearchParams({ guid, session });
     }
     this.push(Buffer.from("POST " + target + " HTTP/1.1\r\n\r\n"));
-    this.#bytes = this.#bytes.subarray(marker + 4);
+    this.#consume(marker + 4);
     return true;
+  }
+
+  #consume(size) {
+    this.#partial = undefined;
+    this.#bytes = size === this.#bytes.length ? empty : this.#bytes.subarray(size);
   }
 
   #sanitize(packet) {
@@ -72,7 +84,20 @@ export class Protocol extends Transform {
 
   _transform(chunk, encoding, done) {
     try {
-      this.#bytes = Buffer.concat([this.#bytes, chunk]);
+      // Read complete frames directly from the incoming chunk. Only fragmented
+      // messages need storage, grown geometrically to avoid quadratic copying.
+      const used = this.#bytes.length;
+      if (!used) {
+        this.#bytes = chunk;
+      } else {
+        const size = used + chunk.length;
+        if (!this.#partial || this.#partial.length < size) {
+          this.#partial = Buffer.allocUnsafe(Math.max(size, used * 2));
+          this.#bytes.copy(this.#partial);
+        }
+        chunk.copy(this.#partial, used);
+        this.#bytes = this.#partial.subarray(0, size);
+      }
       if (!this.#scope && !this.#handshake()) return done();
       while (this.#bytes.length >= 6) {
         const prefix = this.#bytes.toString("latin1", 0, 6);
@@ -80,7 +105,7 @@ export class Protocol extends Transform {
         const end = 6 + Number(prefix);
         if (this.#bytes.length < end) break;
         const packet = JSON.parse(this.#bytes.toString("utf8", 6, end));
-        this.#bytes = this.#bytes.subarray(end);
+        this.#consume(end);
         const clean = this.#sanitize(packet);
         // v26 acknowledges renderer state, but only bot.controller.js chooses actions.
         if (clean.command !== "bot_action") this.push(frame(clean));

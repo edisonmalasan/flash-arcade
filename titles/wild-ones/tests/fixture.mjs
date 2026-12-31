@@ -62,7 +62,7 @@ class Collection {
   }
 }
 
-export async function fixture(t, accept) {
+export async function fixture(t, accept, local) {
   const collections = {};
   const db = {
     collection: name => collections[name] ??= new Collection(),
@@ -85,7 +85,7 @@ export async function fixture(t, accept) {
   await once(engine, "listening");
   const game = { host, port: engine.address().port };
   // Node-only seam stands in for ws framing after the real HTTP upgrade.
-  const server = adapter({ store, secret, origin, cdnBase: "https://cdn.test/", game,
+  const server = adapter({ store, secret, origin, cdnBase: local ? undefined : "https://cdn.test/", local, game,
     accept: accept ?? ((req, socket, head, ready) => {
       socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n");
       ready(socket);
@@ -121,7 +121,7 @@ export async function fixture(t, accept) {
       "Sec-WebSocket-Version: 13", "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "Origin: " + from,
       ...lines, "", ""].join("\r\n"));
     const [data] = await once(socket, "data");
-    return { status: Number(data.toString().split(" ")[1]), socket };
+    return { status: Number(data.toString().split(" ")[1]), headers: data.toString(), socket };
   }
   return { request, play, upgrade, game, port, connections, engine, db, ...collections };
 }

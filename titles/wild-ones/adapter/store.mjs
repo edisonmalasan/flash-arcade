@@ -80,6 +80,7 @@ export function mongoStore(db, { createProfile, canonicalName }) {
       await sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
       await invites.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
       await invites.createIndex({ recipient: 1, sender: 1 }, { unique: true });
+      await invites.createIndex({ sender: 1 });
     },
     ping: () => db.command({ ping: 1 }, { timeoutMS: 1500 }),
     credit: (grant, resource, connected) => credit(users, grant, resource, connected),
@@ -123,12 +124,13 @@ export function mongoStore(db, { createProfile, canonicalName }) {
     }),
 
     async friends({ playerId, friendIds }) {
+      if (!friendIds.length) return [];
       const filter = { $in: friendIds, $ne: playerId };
       const roster = await users.find({ playerId: filter }, {
         projection: { _id: 0, playerId: 1, dname: 1 }
       }).toArray();
       const incoming = await invites.find({ recipient: playerId, sender: filter,
-        expiresAt: { $gt: new Date() } }).toArray();
+        expiresAt: { $gt: new Date() } }, { projection: { _id: 0, sender: 1, room: 1 } }).toArray();
       const rooms = new Map(incoming.map(i => [i.sender, i.room]));
       return roster.map(friend => ({ ...friend, room: rooms.get(friend.playerId) }));
     },

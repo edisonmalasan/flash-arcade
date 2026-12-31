@@ -4,9 +4,8 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { webServer } from "./adapter/runtime.mjs";
 import manifest from "./title.manifest.json" with { type: "json" };
@@ -64,9 +63,6 @@ function prepare() {
     if (!existsSync(join(dir, "node_modules/.package-lock.json"))) npm(dir, "ci", "--omit=dev");
   }
 }
-
-const types = { ".swf": "application/x-shockwave-flash", ".wasm": "application/wasm", ".js": "text/javascript",
-  ".dat": "application/json", ".png": "image/png", ".gif": "image/gif", ".jpg": "image/jpeg", ".mp3": "audio/mpeg" };
 
 async function start() {
   if (!env.FA_GATEWAY_HMAC_SECRET) throw new Error("Set FA_GATEWAY_HMAC_SECRET to match the Core API.");
@@ -132,19 +128,7 @@ async function start() {
   const server = await webServer({
     origin, secret: env.FA_GATEWAY_HMAC_SECRET, cdnBase: env.FA_ASSET_CDN_BASE_URL,
     game: { host, port: game.tcpServer.address().port },
-    local: {
-      lobbyOnly: !assets,
-      async serve(path, res) {
-        const type = types[extname(path)];
-        if (!assets || !type) return res.writeHead(404).end();
-        try {
-          const file = await readFile(join(assets, decodeURIComponent(path)));
-          res.writeHead(200, { "content-type": type }).end(file);
-        } catch {
-          res.writeHead(404).end();
-        }
-      }
-    }
+    local: { lobbyOnly: !assets, assets }
   }, mongo.db(env.DB_NAME), load("../shared/profile.js"), load("ws"));
   server.listen(Number(env.FA_WILD_ONES_PORT || env.PORT || 5058), host);
   await once(server, "listening");

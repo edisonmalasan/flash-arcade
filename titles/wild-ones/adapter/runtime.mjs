@@ -5,6 +5,7 @@ export async function webServer(options, db, profile, { WebSocketServer, createW
   const store = mongoStore(db, profile);
   await store.init();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024, perMessageDeflate: false });
+  sockets.on("headers", headers => headers.push("Cache-Control: no-store"));
   return adapter({
     ...options, store,
     accept(req, socket, head, ready) {

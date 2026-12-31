@@ -28,16 +28,23 @@ button,select{font:inherit;padding:.25rem .6rem}main{min-height:0}main>*{width:1
 const parameters = ${vars};
 document.querySelector("#name").textContent = parameters.dname;
 const proxyUrl = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/socket";
-const socketProxy = ["localhost",location.hostname].flatMap(host =>
+// v26 can include the HTTP port in its legacy socket hostname.
+const socketProxy = [...new Set(["localhost",location.hostname,location.host])].flatMap(host =>
   [80,8000,443].map(port => ({host,port,proxyUrl})));
+const constrained = navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4;
 window.RufflePlayer = {config:{socketProxy, autoplay:"on", splashScreen:false, unmuteOverlay:"hidden", scale:"showAll", frameRate:24,
+  quality:constrained ? "low" : "medium", logLevel:"error",
   publicPath:${JSON.stringify(cdn + "/ruffle/")}}};
 const friends = document.querySelector("#friends");
 const statusText = document.querySelector("#status");
+let lastRoster;
 async function roster(){
   const res = await fetch("/api/friends");
   if (!res.ok) return;
-  const list = await res.json();
+  const body = await res.text();
+  if (body === lastRoster) return;
+  const list = JSON.parse(body);
+  lastRoster = body;
   const selected = friends.value;
   friends.replaceChildren(...list.map(f => new Option(f.dname + (f.room ? " · Join " + f.room : ""),f.playerId)));
   if (!list.length) friends.add(new Option("No Friends in this Title",""));
@@ -50,7 +57,7 @@ document.querySelector("#invite").onclick = async () => {
   statusText.textContent = res.ok ? "Invitation sent" : "Create a private room first";
 };
 roster();
-setInterval(roster,30000);
+setInterval(() => { if (!document.hidden) roster(); },30000);
 </script>
 ${lobbyOnly ? lobbyCheck : `<script src="${cdn}/ruffle/ruffle.js"></script>
 <script>
