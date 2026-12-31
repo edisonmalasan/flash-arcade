@@ -182,7 +182,7 @@ Verify the following invariants after deployment:
 
 ### Admin Level Configuration
 
-In `/admin`, select the Player, Title and level resource, enter the **Target Level** and reason, then review the receipt and audit history. The manifest declares `mode: "set"` for these resources. Enter the final level, even for a downgrade. Social Wars and Social Empires accept 1–99 and synchronize XP. Backyard Monsters accepts 1–56 and synchronizes main yard points. Other resource grants default to additive amounts.
+In `/admin`, select the Player, Title and level resource, enter the **Target Level** and reason, then review the receipt and audit history. The manifest declares `mode: "set"` for these resources. Enter the final level, even for a downgrade. All 13 Titles support `mode: "set"` level/rank configuration with native progression synchronization: Empires & Allies (`1–85`), Social Empires (`1–99`), Social Wars (`1–99`), FarmVille (`1–100`), Backyard Monsters (`1–56`, enforcing building `basevalue` floor), Pet Society (`1–100`, Paw Points), Restaurant City (`1–65`, gourmet points), Millionaire City (`1–235`), Wild Ones (`1–999`), Ninja Saga (`1–85`, per `characterId` with rank sync), Torque Yard (`1–99`), Tetris Battle (`1–20` Arena Rank), and Neon Nights Club (`1–99`). Other resource grants default to additive amounts.
 
 ### Player Moderation
 

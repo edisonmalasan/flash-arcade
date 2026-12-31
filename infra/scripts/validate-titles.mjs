@@ -83,6 +83,11 @@ function validateCaddySnippet(caddyText, slug, requireInternalBlock = false) {
   if (!caddyText.includes("forward_auth")) {
     errors.push("Caddyfile.snippet must protect game routes with Caddy 'forward_auth'.");
   }
+  if (!/\broute\s*\{/.test(caddyText) || !caddyText.includes('request_header X-FA-Friend-Ids ""')) {
+    errors.push(
+      'Caddyfile.snippet must wrap forward_auth in `route { ... }` and seed `request_header X-FA-Friend-Ids ""` so 0-friend Players pass HMAC verification.',
+    );
+  }
   if (!caddyText.includes("X-FA-Signature")) {
     errors.push("Caddyfile.snippet must copy 'X-FA-Signature' (and all X-FA-* headers) from forward_auth.");
   }

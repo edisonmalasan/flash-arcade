@@ -8,7 +8,7 @@ Flash Arcade is a non-commercial arcade for the Web, Windows and Android. One Pl
 | Windows Desktop App | 9 native launches via Flash Player 32 PPAPI, Flash Projector or Adobe AIR. FarmVille is PC Desktop Only. |
 | Android | 12 of 13, with 10 in the landscape WebView and 2 via AIR companions (Ninja Saga and Backyard Monsters). Only FarmVille is locked. |
 
-The [operator runbook](docs/operator-runbook.md) covers Account Recovery, Player Moderation and Admin Level Configuration (`mode: "set"`) for Social Empires, Social Wars and Backyard Monsters.
+The [operator runbook](docs/operator-runbook.md) covers Account Recovery, Player Moderation and Admin Level Configuration (`mode: "set"`) across all 13 integrated Titles.
 
 ## Repository Map
 

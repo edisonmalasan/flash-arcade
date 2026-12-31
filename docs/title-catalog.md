@@ -13,7 +13,7 @@ All **13 playable Titles** share one identity and separate Game Saves. The ten F
 
 **Android supports 12 of 13** through ten WebView games and two AIR companions. On the Web, `/play/:slug` opens the game in the current tab with the Versus Select motion loader. Ruffle’s splash is disabled so players see one loading screen.
 
-[Operator procedures](operator-runbook.md) cover Account Recovery, Player Moderation and Admin Level Configuration. Only Social Empires, Social Wars and Backyard Monsters expose `level` with `mode: "set"`.
+[Operator procedures](operator-runbook.md) cover Account Recovery, Player Moderation and Admin Level Configuration. All 13 integrated Titles expose `level` with `mode: "set"` (with native XP, points, or rank synchronization).
 
 > **Note:** Flash Arcade keeps each **Emulator** in its own isolated container built from a pinned commit or thin fork (`docs/adr/0003-isolated-emulators-and-external-assets.md`), operating under a strictly non-commercial public portal posture (`docs/adr/0004-non-commercial-public-portal-posture.md`).
 
