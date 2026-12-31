@@ -24,6 +24,19 @@ class NativeGrants(test_grants.GrantTests):
     def make_game(self, store):
         return Game(store, SEED, Profile, NetworkUid, InputDataStream, handle_message)
 
+    def test_level_only_replaces_native_points_varint_and_level_byte(self):
+        before = self.path.read_bytes()
+        user = self.game._decode(before).user
+        self.assertEqual((user.petPoints, user.petLevel), (222, 3))
+        seed_pair = b"\x81\x5e\x03"
+        self.assertEqual(before.count(seed_pair), 1)
+        reply, status = self.post(test_grants.request(resourceKey="level", amount=100))
+        self.assertEqual(status, 200, reply)
+        self.assertEqual((reply["beforeBalance"], reply["afterBalance"]), (4, 100))
+        self.assertEqual(self.path.read_bytes(), before.replace(seed_pair, b"\xe0\xe6\x50\x63"))
+        self.assertEqual(self.post(test_grants.request(resourceKey="level", amount=1))[1], 200)
+        self.assertEqual(self.path.read_bytes(), before.replace(seed_pair, b"\x00\x00"))
+
     def test_varint_growth_preserves_every_other_byte(self):
         for key, field in test_grants.FIELDS.items():
             profile = self.game._decode(self.path.read_bytes())

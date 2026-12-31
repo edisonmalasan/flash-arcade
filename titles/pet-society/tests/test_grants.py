@@ -18,7 +18,7 @@ if HERE.name == "tests":  # The image puts this module alongside adapter/.
 
 from flash_arcade_adapter import sign_admin_grant_headers
 from adapter.game import Game
-from adapter.grants import CONFIG, LIMITS
+from adapter.grants import CONFIG, LIMITS, PAW_POINTS
 from adapter.storage import BinaryStore
 from adapter.web import Adapter
 
@@ -46,23 +46,25 @@ def signed(body, timestamp=None, secret="secret"):
 class OfflineProfile:
     """Small stand-in for tests on a host without an Emulator checkout."""
     def load_bytes(self, data):
-        if len(data) != 20:
+        if len(data) != 25:
             raise ValueError
-        self.cash, uid, credits, coin, cash = (
-            int.from_bytes(data[i:i+4], "big") for i in range(0, 20, 4))
+        self.cash, uid, credits, coin, cash, points = (
+            int.from_bytes(data[i:i+4], "big") for i in range(0, 24, 4))
         self.user = SimpleNamespace(id=uid, profileFields=127, credits=credits,
-                                    coinShovels=coin, cashShovels=cash)
+                                    coinShovels=coin, cashShovels=cash,
+                                    petPoints=points, petLevel=data[24])
         self.friends = []
 
     def serialize(self):
         u = self.user
         return b"".join(n.to_bytes(4, "big") for n in
-                        (self.cash, u.id, u.credits, u.coinShovels, u.cashShovels))
+                        (self.cash, u.id, u.credits, u.coinShovels, u.cashShovels,
+                         u.petPoints)) + bytes([u.petLevel])
 
 
 class GrantTests(unittest.TestCase):
     def make_game(self, store):
-        return Game(store, bytes(20), OfflineProfile, lambda network, name, uid: uid, None, None)
+        return Game(store, bytes(25), OfflineProfile, lambda network, name, uid: uid, None, None)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -81,8 +83,8 @@ class GrantTests(unittest.TestCase):
                                  signed(body) if headers is None else headers,
                                  lambda: json.dumps(body).encode())
 
-    def test_each_resource_only_changes_its_balance(self):
-        self.assertEqual(set(FIELDS), set(LIMITS))
+    def test_each_additive_resource_only_changes_its_balance(self):
+        self.assertEqual({*FIELDS, "level"}, set(LIMITS))
         self.assertEqual(CONFIG["activeSessionPolicy"], "revoke_before_grant")
         self.game.reset(OTHER)
         other = self.root / OTHER / "profile.pet"
@@ -102,6 +104,52 @@ class GrantTests(unittest.TestCase):
                 self.assertEqual(self.path.read_bytes(), profile.serialize())
                 self.assertNotEqual(self.path.read_bytes(), old)
                 self.assertEqual(other.read_bytes(), untouched)
+
+    def test_level_sets_points_and_preserves_the_rest_of_the_profile(self):
+        profile = self.game._decode(self.path.read_bytes())
+        profile.user.petLevel, profile.user.petPoints = 3, 222
+        self.path.write_bytes(profile.serialize())
+        before = 4
+        for target, points in ((4, 100), (41, 298_000), (42, 310_000), (100, 1_586_000),
+                               (34, 144_000), (2, 20), (1, 0)):
+            with self.subTest(level=target):
+                reply, code = self.post(request(resourceKey="level", amount=target))
+                self.assertEqual(code, 200, reply)
+                self.assertEqual((reply["beforeBalance"], reply["afterBalance"],
+                                  reply["amountApplied"]), (before, target, target))
+                profile.user.petLevel, profile.user.petPoints = target - 1, points
+                self.assertEqual(self.path.read_bytes(), profile.serialize())
+                before = target
+
+    def test_level_limits_and_raw_points_exclusions(self):
+        level = LIMITS["level"]
+        self.assertEqual((level["label"], level["kind"], level["mode"]), ("Pet Level", "stat", "set"))
+        self.assertEqual((level["minAmount"], level["maxAmount"], level["maxTotalBalance"],
+                          len(PAW_POINTS)), (1, 100, 100, 100))
+        self.assertTrue(all(a < b for a, b in zip(PAW_POINTS, PAW_POINTS[1:])))
+        self.assertNotIn("level", CONFIG["excludedFields"])
+        self.assertTrue({"xp", "paw_points", "petPoints", "petLevel"} <= set(CONFIG["excludedFields"]))
+        old = self.path.read_bytes()
+        for amount in (0, -1, 101, True, "5", 5.0):
+            reply, code = self.post(request(resourceKey="level", amount=amount))
+            self.assertEqual((code, reply["code"]), (400, "AMOUNT_OUT_OF_BOUNDS"))
+        self.assertEqual(self.path.read_bytes(), old)
+
+    def test_level_replay_returns_original_balances_after_another_grant(self):
+        self.assertEqual(self.post(request(resourceKey="level", amount=88))[1], 200)
+        body = request(resourceKey="level", amount=9)
+        applied, code = self.post(body)
+        self.assertEqual(code, 200, applied)
+        self.assertFalse(applied["idempotentReplay"])
+        self.assertEqual(self.post(request(resourceKey="level", amount=17))[1], 200)
+        self.restart()
+        old = self.path.read_bytes()
+        replay, code = self.post(body)
+        self.assertEqual(code, 200, replay)
+        self.assertTrue(replay["idempotentReplay"])
+        self.assertEqual((replay["beforeBalance"], replay["afterBalance"]), (88, 9))
+        self.assertEqual(self.post({**body, "amount": 18})[1], 409)
+        self.assertEqual(self.path.read_bytes(), old)
 
     def test_hmac_binding_expiry_and_slug(self):
         old = self.path.read_bytes()

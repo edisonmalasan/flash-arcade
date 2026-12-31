@@ -9,8 +9,9 @@ at `1c6de79` and includes its license. Keep client assets and the runtime outsid
 
 Caddy forwards Launch Ticket redemption to the API, blocks public health probes,
 and authenticates game requests on the private network. The Game Adapter verifies
-the gateway HMAC before reading the RPC body. Only a signed empty Friend list
-can survive omission of the empty header. The Title origin comes from deployment
+the gateway HMAC before reading the RPC body. Caddy clears incoming `X-FA-*`
+headers and seeds an empty Friend list before forward authentication because
+it skips empty response headers. The Title origin comes from deployment
 configuration. The HTML and INIT response use a session-specific digest so Flash
 never receives the raw Title Session cookie value.
 
@@ -40,12 +41,13 @@ Admin Grant HMAC, timestamp, slug, actor and operation against the body.
 The Core API owns the audit reason. It is outside the signed payload and never
 selects a field. No item or character selectors are supported.
 
-| Key | Native balance | Allowed addition | Maximum total |
+| Key | Native fields | Operation | Maximum total |
 | --- | --- | ---: | ---: |
-| `coins` | `Profile.user.credits` | 1–100,000 | 10,000,000 |
-| `cash` | `Profile.cash` | 1–1,000 | 1,000,000 |
-| `coin_shovels` | `Profile.user.coinShovels` | 1–20 | 500 |
-| `cash_shovels` | `Profile.user.cashShovels` | 1–10 | 250 |
+| `coins` | `Profile.user.credits` | Add 1–10,000,000 | 100,000,000 |
+| `cash` | `Profile.cash` | Add 1–10,000,000 | 100,000,000 |
+| `coin_shovels` | `Profile.user.coinShovels` | Add 1–10,000 | 100,000 |
+| `cash_shovels` | `Profile.user.cashShovels` | Add 1–10,000 | 100,000 |
+| `level` | `Profile.user.petLevel` and `Profile.user.petPoints` | Set 1–100 | 100 |
 
 At the pinned revision, `profile.py` writes Cash first, then house data, the
 Player's `UserInfo` and the NPC array. The Playfish codec in
@@ -57,9 +59,17 @@ The limits above are conservative adapter policy. The seed already has
 1,000,150 Coins and 100,000 Cash. Neither shovel count requires an inventory
 object, a map change or a purchase receipt in these handlers.
 
-All other fields are excluded. Paw Points (`petPoints`), level (`petLevel`),
-cooking and recipe data affect progression. Recycling and sticker balances
-have paired lifetime totals. Wins, spending, race allowances and daily profits
+The same stats block encodes Paw Points as a uintvar31 followed by a zero-based
+uint8 level. The client displays the stored level plus one. The seed has 222
+points and a stored level of 3, so its displayed level is 4. Admin grants and
+receipts use displayed levels. Setting a level also resets points to its exact
+threshold, even for the current level. This does not grant level-up rewards.
+When updating the client, check the thresholds in `adapter/grants.py` against
+the `level_rewards` resource (currently `assets/fUgiaQyt6G`).
+
+Direct Paw Points and XP grants are disabled. Cooking and recipe data are
+excluded. Recycling and sticker balances have paired lifetime totals.
+Wins, spending, race allowances and daily profits
 are historical or time-limited counters. The adapter also leaves achievements,
 tutorials, quests, completed sets, profile flags, properties, identity, NPCs,
 pet traits, care meters, inventory, furniture, room counts and plot bounds alone.
@@ -68,8 +78,9 @@ Raw profile imports remain disabled.
 The same Player lock protects grants, gameplay and resets. The adapter rejects
 missing, foreign, truncated or non-round-tripping saves with
 `404 GAME_SAVE_NOT_FOUND`. It decodes the full profile, checks ownership and
-the seed's field mask, changes one balance and checks that reversing just that
-field restores every original byte. It never patches a fixed binary offset.
+the seed's field mask, and verifies that reversing only the selected balance
+or the level and points pair restores every original byte. It never patches
+a fixed binary offset.
 
 Back up the **whole save volume**, including `.grants/`. A single pending
 receipt records the operation and both file hashes before the atomic save
@@ -153,7 +164,7 @@ python titles/pet-society/run_local.py --smoke
 
 The last command and Docker build run `tests/native_smoke.py` against Flask,
 the patched upstream codec, real seed and native handlers. This repeats the
-grant tests on native saves and checks that crossing 127 to 128 changes only
-the selected varint. The suite uses a synthetic catalog entry and loader stub
-and needs no CDN credentials.
+grant tests on native saves and checks that changing the length of a balance
+or Paw Points varint preserves every unrelated byte. The suite uses a synthetic
+catalog entry and loader stub and needs no CDN credentials.
 See [patch notes](patches/README.md) for the integration points and RPC limits.
