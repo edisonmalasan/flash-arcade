@@ -104,11 +104,22 @@
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Add potions without touching units, cash or resurrection state."
+      },
+      {
+        "key": "level",
+        "label": "Player Level",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 99,
+        "maxTotalBalance": 99,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Sets the player's empire level (1-99) and syncs XP to the level threshold."
       }
     ],
     "excludedFields": [
       "xp",
-      "level",
       "completed_tutorial",
       "completedMissions",
       "rewardedMissions",
@@ -138,7 +149,7 @@
       "privateState",
       "_faAdminGrants"
     ],
-    "safetyNotes": "Core revokes the Title Session first. Only existing saves qualify. The Player lock covers balance checks, the increment and the grant receipt in one atomic write. Only maps[0] resources, playerInfo.cash and privateState.potion are eligible. Caps leave signed 32-bit headroom. No progression, inventory, secondary map or timer edits."
+    "safetyNotes": "Core revokes the Title Session first. Only existing saves qualify. The Player lock covers validation, the save update and the grant receipt in one atomic write. Only maps[0] resources, maps[0].level (1-99 with synced XP), playerInfo.cash and privateState.potion are eligible. Caps leave signed 32-bit headroom. No raw XP, mission, inventory, secondary map or timer edits."
   },
   "testing": {
     "command": "python -m unittest discover -s titles/social-empires/tests -p \"test_*.py\" -v"

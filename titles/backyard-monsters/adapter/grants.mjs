@@ -8,6 +8,63 @@ const schema = InternalAdminGrantRequestSchema.strict();
 const intMax = 2 ** 31 - 1;
 const validInt = n => Number.isInteger(n) && n >= 0 && n <= intMax;
 
+// Cumulative empire points required for levels 1..56 from upstream
+// src/game-data/stats/experiencePoints.ts (BASE.as).
+export const EXPERIENCE_POINTS = [
+  0, 900, 3500, 5000, 7500, 10500, 14700, 20580, 28812, 40337,
+  56472, 79060, 110684, 154958, 216941, 303717, 425204, 595286, 833401, 1166761,
+  1633465, 2286851, 3201591, 4482228, 6275119, 8785167, 12299234, 17218927, 24106498, 33749097,
+  47248736, 66148230, 92607522, 129650530, 181510743, 254115040, 355761056, 498065478, 697291669, 976208337,
+  1366691671, 1913368339, 2678715675, 3750201945, 5250282723, 7350395812, 10290554137, 14406775792, 20169486109, 28237280553,
+  39532192774, 55345069884, 77483097838, 108476336973, 151866871762, 212613620467,
+];
+
+function parsePointsValue(value) {
+  if (typeof value === "string") {
+    if (!/^\d+$/.test(value)) {
+      throw new GrantError(409, "INVALID_BALANCE", "Invalid stored yard points or basevalue.");
+    }
+    const parsed = Number(value);
+    if (!Number.isSafeInteger(parsed) || parsed < 0) {
+      throw new GrantError(409, "INVALID_BALANCE", "Invalid stored yard points or basevalue.");
+    }
+    return parsed;
+  }
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+    return value;
+  }
+  throw new GrantError(409, "INVALID_BALANCE", "Invalid stored yard points or basevalue.");
+}
+
+function calculateBaseLevel(basePoints, baseValue) {
+  const total = basePoints + baseValue;
+  let level = 1;
+  for (let i = 0; i < EXPERIENCE_POINTS.length; i += 1) {
+    if (total >= EXPERIENCE_POINTS[i]) level = i + 1;
+    else break;
+  }
+  return level;
+}
+
+function levelUpdate(save, targetLevel) {
+  if (!validInt(save.level)) {
+    throw new GrantError(409, "INVALID_BALANCE", "Invalid stored yard level.");
+  }
+  const currentPoints = parsePointsValue(save.points);
+  const baseValue = parsePointsValue(save.basevalue);
+  const beforeBalance = calculateBaseLevel(currentPoints, baseValue);
+  const minLevel = calculateBaseLevel(0, baseValue);
+  if (targetLevel < minLevel) {
+    throw new GrantError(
+      409,
+      "LEVEL_BELOW_BASE_VALUE",
+      `Cannot set Yard Level below ${minLevel}; existing buildings already contribute ${baseValue.toLocaleString()} base value.`,
+    );
+  }
+  const nextPoints = String(Math.max(0, EXPERIENCE_POINTS[targetLevel - 1] - baseValue));
+  return { beforeBalance, afterBalance: targetLevel, nextPoints };
+}
+
 class GrantError extends Error {
   constructor(status, code, message) {
     super(message);
@@ -80,16 +137,25 @@ async function apply(body, resource, store, sessions) {
 
   const save = await store.lockMainYard();
   if (!save) throw new GrantError(404, "GAME_SAVE_NOT_FOUND", "No canonical main yard for this Player.");
+  const isLevel = resource.key === "level";
+  const update = isLevel ? levelUpdate(save, amount) : balances(save, resource, amount);
   const result = {
     ok: true, grantId, idempotentReplay: false, titleSlug, targetPlayerId, resourceKey,
-    amountApplied: amount, itemId: null, characterId: null, ...balances(save, resource, amount),
-    message: "Grant applied to the main yard. Relaunch to see the new balance.",
+    amountApplied: amount, itemId: null, characterId: null,
+    beforeBalance: update.beforeBalance, afterBalance: update.afterBalance,
+    message: isLevel
+      ? `Yard level set to ${update.afterBalance}. Relaunch to see the new level.`
+      : "Grant applied to the main yard. Relaunch to see the new balance.",
   };
   // Fail closed if Redis is unavailable. Only the balance and receipt need
   // transactional rollback. A disconnected client can always relaunch.
   await sessions.revoke(targetPlayerId, save.userid);
   store.closeChat(save.userid);
-  await store.credit(save, resourceKey, result.afterBalance);
+  if (isLevel) {
+    await store.setLevel(save, update.afterBalance, update.nextPoints);
+  } else {
+    await store.credit(save, resourceKey, result.afterBalance);
+  }
   await store.record(grantId, { adminPlayerId, result });
   return result;
 }

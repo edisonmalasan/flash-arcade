@@ -232,11 +232,11 @@ export class AdminGrantService {
     }
 
     if (input.amount < resource!.minAmount || input.amount > resource!.maxAmount) {
-      await rejectAndAudit(
-        400,
-        "AMOUNT_OUT_OF_BOUNDS",
-        `Amount for '${resource!.label}' must be between ${resource!.minAmount} and ${resource!.maxAmount}.`,
-      );
+      const boundsMessage =
+        resource!.mode === "set"
+          ? `Target value for '${resource!.label}' must be between ${resource!.minAmount} and ${resource!.maxAmount}.`
+          : `Amount for '${resource!.label}' must be between ${resource!.minAmount} and ${resource!.maxAmount}.`;
+      await rejectAndAudit(400, "AMOUNT_OUT_OF_BOUNDS", boundsMessage);
     }
 
     if (resource!.requiresItemId) {
@@ -388,11 +388,15 @@ export class AdminGrantService {
       throw new Error("unreachable");
     }
 
+    const defaultMessage =
+      resource!.mode === "set"
+        ? `Set ${resource!.label} to ${adapterBody.afterBalance ?? adapterBody.amountApplied}.`
+        : `Granted ${adapterBody.amountApplied} ${resource!.label}.`;
+
     const saved = await recordOutcome({
       outcome: "succeeded",
       outcomeCode: adapterBody.idempotentReplay ? "IDEMPOTENT_REPLAY" : "GRANT_APPLIED",
-      outcomeMessage:
-        adapterBody.message ?? `Granted ${adapterBody.amountApplied} ${resource!.label}.`,
+      outcomeMessage: adapterBody.message ?? defaultMessage,
       beforeBalance: adapterBody.beforeBalance ?? null,
       afterBalance: adapterBody.afterBalance ?? null,
       activeSessionRevoked,

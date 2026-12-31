@@ -37,7 +37,8 @@ export function database(postgres, redis) {
         },
         async lockMainYard() {
           const [row] = await em.execute(`
-            select s.userid, s.basesaveid, s.credits, s.resources, s.buildingdata, u.shiny_locked
+            select s.userid, s.basesaveid, s.credits, s.resources, s.buildingdata,
+                   s.level, s.points, s.basevalue, u.shiny_locked
             from bym."user" u join bym.save s on s.basesaveid = u.save_basesaveid
             where u.email = ? and s.type = 'main' and s.userid = u.userid and s.saveuserid = u.userid
             for update of u, s`, [email]);
@@ -53,6 +54,10 @@ export function database(postgres, redis) {
               set resources = jsonb_set(resources, array[?]::text[], to_jsonb(?::integer), false)
               where basesaveid = ?`, [key, balance, save.basesaveid]);
           }
+        },
+        async setLevel(save, level, points) {
+          await em.execute("update bym.save set level = ?, points = ? where basesaveid = ?",
+            [level, points, save.basesaveid]);
         },
         async record(grantId, receipt) {
           await em.execute("insert into bym.fa_grant_receipt (grant_id, receipt) values (?, ?::jsonb)",

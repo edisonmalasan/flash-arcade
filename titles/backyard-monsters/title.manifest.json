@@ -84,13 +84,22 @@
         "maxAmount": 10000000,
         "maxTotalBalance": 25000000,
         "description": "Adds Goo within saved and completed-silo capacity. No temporary storage bonuses."
+      },
+      {
+        "key": "level",
+        "label": "Yard Level",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 56,
+        "maxTotalBalance": 56,
+        "description": "Sets the main yard level (1-56) and syncs points against existing building basevalue."
       }
     ],
     "excludedFields": [
       "xp",
       "points",
       "basevalue",
-      "level",
       "stats",
       "tutorialstage",
       "quests",
@@ -124,7 +133,7 @@
       "attackid",
       "protected"
     ],
-    "safetyNotes": "Existing main yard only. Adds one integer under Player and row locks with a durable receipt. Revokes projector and chat access. Rejects invalid balances, locked Shiny, and grants above saved or permanent storage capacity. Reserves initial tutorial deposits. No Inferno mirrors, outposts, items, characters or progression edits."
+    "safetyNotes": "Existing main yard only. Updates one declared resource or Yard Level (1-56, syncing points against building basevalue) under Player and row locks with a durable receipt. Revokes projector and chat access. Rejects invalid balances, locked Shiny, levels below existing building basevalue, and grants above saved or permanent storage capacity. Reserves initial tutorial deposits. No Inferno mirrors, outposts, items, characters or raw points edits."
   },
   "testing": {
     "command": "node --test titles/backyard-monsters/tests/*.test.mjs"

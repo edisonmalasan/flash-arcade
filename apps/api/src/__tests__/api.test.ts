@@ -519,14 +519,25 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
             allowedItemIds: ["energy_pack_small", "energy_pack_large"],
             description: "Safe allowlisted consumable item.",
           },
+          {
+            key: "level",
+            label: "Player Level",
+            kind: "stat",
+            mode: "set",
+            minAmount: 1,
+            maxAmount: 99,
+            maxTotalBalance: 99,
+            description: "Sets player level and syncs XP.",
+          },
         ],
-        excludedFields: ["xp", "level", "tutorial_step"],
+        excludedFields: ["xp", "tutorial_step"],
         safetyNotes: "Locked SQLite WAL write; active Title Session revoked before write.",
       },
     });
 
     const dispatched: Array<{ url: string; resourceKey: string; amount: number }> = [];
     let balance = 1200;
+    let level = 1;
 
     const { app, authService } = buildApp({
       config,
@@ -540,6 +551,26 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
         );
         expect(verified.ok).toBe(true);
         dispatched.push({ url, resourceKey: payload.resourceKey, amount: payload.amount });
+        if (payload.resourceKey === "level") {
+          const before = level;
+          level = payload.amount;
+          return {
+            status: 200,
+            body: {
+              ok: true,
+              grantId: payload.grantId,
+              idempotentReplay: false,
+              titleSlug: payload.titleSlug,
+              targetPlayerId: payload.targetPlayerId,
+              resourceKey: payload.resourceKey,
+              amountApplied: payload.amount,
+              itemId: payload.itemId ?? null,
+              characterId: payload.characterId ?? null,
+              beforeBalance: before,
+              afterBalance: level,
+            },
+          };
+        }
         const before = balance;
         balance += payload.amount;
         return {
@@ -709,6 +740,45 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     });
     expect(fwdAfterGrant.statusCode).toBe(401);
 
+    // Set-mode level grant uses set wording & enforces range
+    const badLevel = await app.inject({
+      method: "POST",
+      url: "/api/admin/grants",
+      headers: { cookie: `fa_session=${admin.cookie}` },
+      payload: {
+        targetPlayerId: alice.player.id,
+        titleSlug: "empires-and-allies",
+        resourceKey: "level",
+        amount: 100,
+        reason: "Level too high",
+      },
+    });
+    expect(badLevel.statusCode).toBe(400);
+    expect(badLevel.json().error.code).toBe("AMOUNT_OUT_OF_BOUNDS");
+    expect(badLevel.json().error.message).toContain("Target value");
+
+    const setLevelRes = await app.inject({
+      method: "POST",
+      url: "/api/admin/grants",
+      headers: { cookie: `fa_session=${admin.cookie}` },
+      payload: {
+        targetPlayerId: alice.player.id,
+        titleSlug: "empires-and-allies",
+        resourceKey: "level",
+        amount: 35,
+        reason: "Configure test player level",
+      },
+    });
+    expect(setLevelRes.statusCode).toBe(201);
+    expect(setLevelRes.json().grant).toMatchObject({
+      resourceKey: "level",
+      amount: 35,
+      beforeBalance: 1,
+      afterBalance: 35,
+      outcome: "succeeded",
+      outcomeMessage: "Set Player Level to 35.",
+    });
+
     // Audit history contains succeeded + rejected entries
     const historyRes = await app.inject({
       method: "GET",
@@ -717,9 +787,9 @@ describe("@flash-arcade/api end-to-end platform flows", () => {
     });
     expect(historyRes.statusCode).toBe(200);
     const history = historyRes.json().grants as Array<{ outcome: string; outcomeCode: string }>;
-    expect(history).toHaveLength(3);
+    expect(history).toHaveLength(5);
     expect(history[0]!.outcome).toBe("succeeded");
-    expect(history.filter((g) => g.outcome === "rejected")).toHaveLength(2);
+    expect(history.filter((g) => g.outcome === "rejected")).toHaveLength(3);
 
     // Admin can explicitly revoke a Player's stale Title Session (used for reject_if_active Titles)
     const launchAgain = await app.inject({

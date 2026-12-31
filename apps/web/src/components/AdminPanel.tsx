@@ -58,6 +58,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     grant: AdminGrantAuditRecord;
     title: string;
     resource: string;
+    mode: "add" | "set";
   } | null>(null);
   useEffect(() => {
     if (receipt) receiptRef.current?.scrollIntoView({ block: "nearest" });
@@ -128,7 +129,15 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
         setCapabilities(caps);
         const first = caps.adminGrants.resources[0] ?? null;
         setSelectedResourceKey(first?.key ?? "");
-        setAmount(first ? String(first.minAmount) : "1");
+        setAmount(
+          first
+            ? String(
+                first.mode === "set"
+                  ? Math.min(Math.max(first.minAmount, 10), first.maxAmount)
+                  : first.minAmount,
+              )
+            : "1",
+        );
         setItemId(first?.allowedItemIds?.[0] ?? "");
         setCharacterId("");
       })
@@ -180,7 +189,8 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     setSelectedResourceKey(key);
     const res = capabilities?.adminGrants.resources.find((r) => r.key === key) ?? null;
     if (res) {
-      setAmount(String(Math.min(Math.max(res.minAmount, 100), res.maxAmount)));
+      const defaultValue = res.mode === "set" ? 10 : 100;
+      setAmount(String(Math.min(Math.max(res.minAmount, defaultValue), res.maxAmount)));
       setItemId(res.allowedItemIds?.[0] ?? "");
     }
   }
@@ -228,7 +238,12 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
             : null,
         reason: reason.trim(),
       });
-      setReceipt({ grant: res.grant, title: capabilities.titleName, resource: selectedResource.label });
+      setReceipt({
+        grant: res.grant,
+        title: capabilities.titleName,
+        resource: selectedResource.label,
+        mode: selectedResource.mode,
+      });
       setReason("");
     } catch (err) {
       onError(err instanceof Error ? err.message : "Admin Grant failed.");
@@ -241,6 +256,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
   const needsCharacter = Boolean(
     capabilities?.adminGrants.requiresCharacterId || selectedResource?.requiresCharacterId,
   );
+  const isSetResource = selectedResource?.mode === "set";
 
   const policy = capabilities?.titleSlug === selectedSlug ? capabilities.adminGrants : null;
 
@@ -269,8 +285,8 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
           </div>
         </div>
         <p className="muted">
-          Each Admin Grant adds a declared resource to a Game Save and records the change in the audit
-          history.
+          Each Admin action updates a declared safe resource or player level on a Game Save and records
+          the change in the audit history.
         </p>
         <div className="admin-grid">
           <div className="roster">
@@ -376,15 +392,17 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                         >
                           {policy.resources.map((r) => (
                             <option key={r.key} value={r.key}>
-                              {r.label} · {r.kind}
+                              {r.mode === "set"
+                                ? `${r.label} · set (${r.minAmount}–${r.maxAmount})`
+                                : `${r.label} · ${r.kind}`}
                             </option>
                           ))}
                         </select>
                       </label>
                       <label>
-                        Amount
+                        {isSetResource ? "Target level" : "Amount"}
                         <input
-                          aria-label="Grant Amount"
+                          aria-label={isSetResource ? "Target Level" : "Grant Amount"}
                           type="number"
                           min={selectedResource?.minAmount ?? 1}
                           max={selectedResource?.maxAmount ?? 1000000}
@@ -398,18 +416,35 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                     {selectedResource && (
                       <div id="grant-limits" className="small muted">
                         <div className="limits">
-                          <span>
-                            Min <b className="number">{selectedResource.minAmount.toLocaleString()}</b>
-                          </span>
-                          <span>
-                            Max <b className="number">{selectedResource.maxAmount.toLocaleString()}</b>
-                          </span>
-                          <span>
-                            Balance cap{" "}
-                            <b className="number">
-                              {selectedResource.maxTotalBalance?.toLocaleString() ?? "Undeclared"}
-                            </b>
-                          </span>
+                          {isSetResource ? (
+                            <>
+                              <span>
+                                Mode <b>Set exact value</b>
+                              </span>
+                              <span>
+                                Range{" "}
+                                <b className="number">
+                                  {selectedResource.minAmount.toLocaleString()}–
+                                  {selectedResource.maxAmount.toLocaleString()}
+                                </b>
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span>
+                                Min <b className="number">{selectedResource.minAmount.toLocaleString()}</b>
+                              </span>
+                              <span>
+                                Max <b className="number">{selectedResource.maxAmount.toLocaleString()}</b>
+                              </span>
+                              <span>
+                                Balance cap{" "}
+                                <b className="number">
+                                  {selectedResource.maxTotalBalance?.toLocaleString() ?? "Undeclared"}
+                                </b>
+                              </span>
+                            </>
+                          )}
                         </div>
                         {selectedResource.description}
                       </div>
@@ -460,7 +495,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                         aria-label="Grant Reason"
                         value={reason}
                         onChange={(e) => setReason(e.target.value)}
-                        placeholder="Reason for this grant"
+                        placeholder={isSetResource ? "Reason for this level change" : "Reason for this grant"}
                         minLength={3}
                         maxLength={280}
                         required
@@ -489,7 +524,8 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                           <>
                             <strong>{selectedPlayer.username}</strong>
                             <div className="small muted">
-                              {capabilities?.titleName} · {selectedResource?.label} +{amount}
+                              {capabilities?.titleName} · {selectedResource?.label}{" "}
+                              {isSetResource ? `→ ${amount}` : `+${amount}`}
                             </div>
                           </>
                         ) : (
@@ -501,7 +537,11 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                         className="primary-btn"
                         disabled={submittingGrant || !selectedPlayer || !selectedResource || loadingCaps}
                       >
-                        {submittingGrant ? "Submitting…" : "Submit Admin Grant"}
+                        {submittingGrant
+                          ? "Submitting…"
+                          : isSetResource && selectedResource
+                            ? `Set ${selectedResource.label}`
+                            : "Submit Admin Grant"}
                       </button>
                     </div>
                   </>
@@ -513,18 +553,22 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
         {receipt && (
           <div className="receipt grant-receipt" role="status" ref={receiptRef}>
             <div className="toolbar">
-              <h3>Admin Grant · {receipt.grant.outcome}</h3>
+              <h3>
+                {receipt.mode === "set" ? "Admin Level Config" : "Admin Grant"} · {receipt.grant.outcome}
+              </h3>
               <button className="ghost" aria-label="Dismiss grant receipt" onClick={() => setReceipt(null)}>
                 <Icon name="close" />
               </button>
             </div>
             <div>
-              {receipt.grant.targetUsername} · {receipt.title} · {receipt.resource} +
-              {receipt.grant.amount.toLocaleString()}
+              {receipt.grant.targetUsername} · {receipt.title} · {receipt.resource}{" "}
+              {receipt.mode === "set"
+                ? `→ ${receipt.grant.amount.toLocaleString()}`
+                : `+${receipt.grant.amount.toLocaleString()}`}
             </div>
             <div className="stub">
               <div>
-                <span className="small muted">Balance</span>
+                <span className="small muted">{receipt.mode === "set" ? "Level" : "Balance"}</span>
                 <Balance grant={receipt.grant} />
               </div>
               <p className="small muted">
@@ -592,7 +636,9 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                   <td data-label="Grant">
                     <div>
                       <code>
-                        {row.resourceKey} +{row.amount.toLocaleString()}
+                        {row.resourceKey === "level"
+                          ? `${row.resourceKey} → ${row.amount.toLocaleString()}`
+                          : `${row.resourceKey} +${row.amount.toLocaleString()}`}
                       </code>
                       {row.itemId ? ` (${row.itemId})` : ""}
                       {row.characterId ? ` [char ${row.characterId}]` : ""}

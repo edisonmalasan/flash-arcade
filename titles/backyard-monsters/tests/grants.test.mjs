@@ -9,6 +9,7 @@ import { once } from "node:events";
 import { signAdminGrantHeaders, signGatewayHeaders } from "../../../packages/shared/dist/headers-node.js";
 import { InternalAdminGrantResponseSchema } from "../../../packages/shared/dist/admin-grants.js";
 import manifest from "../title.manifest.json" with { type: "json" };
+import { EXPERIENCE_POINTS } from "../adapter/grants.mjs";
 import { localServer } from "../local.mjs";
 
 const { adminGrants: config, slug: titleSlug } = manifest;
@@ -96,25 +97,32 @@ test("every declared resource persists exactly once and preserves layout and oth
     stats: { xp: 21 }, quests: ["untouched"], tutorialstage: 42, monsters: [{ count: 1 }], iresources: { r1: 6 } };
   write(expected);
   const untouched = read(other);
-  assert.deepEqual(config.resources.map(r => r.key), ["shiny", "r1", "r2", "r3", "r4"]);
-  for (const { key } of config.resources) {
+  assert.deepEqual(config.resources.map(r => r.key), ["shiny", "r1", "r2", "r3", "r4", "level"]);
+  for (const resource of config.resources) {
+    const { key } = resource;
+    const isSet = resource.mode === "set";
     const req = payload({ resourceKey: key });
     const field = key === "shiny" ? "credits" : key;
-    const source = key === "shiny" ? expected : expected.resources;
+    const source = key === "shiny" || key === "level" ? expected : expected.resources;
+    const expectedBefore = source[field];
+    const expectedAfter = isSet ? 7 : expectedBefore + 7;
     const results = await Promise.all(Array.from({ length: 4 }, () => grant(req)));
     assert.equal(results.filter(result => !result.idempotentReplay).length, 1);
     for (const result of results) {
-      assert.equal(result.beforeBalance, source[field]);
-      assert.equal(result.afterBalance, source[field] + 7);
+      assert.equal(result.beforeBalance, expectedBefore);
+      assert.equal(result.afterBalance, expectedAfter);
       assert.equal(result.amountApplied, 7);
       assert.equal(result.targetPlayerId, targetPlayerId);
     }
-    source[field] += 7;
+    source[field] = expectedAfter;
+    if (key === "level") {
+      expected.points = String(EXPERIENCE_POINTS[expectedAfter - 1]);
+    }
     assert.deepEqual(read(), expected);
     assert.deepEqual(read(other), untouched);
     assert.equal((await grant({ ...req, targetPlayerId: other }, 409)).code, "GRANT_ID_CONFLICT");
   }
-  assert.equal(sql.prepare("SELECT count(*) AS n FROM grants").get().n, 5);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM grants").get().n, 6);
   await b("/base/load", build);
 });
 
@@ -165,7 +173,9 @@ test("checks Shiny lock, signed-int bounds, starter reserve, stored and complete
     await grant(payload({ resourceKey, amount }), 409);
     assert.deepEqual(read(), yard);
   }
-  for (const { key, maxTotalBalance } of config.resources) {
+  for (const resource of config.resources) {
+    if (resource.mode === "set") continue;
+    const { key, maxTotalBalance } = resource;
     const yard = structuredClone(initial);
     yard.buildingdata = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [i, { t: 6, l: 10 }]));
     if (key === "shiny") yard.credits = maxTotalBalance - 1;
@@ -176,6 +186,65 @@ test("checks Shiny lock, signed-int bounds, starter reserve, stored and complete
     write(yard);
     assert.equal((await grant(payload({ resourceKey: key, amount: 1 }))).afterBalance, maxTotalBalance);
     assert.equal((await grant(payload({ resourceKey: key, amount: 1 }), 409)).code, "BALANCE_CAP_EXCEEDED");
+  }
+});
+
+test("level configuration syncs points with basevalue, enforces building floor, and replays cleanly", async t => {
+  const { grant, launch, read, write } = await fixture(t);
+  await (await launch())("/base/load", build);
+  assert.equal(EXPERIENCE_POINTS.length, 56);
+
+  // Upgrade from level 1 to 30 with 0 basevalue
+  const upReq = payload({ resourceKey: "level", amount: 30, reason: "Boost yard level" });
+  const up = await grant(upReq);
+  assert.equal(up.beforeBalance, 1);
+  assert.equal(up.afterBalance, 30);
+  assert.equal(up.idempotentReplay, false);
+  assert.equal(read().level, 30);
+  assert.equal(read().points, String(EXPERIENCE_POINTS[29]));
+
+  // Upgrade to max level 56
+  const maxRes = await grant(payload({ resourceKey: "level", amount: 56, reason: "Max yard level" }));
+  assert.equal(maxRes.beforeBalance, 30);
+  assert.equal(maxRes.afterBalance, 56);
+  assert.equal(read().level, 56);
+  assert.equal(read().points, String(EXPERIENCE_POINTS[55]));
+
+  // With building basevalue=5000, setting level 10 sets points = 40337 - 5000 = 35337
+  write({ ...read(), basevalue: "5000" });
+  const down = await grant(payload({ resourceKey: "level", amount: 10, reason: "Adjust level" }));
+  assert.equal(down.beforeBalance, 56);
+  assert.equal(down.afterBalance, 10);
+  assert.equal(read().level, 10);
+  assert.equal(read().points, String(EXPERIENCE_POINTS[9] - 5000));
+
+  // Building basevalue=45000 puts building floor at level 10 (40337 <= 45000 < 56472)
+  const builtYard = { ...read(), basevalue: "45000", points: "20000" };
+  write(builtYard);
+  const tooLow = await grant(payload({ resourceKey: "level", amount: 9, reason: "Below floor" }), 409);
+  assert.equal(tooLow.code, "LEVEL_BELOW_BASE_VALUE");
+  assert.deepEqual(read(), builtYard);
+
+  // Setting to exact floor level 10 zeroes points cleanly
+  const atFloor = await grant(payload({ resourceKey: "level", amount: 10, reason: "Exact floor" }));
+  assert.equal(atFloor.beforeBalance, 11);
+  assert.equal(atFloor.afterBalance, 10);
+  assert.equal(read().level, 10);
+  assert.equal(read().points, "0");
+
+  // Replay of original upgrade preserves original before/after without modifying yard
+  const replay = await grant(upReq);
+  assert.equal(replay.idempotentReplay, true);
+  assert.equal(replay.beforeBalance, 1);
+  assert.equal(replay.afterBalance, 30);
+  assert.equal(read().level, 10);
+
+  // Invalid stored points or basevalue rejects cleanly
+  for (const bad of [{ points: "-1" }, { points: "abc" }, { basevalue: null }, { level: -1 }]) {
+    const broken = { ...read(), ...bad };
+    write(broken);
+    assert.equal((await grant(payload({ resourceKey: "level", amount: 12 }), 409)).code, "INVALID_BALANCE");
+    assert.deepEqual(read(), broken);
   }
 });
 

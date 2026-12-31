@@ -288,11 +288,23 @@ describe("@flash-arcade/shared catalog & health schemas", () => {
           maxTotalBalance: 99999999,
           description: "Safe coins addition",
         },
+        {
+          key: "level",
+          label: "Player Level",
+          kind: "stat",
+          mode: "set",
+          minAmount: 1,
+          maxAmount: 99,
+          maxTotalBalance: 99,
+          description: "Sets player level and syncs XP.",
+        },
       ],
-      excludedFields: ["xp", "level", "tutorial_step"],
+      excludedFields: ["xp", "tutorial_step"],
       safetyNotes: "Locked via SQLite WAL transaction.",
     });
-    expect(cfg.resources).toHaveLength(1);
+    expect(cfg.resources).toHaveLength(2);
+    expect(cfg.resources[0]?.mode).toBe("add");
+    expect(cfg.resources[1]?.mode).toBe("set");
 
     const secret = "super-secret-gateway-hmac-key-32bytes";
     const body = {

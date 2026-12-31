@@ -104,12 +104,23 @@
         "requiresItemId": false,
         "requiresCharacterId": false,
         "description": "Adds mana to privateState without changing magic unlocks."
+      },
+      {
+        "key": "level",
+        "label": "Player Level",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 99,
+        "maxTotalBalance": 99,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Sets the player's home map level (1-99) and syncs XP to the level threshold."
       }
     ],
     "excludedFields": [
       "coins",
       "xp",
-      "level",
       "completed_tutorial",
       "goals",
       "idCurrentMission",
@@ -133,7 +144,7 @@
       "identity",
       "other_maps"
     ],
-    "safetyNotes": "Core revokes the Title Session first. Only existing saves qualify. The per-Player lock covers the balance and grant receipt in one atomic replacement. All currency and resource grants stay safely within signed 32-bit Flash bounds. No client-supplied totals, XP, tutorial, mission, inventory, timer or identity changes."
+    "safetyNotes": "Core revokes the Title Session first. Only existing saves qualify. The per-Player lock covers the change and grant receipt in one atomic replacement. All currency grants stay safely within signed 32-bit Flash bounds; Player Level sets maps[0].level (1-99) and syncs maps[0].xp to the matching game config threshold. No raw XP, tutorial, mission, inventory, timer or identity changes."
   },
   "testing": {
     "command": "python -m unittest discover -s titles/social-wars/tests -p \"test_*.py\" -v"

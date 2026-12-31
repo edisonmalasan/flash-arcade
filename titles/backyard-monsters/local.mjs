@@ -47,6 +47,11 @@ function store(sql) {
           else save.resources[resource] = value;
           write.run(JSON.stringify(save), key);
         },
+        setLevel(save, level, points) {
+          save.level = level;
+          save.points = points;
+          write.run(JSON.stringify(save), key);
+        },
         record: (grantId, receipt) => sql.prepare("INSERT INTO grants VALUES (?, ?)").run(grantId, JSON.stringify(receipt)),
       });
       sql.exec("COMMIT");
@@ -71,6 +76,7 @@ function store(sql) {
       const yard = {
         type: "main", userid, saveuserid: userid, baseid: String(userid + 999), basesaveid: userid,
         credits: 1500, shiny_locked: false, buildingdata: {}, tutorialstage: 0,
+        level: 1, points: "0", basevalue: "0",
         resources: { r1: 0, r2: 0, r3: 0, r4: 0, r1max: 10000, r2max: 10000, r3max: 10000, r4max: 10000 },
       };
       write.run(JSON.stringify(yard), ctx.state.identity.playerId);

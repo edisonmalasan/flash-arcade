@@ -7,6 +7,20 @@ from flash_arcade_adapter import GatewayAuthError, LockedAtomicJsonSaveStore, ve
 
 JOURNAL = "_faAdminGrants"
 MAP_KEYS = {"coins", "wood", "food", "stone"}
+# Cumulative XP thresholds for levels 1..99 from upstream get_game_config()["levels"][:99].
+# Index 99 (2,016,089,205) is an unreachable sentinel cap; max playable level is 99.
+LEVEL_XP = (
+    0, 29, 60, 100, 200, 350, 550, 800, 1113, 1504,
+    1993, 2604, 3368, 4323, 5517, 7010, 8876, 11209, 13659, 16232,
+    18934, 21771, 24750, 27878, 31162, 34610, 38230, 42031, 46022, 50213,
+    54614, 59235, 64087, 69182, 74532, 80150, 86049, 92243, 98747, 105576,
+    112746, 120275, 128180, 136480, 145195, 154346, 163955, 174044, 184637, 195760,
+    207439, 219702, 232578, 246098, 260294, 275200, 290851, 307285, 324541, 342660,
+    361685, 381661, 402636, 424660, 447785, 472066, 497561, 524331, 552440, 581954,
+    612944, 645484, 679651, 715526, 756782, 804226, 858787, 921532, 993689, 1076670,
+    1172098, 1281840, 1408043, 1553176, 1720079, 1912017, 2132746, 2386584, 2678498, 3014199,
+    3400255, 3844219, 4354778, 4941921, 5617135, 6393631, 7286601, 8313517, 9494470,
+)
 FIELDS = {
     "grantId", "adminPlayerId", "targetPlayerId", "titleSlug", "resourceKey",
     "amount", "reason", "itemId", "characterId",
@@ -58,14 +72,16 @@ def credit(save, body, limit):
     if not isinstance(journal, dict):
         raise GrantError(409, "INVALID_GAME_SAVE", "Invalid grant journal.")
 
+    is_set = limit.get("mode") == "set"
     replay = gid in journal
     if replay:
         previous = journal[gid]
         if (previous["actor"], previous["key"], previous["amount"]) != (body["adminPlayerId"], key, amount):
             raise GrantError(409, "GRANT_ID_CONFLICT", "Grant ID already used for another operation.")
         before = previous["before"]
+        after = previous.get("after", amount if is_set else before + amount)
     else:
-        if key in MAP_KEYS:
+        if key in MAP_KEYS or key == "level":
             pool = maps[0]
         elif key == "cash":
             pool = info
@@ -76,16 +92,37 @@ def credit(save, body, limit):
         before = pool[key]
         if type(before) is not int or before < 0:
             raise GrantError(409, "INVALID_GAME_SAVE", "Expected a nonnegative integer balance.")
-        if before + amount > min(limit["maxTotalBalance"], 2**31 - 1):
-            raise GrantError(409, "BALANCE_CAP_EXCEEDED", "Grant would exceed the balance cap.")
-        pool[key] = before + amount
-        journal[gid] = {"actor": body["adminPlayerId"], "key": key, "amount": amount, "before": before}
+        if key == "level":
+            current_xp = pool.get("xp")
+            if type(current_xp) is not int or current_xp < 0:
+                raise GrantError(409, "INVALID_GAME_SAVE", "Expected a nonnegative integer XP.")
+            after = amount
+            pool["level"] = after
+            pool["xp"] = LEVEL_XP[after - 1]
+        else:
+            if before + amount > min(limit["maxTotalBalance"], 2**31 - 1):
+                raise GrantError(409, "BALANCE_CAP_EXCEEDED", "Grant would exceed the balance cap.")
+            after = before + amount
+            pool[key] = after
+        journal[gid] = {
+            "actor": body["adminPlayerId"], "key": key, "amount": amount,
+            "before": before, "after": after,
+        }
+
+    if key == "level":
+        message = (
+            "Level change already applied."
+            if replay
+            else f"Player level set to {after} (XP synced to {LEVEL_XP[after - 1]:,}). Reload the Title."
+        )
+    else:
+        message = "Grant already applied." if replay else "Grant applied. Reload the Title."
 
     return {
         "ok": True, "grantId": gid, "idempotentReplay": replay, "titleSlug": body["titleSlug"],
         "targetPlayerId": body["targetPlayerId"], "resourceKey": key, "amountApplied": amount,
-        "itemId": None, "characterId": None, "beforeBalance": before, "afterBalance": before + amount,
-        "message": "Grant already applied." if replay else "Grant applied. Reload the Title.",
+        "itemId": None, "characterId": None, "beforeBalance": before, "afterBalance": after,
+        "message": message,
     }
 
 

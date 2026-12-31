@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from test_adapter import AdapterCase, COMMAND, INFO, SECRET, TITLE, collect, signed
 
-from adapter.grants import JOURNAL
+from adapter.grants import JOURNAL, LEVEL_XP
 from adapter.web import MANIFEST
 from flash_arcade_adapter import sign_admin_grant_headers
 
@@ -58,24 +58,30 @@ class GrantTests(AdapterCase):
 
     def test_every_resource_changes_only_native_balance_and_receipt(self):
         self.assertEqual({r["key"] for r in CONFIG["resources"]},
-                         {"coins", "cash", "wood", "food", "stone", "potion"})
+                         {"coins", "cash", "wood", "food", "stone", "potion", "level"})
         other = self.store.load_or_create(ADMIN)
         for resource in CONFIG["resources"]:
             key, amount = resource["key"], resource["maxAmount"]
+            is_set = resource.get("mode") == "set"
             with self.subTest(key=key):
                 expected = self.store.load_readonly(PLAYER)
                 expected.pop(JOURNAL, None)
                 pool = {"cash": expected["playerInfo"], "potion": expected["privateState"]}.get(
                     key, expected["maps"][0])
                 before = pool[key]
+                after = amount if is_set else before + amount
                 body = grant(resourceKey=key, amount=amount)
                 result = self.send(body)
                 self.assertFalse(result["idempotentReplay"])
                 self.assertEqual(result["grantId"], body["grantId"])
                 self.assertEqual(result["amountApplied"], amount)
                 self.assertEqual(result["beforeBalance"], before)
-                self.assertEqual(result["afterBalance"], before + amount)
-                pool[key] += amount
+                self.assertEqual(result["afterBalance"], after)
+                if is_set:
+                    pool["level"] = after
+                    pool["xp"] = LEVEL_XP[after - 1]
+                else:
+                    pool[key] = after
                 actual = json.loads(self.path.read_bytes())
                 self.assertIn(body["grantId"], actual.pop(JOURNAL))
                 self.assertEqual(actual, expected)
@@ -124,6 +130,8 @@ class GrantTests(AdapterCase):
 
     def test_balance_caps_are_inclusive_and_rechecked_under_lock(self):
         for resource in CONFIG["resources"]:
+            if resource.get("mode") == "set":
+                continue
             key, cap = resource["key"], resource["maxTotalBalance"]
             self.assertLess(cap, 2**31 - 1)
 
@@ -139,6 +147,34 @@ class GrantTests(AdapterCase):
             self.assertEqual(self.send(grant(resourceKey=key), 409)["code"], "BALANCE_CAP_EXCEEDED")
             self.assertTrue(self.send(body)["idempotentReplay"])
             self.assertEqual(self.path.read_bytes(), before)
+
+    def test_set_level_upgrades_downgrades_syncs_xp_and_replays_cleanly(self):
+        self.assertEqual(len(LEVEL_XP), 99)
+        up = grant(resourceKey="level", amount=42, reason="Configure player level")
+        res = self.send(up)
+        self.assertEqual((res["beforeBalance"], res["afterBalance"], res["idempotentReplay"]), (1, 42, False))
+        save = self.store.load_readonly(PLAYER)
+        self.assertEqual(save["maps"][0]["level"], 42)
+        self.assertEqual(save["maps"][0]["xp"], LEVEL_XP[41])
+        self.assertEqual(save["privateState"]["completedMissions"], [1, 2])
+
+        # Downgrade to level 2 syncs XP down to Social Empires' level-2 threshold (29)
+        down = grant(resourceKey="level", amount=2, reason="Reset level")
+        res_down = self.send(down)
+        self.assertEqual((res_down["beforeBalance"], res_down["afterBalance"]), (42, 2))
+        save = self.store.load_readonly(PLAYER)
+        self.assertEqual(save["maps"][0]["level"], 2)
+        self.assertEqual(save["maps"][0]["xp"], 29)
+
+        # Replay of earlier upgrade returns original before/after without modifying save
+        replay = self.send(up)
+        self.assertTrue(replay["idempotentReplay"])
+        self.assertEqual((replay["beforeBalance"], replay["afterBalance"]), (1, 42))
+        self.assertEqual(self.store.load_readonly(PLAYER)["maps"][0]["level"], 2)
+
+        # Corrupted XP blocks level update
+        self.store.mutate(PLAYER, lambda s: s["maps"][0].update(xp="bad"))
+        self.assertEqual(self.send(grant(resourceKey="level", amount=5), 409)["code"], "INVALID_GAME_SAVE")
 
     def test_missing_damaged_and_mismatched_saves(self):
         missing = str(uuid4())

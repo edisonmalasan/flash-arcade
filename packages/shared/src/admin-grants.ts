@@ -11,6 +11,9 @@ export const GrantResourceKindSchema = z.enum([
 ]);
 export type GrantResourceKind = z.infer<typeof GrantResourceKindSchema>;
 
+export const GrantResourceModeSchema = z.enum(["add", "set"]);
+export type GrantResourceMode = z.infer<typeof GrantResourceModeSchema>;
+
 export const ActiveSessionGrantPolicySchema = z.enum([
   "revoke_before_grant",
   "reject_if_active",
@@ -27,6 +30,7 @@ export const TitleGrantResourceSchema = z
       .regex(/^[a-z][a-z0-9_.-]*$/, "Resource key must be lowercase identifier"),
     label: z.string().min(1).max(80),
     kind: GrantResourceKindSchema,
+    mode: GrantResourceModeSchema.default("add"),
     minAmount: z.number().int().min(1).default(1),
     maxAmount: z.number().int().min(1),
     maxTotalBalance: z.number().int().min(1).optional(),
