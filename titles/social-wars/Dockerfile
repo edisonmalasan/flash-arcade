@@ -21,6 +21,7 @@ COPY --from=source /src/mods ./mods
 COPY --from=source /src/villages ./villages
 COPY infra/python-adapter-kit/flash_arcade_adapter ./flash_arcade_adapter
 COPY titles/social-wars/adapter ./adapter
+COPY titles/social-wars/patches/frame_seeks.py ./patches/
 COPY titles/social-wars/assets.manifest.json titles/social-wars/title.manifest.json ./
 USER arcade
 EXPOSE 5052

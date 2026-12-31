@@ -16,7 +16,20 @@ close Daily News and zoom out fully. Record frame intervals and a browser
 CPU profile both while assets load and once requests stop. On nightly
 2026-12-30 the slow frames were dominated by AVM2 `goto_and_stop` calling
 `run_inner_goto_frame`, especially MovieClip construction and frame scripts.
-Check terrain, units and HUD text when testing another renderer.
+After verifying the SHA-256 of the staged `Basesec_1.5.4.swf`, the adapter
+applies [patches/frame_seeks.py](patches/frame_seeks.py) in memory to skip
+repeated `gotoAndStop` seeks when `currentFrame === destination` (still
+calling `stop()`) in `IsoElement.setGraphic`, `IsoBuilding.setGraphic`,
+`TowerDelegate`, `BunkerDelegate`, `FarmDelegate`, `SiloDelegate`, and
+`FactoryDelegate`. The movie URL in `/play.html` appends a 16-character
+ETag version query so cached clients pick up the current bytes. Set
+`FA_SOCIAL_WARS_FRAME_PATCH=0` to serve the unmodified movie. On a 1,007-item
+dense base under headless Chromium with Ruffle 2026-12-30 (zoomed out, 40 s
+combined window), the patch raised FPS from 0.36 to 0.77 (median frame time
+2,662.7 ms to 1,001.1 ms; p95 5,807.6 ms to 3,179.5 ms) and reduced
+`MovieClip::construct_frame` + `run_frame_scripts` + `run_local_frame_scripts`
+from 84.3% to 22.7% of CPU samples. Check terrain, units and HUD text when
+testing another renderer.
 
 ## Request and save handling
 

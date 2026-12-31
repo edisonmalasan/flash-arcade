@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 from urllib.request import urlopen
 
+from patches.frame_seeks import optimize_movie
+
 from .game import Game
 from .grants import TITLE
 from .http import Application, BASE, LOADER, MAX_BODY
@@ -37,6 +39,9 @@ def load_movies(cdn, manifest, *, local_asset_dir=None):
         if hashlib.sha256(payload).hexdigest() != item["sha256"]:
             raise ValueError(f"Asset checksum mismatch for {path}")
         movies[path] = payload
+    # Verify the staged bytes before making the in-memory client optimization.
+    if BASE in movies and os.getenv("FA_SOCIAL_WARS_FRAME_PATCH") != "0":
+        movies[BASE] = optimize_movie(movies[BASE])
     return movies
 
 

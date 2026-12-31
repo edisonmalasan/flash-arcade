@@ -8,6 +8,7 @@ services:
       FA_GATEWAY_HMAC_SECRET: ${FA_GATEWAY_HMAC_SECRET:?Set the gateway secret}
       FA_ASSET_CDN_BASE_URL: ${FA_ASSET_CDN_BASE_URL:?Set the asset CDN URL}
       PUBLIC_URL: https://social-wars.play.${FA_DOMAIN:-flasharcade.local}
+      FA_SOCIAL_WARS_FRAME_PATCH: ${FA_SOCIAL_WARS_FRAME_PATCH:-1}
     expose: ["5052"]
     volumes:
       - fa_social_wars_data:/app/saves
