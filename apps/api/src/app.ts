@@ -3,12 +3,17 @@ import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import {
   AdminGrantRequestInputSchema,
+  ChangePasswordInputSchema,
+  ForgotPasswordInputSchema,
   FriendRequestInputSchema,
   GATEWAY_HEADERS,
   LaunchRequestSchema,
   LoginInputSchema,
   PublicConfigResponseSchema,
   RedeemTicketQuerySchema,
+  ResendVerificationInputSchema,
+  ResetPasswordInputSchema,
+  SetPlayerRoleInputSchema,
   SignupInputSchema,
   TitleAvailabilitySchema,
   VerifyEmailInputSchema,
@@ -264,7 +269,7 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
           url: windows.url ?? null,
           sha256: windows.sha256 ?? null,
           notes:
-            "Windows 10/11 x64 desktop app with managed Flash Player 32 & Adobe AIR runtimes for all 10 Titles.",
+            "Windows 10/11 x64 desktop app with managed Flash Player 32 & Adobe AIR runtimes for all Desktop Titles.",
         },
         android: {
           available: Boolean(android.url),
@@ -313,6 +318,29 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     const body = VerifyEmailInputSchema.parse(request.body);
     const player = await authService.verifyEmail(body.token);
     return { player };
+  });
+
+  app.post("/api/auth/resend-verification", async (request, reply) => {
+    await enforceRateLimit(reply, "auth:resend", request.ip || "local", 5, 60_000);
+    const { identifier } = ResendVerificationInputSchema.parse(request.body);
+    return authService.resendVerification(identifier);
+  });
+
+  app.post("/api/auth/forgot-password", async (request, reply) => {
+    await enforceRateLimit(reply, "auth:forgot", request.ip || "local", 5, 60_000);
+    const { identifier } = ForgotPasswordInputSchema.parse(request.body);
+    return authService.forgotPassword(identifier);
+  });
+
+  app.post("/api/auth/reset-password", async (request, reply) => {
+    await enforceRateLimit(reply, "auth:reset", request.ip || "local", 10, 60_000);
+    return authService.resetPassword(ResetPasswordInputSchema.parse(request.body));
+  });
+
+  app.post("/api/auth/change-password", async (request, reply) => {
+    const player = await requirePlayer(request);
+    await enforceRateLimit(reply, "auth:change", player.id, 10, 60_000);
+    return authService.changePassword(player, ChangePasswordInputSchema.parse(request.body));
   });
 
   app.post("/api/auth/login", async (request, reply) => {
@@ -540,14 +568,31 @@ export function buildApp(options: BuildAppOptions = {}): BuiltFlashArcadeApp {
     },
   );
 
+  app.get("/api/admin/audit-logs", async (request) => {
+    const actor = await requirePlayer(request);
+    const { limit } = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) }).parse(request.query);
+    return { logs: await authService.listAuditLogs(actor, limit) };
+  });
+
+  app.patch<{ Params: { playerId: string } }>(
+    "/api/admin/players/:playerId/role",
+    async (request) => {
+      const actor = await requirePlayer(request);
+      const playerId = z.string().uuid().toLowerCase().parse(request.params.playerId);
+      const { role } = SetPlayerRoleInputSchema.parse(request.body);
+      return { player: await authService.setPlayerRole(actor, playerId, role) };
+    },
+  );
+
   app.post<{ Params: { playerId: string } }>(
     "/api/admin/players/:playerId/ban",
     async (request) => {
       const actor = await requirePlayer(request);
       const body = z
-        .object({ reason: z.string().min(3).max(240) })
+        .object({ reason: z.string().trim().min(3).max(240) })
         .parse(request.body);
-      const player = await authService.banPlayer(actor, request.params.playerId, body.reason);
+      const playerId = z.string().uuid().toLowerCase().parse(request.params.playerId);
+      const player = await authService.banPlayer(actor, playerId, body.reason);
       return { player };
     },
   );

@@ -48,6 +48,9 @@ export function readRoute(
   const token = params.get("token") ?? undefined;
   const path = pathname.replace(/\/+$/, "");
   if (path === "/verify" || (!path && token)) return { tab: "auth", mode: "verify", token, returnTo };
+  if (path === "/forgot-password") return { tab: "auth", mode: "forgot-password", returnTo };
+  if (path === "/reset-password") return { tab: "auth", mode: "reset-password", token, returnTo };
+  if (path === "/resend-verification") return { tab: "auth", mode: "resend-verification", returnTo };
   if (path === "/login" || path === "/register") {
     return { tab: "auth", mode: path === "/login" ? "login" : "signup", returnTo };
   }

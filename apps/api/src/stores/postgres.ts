@@ -1,4 +1,4 @@
-import { and, desc, eq, ilike, or } from "drizzle-orm";
+import { and, desc, eq, gt, ilike, isNull, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import type {
@@ -16,6 +16,7 @@ import type {
   EmailVerificationRecord,
   FriendRequestEntity,
   FriendshipEntity,
+  PasswordResetRecord,
   PlayerRecord,
 } from "./interfaces.js";
 
@@ -164,6 +165,43 @@ export class PostgresCoreDataStore implements CoreDataStore {
     return row ? mapPlayer(row) : null;
   }
 
+  async createPasswordReset(record: PasswordResetRecord): Promise<void> {
+    const values = {
+      playerId: record.playerId,
+      token: record.token,
+      expiresAt: new Date(record.expiresAt),
+      consumedAt: null,
+    };
+    await this.db.insert(schema.passwordResets).values(values).onConflictDoUpdate({
+      target: schema.passwordResets.playerId,
+      set: { ...values, createdAt: new Date() },
+    });
+  }
+
+  async consumePasswordReset(token: string, nowMs: number): Promise<PasswordResetRecord | null> {
+    const resets = schema.passwordResets;
+    const now = new Date(nowMs);
+    const [row] = await this.db.update(resets)
+      .set({ consumedAt: now })
+      .where(and(eq(resets.token, token), isNull(resets.consumedAt), gt(resets.expiresAt, now)))
+      .returning();
+    return row ? { token, playerId: row.playerId, expiresAt: row.expiresAt.getTime(), consumedAt: nowMs } : null;
+  }
+
+  async updatePlayerPassword(playerId: string, passwordHash: string, expectedHash?: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx.update(schema.players).set({ passwordHash })
+        .where(and(
+          eq(schema.players.id, playerId),
+          expectedHash === undefined ? undefined : eq(schema.players.passwordHash, expectedHash),
+        ))
+        .returning({ id: schema.players.id });
+      if (!updated) return false;
+      await tx.delete(schema.passwordResets).where(eq(schema.passwordResets.playerId, playerId));
+      return true;
+    });
+  }
+
   async createEmailVerification(record: EmailVerificationRecord): Promise<void> {
     await this.db.insert(schema.emailVerifications).values({
       token: record.token,
@@ -177,22 +215,13 @@ export class PostgresCoreDataStore implements CoreDataStore {
     token: string,
     nowMs: number,
   ): Promise<EmailVerificationRecord | null> {
-    const row = await this.db.query.emailVerifications.findFirst({
-      where: eq(schema.emailVerifications.token, token),
-    });
-    if (!row || row.consumedAt !== null || row.expiresAt.getTime() < nowMs) {
-      return null;
-    }
-    await this.db
-      .update(schema.emailVerifications)
-      .set({ consumedAt: new Date(nowMs) })
-      .where(eq(schema.emailVerifications.token, token));
-    return {
-      token: row.token,
-      playerId: row.playerId,
-      expiresAt: row.expiresAt.getTime(),
-      consumedAt: nowMs,
-    };
+    const links = schema.emailVerifications;
+    const now = new Date(nowMs);
+    const [row] = await this.db.update(links)
+      .set({ consumedAt: now })
+      .where(and(eq(links.token, token), isNull(links.consumedAt), gt(links.expiresAt, now)))
+      .returning();
+    return row ? { token, playerId: row.playerId, expiresAt: row.expiresAt.getTime(), consumedAt: nowMs } : null;
   }
 
   async createFriendRequest(
@@ -359,15 +388,21 @@ export class PostgresCoreDataStore implements CoreDataStore {
     });
   }
 
-  async listAuditLogs(): Promise<AuditLogEntry[]> {
-    const rows = await this.db.query.auditLogs.findMany();
-    return rows.map((row) => ({
+  async listAuditLogs(limit = 50) {
+    const rows = await this.db
+      .select({ row: schema.auditLogs, actorUsername: schema.players.username })
+      .from(schema.auditLogs)
+      .leftJoin(schema.players, eq(schema.auditLogs.actorPlayerId, schema.players.id))
+      .orderBy(desc(schema.auditLogs.createdAt))
+      .limit(limit);
+    return rows.map(({ row, actorUsername }) => ({
       id: row.id,
+      actorUsername,
       actorPlayerId: row.actorPlayerId,
       action: row.action,
       targetType: row.targetType,
       targetId: row.targetId,
-      metadata: row.metadataJson ? (JSON.parse(row.metadataJson) as Record<string, unknown>) : undefined,
+      metadata: row.metadataJson ? (JSON.parse(row.metadataJson) as Record<string, unknown>) : {},
       createdAt: row.createdAt.toISOString(),
     }));
   }

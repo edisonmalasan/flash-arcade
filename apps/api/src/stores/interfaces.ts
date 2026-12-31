@@ -1,4 +1,5 @@
 import type {
+  AdminAuditLogRecord,
   AdminGrantAuditRecord,
   DeliveryChannel,
   PlayerRole,
@@ -24,6 +25,8 @@ export interface EmailVerificationRecord {
   expiresAt: number;
   consumedAt: number | null;
 }
+
+export type PasswordResetRecord = EmailVerificationRecord;
 
 export interface FriendRequestEntity {
   id: string;
@@ -110,6 +113,9 @@ export interface CoreDataStore {
 
   createEmailVerification(record: EmailVerificationRecord): Promise<void>;
   consumeEmailVerification(token: string, nowMs: number): Promise<EmailVerificationRecord | null>;
+  createPasswordReset(record: PasswordResetRecord): Promise<void>;
+  consumePasswordReset(token: string, nowMs: number): Promise<PasswordResetRecord | null>;
+  updatePlayerPassword(playerId: string, passwordHash: string, expectedHash?: string): Promise<boolean>;
 
   createFriendRequest(fromPlayerId: string, toPlayerId: string): Promise<FriendRequestEntity>;
   findFriendRequestById(id: string): Promise<FriendRequestEntity | null>;
@@ -133,7 +139,7 @@ export interface CoreDataStore {
   ): Promise<void>;
 
   recordAuditLog(entry: Omit<AuditLogEntry, "id" | "createdAt">): Promise<void>;
-  listAuditLogs(): Promise<AuditLogEntry[]>;
+  listAuditLogs(limit?: number): Promise<AdminAuditLogRecord[]>;
 
   recordAdminGrant(record: AdminGrantAuditRecord): Promise<AdminGrantAuditRecord>;
   listAdminGrants(filter?: AdminGrantFilter): Promise<AdminGrantAuditRecord[]>;
@@ -164,7 +170,15 @@ export interface EphemeralStore {
   close?(): Promise<void>;
 }
 
+export interface PasswordResetEmail {
+  to: string;
+  username: string;
+  token: string;
+  resetUrl: string;
+}
+
 export interface EmailDelivery {
+  sendPasswordResetEmail(params: PasswordResetEmail): Promise<void>;
   sendVerificationEmail(params: {
     to: string;
     username: string;

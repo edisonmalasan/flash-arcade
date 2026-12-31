@@ -32,7 +32,7 @@ const sampleConfig: PublicConfigResponse = {
       version: "0.1.0",
       url: "https://assets.flasharcade.example.com/downloads/FlashArcade-Setup.exe",
       sha256: "a".repeat(64),
-      notes: "Windows installer for all 10 Titles.",
+      notes: "Windows installer for all Desktop Titles.",
     },
     android: {
       available: true,
@@ -47,6 +47,31 @@ const sampleConfig: PublicConfigResponse = {
 };
 
 describe("routes, downloads, fallback artwork, and Android host mode", () => {
+  it("opens recovery routes and keeps tokens out of generated navigation paths", () => {
+    for (const mode of ["forgot-password", "resend-verification", "reset-password"] as const) {
+      const path = routePath({ tab: "auth", mode });
+      expect(path).toBe("/" + mode);
+      expect(readRoute({ pathname: path, search: "" }, "web")).toMatchObject({ tab: "auth", mode });
+    }
+    const reset = readRoute({ pathname: "/reset-password", search: "?token=example%2Btoken" }, "web");
+    expect(reset).toMatchObject({ tab: "auth", mode: "reset-password", token: "example+token" });
+    expect(routePath(reset)).toBe("/reset-password");
+  });
+
+  it.each([
+    ["car-town", "Torque Yard garage", "drag strip"],
+    ["tetris-battle", "two-minute stack arena", "Sprint 40L"],
+    ["neon-nights-club", "isometric nightclub", "DJ sets"],
+  ])("describes the featured activities for %s", (slug, setting, activity) => {
+    const html = renderToStaticMarkup(
+      <ArcadeFloor titles={sampleTitles} selectedSlug={slug} player={null}
+        onSelect={() => {}} onSignIn={() => {}} onGetApp={() => {}} onPlayWeb={() => {}} />,
+    );
+    expect(html).toContain(setting);
+    expect(html).toContain(activity);
+    expect(html).not.toContain("planned for a later release");
+  });
+
   it("round-trips /downloads?title=...&channel=Desktop and other SPA routes", () => {
     const targetRoute = {
       tab: "downloads" as const,

@@ -14,6 +14,8 @@ import type {
   FriendRequestEntity,
   FriendshipEntity,
   LaunchTicketRecord,
+  PasswordResetEmail,
+  PasswordResetRecord,
   PlatformSessionRecord,
   PlayerRecord,
   RateLimitResult,
@@ -25,6 +27,7 @@ import type {
 export class InMemoryCoreDataStore implements CoreDataStore {
   private readonly players = new Map<string, PlayerRecord>();
   private readonly verifications = new Map<string, EmailVerificationRecord>();
+  private readonly passwordResets = new Map<string, PasswordResetRecord>();
   private readonly friendRequests = new Map<string, FriendRequestEntity>();
   private readonly friendships = new Map<string, Map<string, FriendshipEntity>>();
   private readonly titleAvailability = new Map<string, TitleAvailability>();
@@ -125,12 +128,33 @@ export class InMemoryCoreDataStore implements CoreDataStore {
     nowMs: number,
   ): Promise<EmailVerificationRecord | null> {
     const existing = this.verifications.get(token);
-    if (!existing || existing.consumedAt !== null || existing.expiresAt < nowMs) {
+    if (!existing || existing.consumedAt !== null || existing.expiresAt <= nowMs) {
       return null;
     }
     const consumed: EmailVerificationRecord = { ...existing, consumedAt: nowMs };
     this.verifications.set(token, consumed);
     return consumed;
+  }
+
+  async createPasswordReset(record: PasswordResetRecord): Promise<void> {
+    this.passwordResets.set(record.playerId, { ...record });
+  }
+
+  async consumePasswordReset(token: string, nowMs: number): Promise<PasswordResetRecord | null> {
+    for (const record of this.passwordResets.values()) {
+      if (record.token !== token || record.consumedAt !== null || record.expiresAt <= nowMs) continue;
+      record.consumedAt = nowMs;
+      return { ...record };
+    }
+    return null;
+  }
+
+  async updatePlayerPassword(playerId: string, passwordHash: string, expectedHash?: string): Promise<boolean> {
+    const player = this.players.get(playerId);
+    if (!player || (expectedHash !== undefined && player.passwordHash !== expectedHash)) return false;
+    this.players.set(playerId, { ...player, passwordHash });
+    this.passwordResets.delete(playerId);
+    return true;
   }
 
   async createFriendRequest(
@@ -226,8 +250,12 @@ export class InMemoryCoreDataStore implements CoreDataStore {
     });
   }
 
-  async listAuditLogs(): Promise<AuditLogEntry[]> {
-    return [...this.auditLogs];
+  async listAuditLogs(limit = 50) {
+    return this.auditLogs.slice(-limit).reverse().map((entry) => ({
+      ...entry,
+      actorUsername: entry.actorPlayerId ? this.players.get(entry.actorPlayerId)?.username ?? null : null,
+      metadata: entry.metadata ?? {},
+    }));
   }
 
   async recordAdminGrant(record: AdminGrantAuditRecord): Promise<AdminGrantAuditRecord> {
@@ -396,6 +424,12 @@ export class InMemoryEphemeralStore implements EphemeralStore {
 }
 
 export class InMemoryEmailDelivery implements EmailDelivery {
+  public readonly passwordResets: PasswordResetEmail[] = [];
+
+  async sendPasswordResetEmail(params: PasswordResetEmail): Promise<void> {
+    this.passwordResets.push(params);
+  }
+
   public readonly sent: Array<{
     to: string;
     username: string;

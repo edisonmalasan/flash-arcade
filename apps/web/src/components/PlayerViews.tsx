@@ -4,7 +4,17 @@ import { Turnstile } from "./Turnstile.js";
 import { useHub } from "../HubContext.js";
 import { Icon } from "./Icon.js";
 
-export type AuthMode = "login" | "signup" | "verify";
+export type AuthMode = "login" | "signup" | "verify" | "resend-verification" | "forgot-password" | "reset-password";
+
+function NewPassword() {
+  return (
+    <label>
+      New password
+      <input type="password" name="newPassword" autoComplete="new-password" minLength={8} maxLength={128} required />
+      <span className="muted small">At least 8 characters</span>
+    </label>
+  );
+}
 
 interface CheckInProps {
   mode: AuthMode;
@@ -12,27 +22,26 @@ interface CheckInProps {
   turnstileSiteKey: string | null | undefined;
   setMode: (mode: AuthMode) => void;
   onLogin: (player: PlayerPublic) => void;
+  onPasswordReset: () => void | Promise<void>;
 }
 
-export function CheckIn({ mode, token, setMode, onLogin, turnstileSiteKey }: CheckInProps) {
+export function CheckIn({ mode, token, setMode, onLogin, onPasswordReset, turnstileSiteKey }: CheckInProps) {
   const { api: hubApi, bridge } = useHub();
   const [turnstileToken, setTurnstileToken] = useState("");
   const [attempts, setAttempts] = useState(0);
   const waitingForCheck =
     mode === "signup" && (turnstileSiteKey === undefined || (!!turnstileSiteKey && !turnstileToken));
   const [identifier, setIdentifier] = useState("");
-  const [verifyToken, setVerifyToken] = useState(token);
+  const [localToken, setLocalToken] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    setVerifyToken(token);
-  }, [token]);
-  useEffect(() => {
     if (mode !== "signup") setTurnstileToken("");
   }, [mode]);
 
-  function switchMode(next: AuthMode, note = "") {
+  function switchMode(next: AuthMode, note = "", devToken = "") {
+    setLocalToken(devToken);
     setError("");
     setMessage(note);
     setMode(next);
@@ -56,17 +65,33 @@ export function CheckIn({ mode, token, setMode, onLogin, turnstileSiteKey }: Che
           password: String(fields.get("password")),
           turnstileToken: turnstileSiteKey ? turnstileToken : "dev-turnstile-token",
         });
-        setVerifyToken(result.devVerificationToken ?? "");
+        setIdentifier(result.player.username);
         switchMode(
           "verify",
           result.devVerificationToken
             ? "Your local verification token is ready. Select Verify email."
             : "Open the link in your email or paste the token below.",
+          result.devVerificationToken,
         );
+      } else if (mode === "resend-verification") {
+        const { devVerificationToken } = await hubApi.resendVerification(identifier);
+        switchMode("verify", devVerificationToken
+          ? "Your local verification token is ready. Select Verify email."
+          : "If this account needs verification, check your inbox for a link valid for 24 hours.",
+          devVerificationToken);
+      } else if (mode === "forgot-password") {
+        const { devResetToken } = await hubApi.forgotPassword(identifier);
+        switchMode("reset-password", devResetToken
+          ? "Your local reset token is ready. Choose a new password."
+          : "If the account exists, check your inbox for a reset link. The link expires in one hour.",
+          devResetToken);
+      } else if (mode === "reset-password") {
+        await hubApi.resetPassword(String(fields.get("token")).trim(), String(fields.get("newPassword")));
+        await onPasswordReset();
+        switchMode("login", "Password reset. Sign in with your new password.");
       } else {
-        const { player } = await hubApi.verifyEmail(verifyToken.trim());
+        const { player } = await hubApi.verifyEmail(String(fields.get("token")).trim());
         setIdentifier(player.username);
-        setVerifyToken("");
         switchMode("login", `Email verified for ${player.username}.`);
       }
     } catch (err) {
@@ -80,7 +105,11 @@ export function CheckIn({ mode, token, setMode, onLogin, turnstileSiteKey }: Che
     }
   }
 
-  const labels = { login: "Sign in", signup: "Register", verify: "Verify email" };
+  const labels = {
+    login: "Sign in", signup: "Register", verify: "Verify email",
+    "forgot-password": "Send reset link", "reset-password": "Reset password",
+    "resend-verification": "Resend verification",
+  };
   return (
     <main className="panel check-in" key={mode}>
       {bridge && (
@@ -116,30 +145,35 @@ export function CheckIn({ mode, token, setMode, onLogin, turnstileSiteKey }: Che
             </details>
           </>
         )}
-        {mode === "login" && (
+        {(mode === "login" || mode === "forgot-password" || mode === "resend-verification") && (
           <label>
             Username or email
             <input
               autoComplete="username"
               name="identifier"
+              minLength={3}
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               required
             />
           </label>
         )}
-        {mode === "verify" ? (
+        {(mode === "verify" || mode === "reset-password") && (
           <label>
-            Email verification token
+            {mode === "verify" ? "Email verification token" : "Password reset token"}
             <input
-              value={verifyToken}
-              onChange={(e) => setVerifyToken(e.target.value)}
+              key={token}
+              name="token"
+              defaultValue={token || localToken}
+              minLength={16}
               placeholder="Paste your token"
               autoComplete="one-time-code"
               required
             />
           </label>
-        ) : (
+        )}
+        {mode === "reset-password" && <NewPassword />}
+        {(mode === "signup" || mode === "login") && (
           <label>
             Password
             <input
@@ -167,13 +201,70 @@ export function CheckIn({ mode, token, setMode, onLogin, turnstileSiteKey }: Che
         >
           {mode === "login" ? "Register" : "Sign in"}
         </button>
-        {mode !== "verify" && (
+        {(mode === "login" || mode === "reset-password") && (
+          <button className="ghost" disabled={busy} onClick={() => switchMode("forgot-password")}>
+            {mode === "login" ? "Forgot password?" : "Request another link"}
+          </button>
+        )}
+        {mode === "forgot-password" && (
+          <button className="ghost" disabled={busy} onClick={() => switchMode("reset-password")}>
+            Enter reset token
+          </button>
+        )}
+        {(mode === "login" || mode === "verify") && (
+          <button className="ghost" disabled={busy} onClick={() => switchMode("resend-verification")}>
+            Resend verification
+          </button>
+        )}
+        {(mode === "login" || mode === "signup" || mode === "resend-verification") && (
           <button className="ghost" disabled={busy} onClick={() => switchMode("verify")}>
             Enter verification token
           </button>
         )}
       </div>
     </main>
+  );
+}
+
+function ChangePassword() {
+  const { api } = useHub();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [changed, setChanged] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setError("");
+    setChanged(false);
+    setBusy(true);
+    try {
+      await api.changePassword(String(fields.get("currentPassword")), String(fields.get("newPassword")));
+      form.reset();
+      setChanged(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change password.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="panel">
+      <form className="auth-form" onSubmit={submit}>
+        <h2>Change password</h2>
+        <label>
+          Current password
+          <input type="password" name="currentPassword" autoComplete="current-password" required />
+        </label>
+        <NewPassword />
+        {error && <p className="banner err" role="alert">{error}</p>}
+        {changed && <p className="banner ok" role="status">Password changed.</p>}
+        <button className="primary-btn" disabled={busy}>{busy ? "Saving…" : "Change password"}</button>
+      </form>
+    </section>
   );
 }
 
@@ -239,6 +330,7 @@ export function Profile({
           </button>
         </div>
       </section>
+      <ChangePassword />
     </main>
   );
 }

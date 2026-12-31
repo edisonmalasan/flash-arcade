@@ -1,7 +1,9 @@
 import type {
+  AdminAuditLogRecord,
   AdminGrantAuditRecord,
   CatalogTitleSummary,
   PlayerPublic,
+  PlayerRole,
   TitleAvailability,
   TitleGrantResource,
 } from "@flash-arcade/shared";
@@ -23,13 +25,73 @@ function Balance({ grant }: { grant: AdminGrantAuditRecord }) {
 }
 
 interface AdminPanelProps {
+  adminId: string;
   titles: CatalogTitleSummary[];
   onTitlesChanged: () => Promise<void>;
   onStatus: (msg: string | null) => void;
   onError: (msg: string | null) => void;
 }
 
-export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: AdminPanelProps) {
+function PlatformAuditLog({ revision }: { revision: number }) {
+  const { api } = useHub();
+  const [refresh, setRefresh] = useState(0);
+  const [logs, setLogs] = useState<AdminAuditLogRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    setError("");
+    api.listAuditLogs().then(
+      (result) => { if (current) setLogs(result.logs); },
+      (err) => { if (current) setError(err instanceof Error ? err.message : "Could not load audit log."); },
+    ).finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [api, refresh, revision]);
+
+  return (
+    <section id="audit-log" className="admin-section" aria-label="Platform audit log">
+      <div className="toolbar">
+        <h2>Platform audit log</h2>
+        <button type="button" disabled={loading} onClick={() => setRefresh((n) => n + 1)}>
+          <Icon name="reset" /> Refresh
+        </button>
+      </div>
+      {error && <p className="banner err" role="alert">{error}</p>}
+      <div className="table-wrap">
+        <table className="audit-table" aria-busy={loading}>
+          <thead>
+            <tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th></tr>
+          </thead>
+          <tbody>
+            {logs.map((row) => (
+              <tr key={row.id}>
+                <td data-label="Time"><time dateTime={row.createdAt}>{new Date(row.createdAt).toLocaleString()}</time></td>
+                <td data-label="Actor">{row.actorUsername ?? row.actorPlayerId ?? "System"}</td>
+                <td data-label="Action">{row.action}</td>
+                <td data-label="Target">{row.targetType} <code>{row.targetId}</code></td>
+                <td data-label="Details">
+                  {Object.entries(row.metadata).map(([key, value]) => value != null && (
+                    <div key={key}>
+                      <span className="muted">{key} </span>
+                      {typeof value === "object" ? JSON.stringify(value) : String(value)}
+                    </div>
+                  ))}
+                </td>
+              </tr>
+            ))}
+            {!logs.length && !error && (
+              <tr><td colSpan={5} className="muted">{loading ? "Loading events…" : "No platform events yet."}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+export function AdminPanel({ adminId, titles, onTitlesChanged, onStatus, onError }: AdminPanelProps) {
   const { api: hubApi } = useHub();
   const integratedTitles = useMemo(() => titles.filter((t) => t.integrated), [titles]);
 
@@ -64,7 +126,12 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     if (receipt) receiptRef.current?.scrollIntoView({ block: "nearest" });
   }, [receipt]);
   const [submittingGrant, setSubmittingGrant] = useState(false);
-  const [clearingSession, setClearingSession] = useState(false);
+  const [moderating, setModerating] = useState(false);
+  const [banReason, setBanReason] = useState("");
+  const [role, setRole] = useState<PlayerRole>("Player");
+  const [revision, setRevision] = useState(0);
+  const isSelf = selectedPlayer?.id === adminId;
+  const selectedTitle = titles.find((title) => title.slug === selectedSlug);
 
   // Audit log state
   const [auditFilterSlug, setAuditFilterSlug] = useState("");
@@ -170,6 +237,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     onStatus(null);
     try {
       const res = await hubApi.setTitleAvailability(slug, availability);
+      setRevision((n) => n + 1);
       onStatus(`${res.title.name} availability set to ${res.title.desiredAvailability}.`);
       await onTitlesChanged();
     } catch (err) {
@@ -248,6 +316,7 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
     } catch (err) {
       onError(err instanceof Error ? err.message : "Admin Grant failed.");
     } finally {
+      setRevision((n) => n + 1);
       await loadAuditHistory();
       setSubmittingGrant(false);
     }
@@ -260,18 +329,39 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
 
   const policy = capabilities?.titleSlug === selectedSlug ? capabilities.adminGrants : null;
 
-  async function clearStaleSession() {
-    if (!selectedPlayer || policy?.activeSessionPolicy !== "reject_if_active" || clearingSession || submittingGrant) return;
-    const subject = `${selectedPlayer.username} in ${capabilities?.titleName ?? selectedSlug}`;
-    setClearingSession(true);
+  function selectPlayer(player: PlayerPublic) {
+    setSelectedPlayer(player);
+    setRole(player.role);
+    setBanReason("");
+  }
+
+  async function moderate(action: "ban" | "unban" | "role" | "revoke") {
+    if (!selectedPlayer || moderating || submittingGrant) return;
+    if (isSelf && action !== "revoke") return;
+    if (action === "ban" && banReason.trim().length < 3) return;
+    const { id, username } = selectedPlayer;
+    setModerating(true);
     onStatus(null);
+    onError(null);
     try {
-      const { revoked } = await hubApi.revokePlayerTitleSession(selectedPlayer.id, selectedSlug);
-      onStatus(revoked ? `Cleared the stale Title Session for ${subject}.` : `No active Title Session for ${subject}.`);
+      if (action === "revoke") {
+        if (!selectedTitle) return;
+        const { revoked } = await hubApi.revokePlayerTitleSession(id, selectedTitle.slug);
+        const subject = `${username} in ${selectedTitle.name}`;
+        onStatus(revoked ? `Revoked the Title Session for ${subject}.` : `No active Title Session for ${subject}.`);
+      } else {
+        const { player } = await (action === "role" ? hubApi.setPlayerRole(id, role)
+          : action === "ban" ? hubApi.banPlayer(id, banReason.trim()) : hubApi.unbanPlayer(id));
+        selectPlayer(player);
+        setPlayerResults((players) => players.map((p) => p.id === id ? player : p));
+        onStatus(action === "role" ? `${username} is now a ${player.role}.`
+          : `${username} was ${player.banned ? "banned" : "unbanned"}.`);
+      }
+      setRevision((n) => n + 1);
     } catch (err) {
-      onError(err instanceof Error ? err.message : "Couldn’t clear the Title Session.");
+      onError(err instanceof Error ? err.message : "Could not update Player.");
     } finally {
-      setClearingSession(false);
+      setModerating(false);
     }
   }
   return (
@@ -281,12 +371,12 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
           <h2>Progress-safe Admin Grants</h2>
           <div className="jump-links">
             <a href="#grant-history">Grant history</a>
+            <a href="#audit-log">Platform audit log</a>
             <a href="#availability">Title availability</a>
           </div>
         </div>
         <p className="muted">
-          Each Admin action updates a declared safe resource or player level on a Game Save and records
-          the change in the audit history.
+          Select a Player to moderate their account or grant resources and levels on a Game Save.
         </p>
         <div className="admin-grid">
           <div className="roster">
@@ -319,8 +409,8 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                   <button
                     type="button"
                     aria-pressed={selectedPlayer?.id === p.id}
-                    disabled={submittingGrant || clearingSession}
-                    onClick={() => setSelectedPlayer(p)}
+                    disabled={submittingGrant || moderating}
+                    onClick={() => selectPlayer(p)}
                   >
                     {selectedPlayer?.id === p.id ? (
                       <>
@@ -341,13 +431,48 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
               <div className="selected-target">
                 <span className="small muted">Player ID · {selectedPlayer.username}</span>
                 <code>{selectedPlayer.id}</code>
+                <fieldset className="moderation" disabled={moderating || submittingGrant}>
+                  <legend>Player moderation</legend>
+                  {isSelf && <p className="small muted">You can’t ban yourself or change your own role.</p>}
+                  <div className="moderation-row">
+                    <label>
+                      Role
+                      <select disabled={isSelf} value={role} onChange={(e) => setRole(e.target.value as PlayerRole)}>
+                        <option>Player</option><option>Moderator</option><option>Admin</option>
+                      </select>
+                    </label>
+                    <button type="button" disabled={isSelf || role === selectedPlayer.role} onClick={() => moderate("role")}>
+                      Set role
+                    </button>
+                  </div>
+                  {selectedPlayer.banned ? (
+                    <button type="button" disabled={isSelf} onClick={() => moderate("unban")}>Unban</button>
+                  ) : (
+                    <div className="moderation-row">
+                      <label>
+                        Ban reason
+                        <input disabled={isSelf} minLength={3} maxLength={240} required value={banReason}
+                          placeholder="At least 3 characters" onChange={(e) => setBanReason(e.target.value)} />
+                      </label>
+                      <button type="button" disabled={isSelf || banReason.trim().length < 3} onClick={() => moderate("ban")}>
+                        Ban
+                      </button>
+                    </div>
+                  )}
+                  <div className="session-action">
+                    <p className="small muted">Selected Title · <strong>{selectedTitle?.name ?? "None"}</strong></p>
+                    <button type="button" disabled={!selectedTitle} onClick={() => moderate("revoke")}>
+                      Revoke active Title Session
+                    </button>
+                  </div>
+                </fieldset>
               </div>
             )}
           </div>
           <div className="grant">
             <h3>Grant details</h3>
             <form onSubmit={handleGrantSubmit}>
-              <fieldset disabled={submittingGrant || clearingSession}>
+              <fieldset disabled={submittingGrant || moderating}>
                 <label>
                   Title
                   <select
@@ -366,14 +491,6 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
                   <p role="status" className="small muted">
                     Loading grant limits…
                   </p>
-                )}
-                {policy?.activeSessionPolicy === "reject_if_active" && selectedPlayer && (
-                  <div className="session-action">
-                    <p className="small muted">If <strong>{selectedPlayer.username}</strong> has closed {capabilities?.titleName} and the grant is still blocked, clear the stale Title Session.</p>
-                    <button type="button" onClick={clearStaleSession}>
-                      {clearingSession ? "Clearing Title Session…" : "Clear Stale Title Session"}
-                    </button>
-                  </div>
                 )}
                 {policy && !policy.supported && (
                   <div className="banner err">
@@ -678,6 +795,8 @@ export function AdminPanel({ titles, onTitlesChanged, onStatus, onError }: Admin
           </table>
         </div>
       </section>
+
+      <PlatformAuditLog revision={revision} />
 
       <AvailabilityBoard
         titles={titles}

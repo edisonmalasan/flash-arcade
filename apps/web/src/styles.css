@@ -426,6 +426,9 @@ button.danger:hover:enabled {
 
 .profile {
   width: min(600px, 100%);
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
 }
 .profile .toolbar,
 .friends > .toolbar {

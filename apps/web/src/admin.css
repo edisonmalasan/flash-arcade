@@ -10,7 +10,8 @@
   gap: 12px;
 }
 .jump-links {
-  gap: 20px;
+  gap: 4px 20px;
+  flex-wrap: wrap;
 }
 .jump-links a {
   font-size: 0.875rem;
@@ -132,6 +133,37 @@
 }
 .limits .number {
   color: var(--text);
+}
+.moderation {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  padding: 12px 0 0;
+  margin: 20px 0 0;
+  border: 0;
+}
+.moderation legend {
+  font-weight: 600;
+  padding: 0;
+}
+.moderation-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.moderation-row label {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.moderation-row button {
+  min-height: 44px;
+}
+#audit-log td {
+  overflow-wrap: anywhere;
+}
+#audit-log th:last-child {
+  width: 32%;
 }
 .session-action {
   padding: 16px;
