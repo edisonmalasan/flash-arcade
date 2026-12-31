@@ -1,15 +1,16 @@
 import { createServer } from "node:http";
-import { createReadStream, readFileSync } from "node:fs";
-import { extname } from "node:path";
-import { pipeline } from "node:stream/promises";
+import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { verifyGatewayHeaders } from "../../../packages/shared/dist/headers-node.js";
 import { Forbidden } from "./social.mjs";
 import { restaurantQueue } from "./store.mjs";
 import { grantResponse } from "./grants.mjs";
-import { types, lookup } from "./assets.mjs";
+import { lookup } from "./assets.mjs";
+import { acceptsGzip, assetResponder } from "./cache.mjs";
 import manifest from "../title.manifest.json" with { type: "json" };
 
 const page = readFileSync(new URL("./game.html", import.meta.url));
+const compressedPage = gzipSync(page);
 const { repo, pinnedCommit } = manifest.upstream;
 
 function json(res, status, value) {
@@ -45,6 +46,7 @@ async function readRpc(req) {
 export function createAdapter({ secret, store, files, checkAssets }) {
   if (!secret?.trim()) throw new Error("FA_GATEWAY_HMAC_SECRET is required");
   const queue = restaurantQueue();
+  const serveAsset = assetResponder();
   return createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -97,8 +99,11 @@ export function createAdapter({ secret, store, files, checkAssets }) {
       }
       if (/^\/g\/(?:rpc|billing|fbfeed)\//.test(path)) throw new Forbidden();
       if (method === "GET" && path === "/game.html") {
+        const gzip = acceptsGzip(headers["accept-encoding"]);
+        res.setHeader("Vary", "Accept-Encoding");
+        if (gzip) res.setHeader("Content-Encoding", "gzip");
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-        return res.end(page);
+        return res.end(gzip ? compressedPage : page);
       }
       if (method === "GET" && path === "/crossdomain.xml") {
         res.writeHead(200, { "Content-Type": "application/xml" });
@@ -111,11 +116,9 @@ export function createAdapter({ secret, store, files, checkAssets }) {
         res.writeHead(200, { "Content-Type": "image/png" });
         return res.end(png);
       }
-      const file = method === "GET" && lookup(files, path);
-      if (file) {
-        res.setHeader("Content-Type", types[extname(file)]);
-        return await pipeline(createReadStream(file), res);
-      }
+      // Never let basename aliases under reserved routes reach the static cache.
+      const file = method === "GET" && !/^\/(?:_fa|__api|health)(?:\/|$)/.test(path) && lookup(files, path);
+      if (file) return await serveAsset(file, headers, res);
       json(res, 404, { error: "Not found" });
     } catch (error) {
       if (res.headersSent || res.destroyed) return res.destroy();

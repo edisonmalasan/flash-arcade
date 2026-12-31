@@ -54,12 +54,18 @@ export function createStore({
   }
 
   async function current(identity, tab) {
-    const session = await db.session.findUnique({
-      where: { id: sessionKey(identity) }, include: { account: true },
+    if (typeof tab !== "string" || !tab) throw new Forbidden();
+    const sessionId = sessionKey(identity);
+    // Check revocation and account state in the same statement. The host
+    // polls this every ten seconds and never needs the session's save receipt.
+    const account = await db.account.findUnique({
+      where: {
+        id: identity.playerId, disabled: false,
+        sessions: { some: { id: sessionId, csrfToken: tab, expiresAt: { gt: new Date() } } },
+      },
     });
-    if (!tab || session?.csrfToken !== tab || session.expiresAt <= new Date() ||
-        session.accountId !== identity.playerId || session.account.disabled) throw new Forbidden();
-    return { ...session.account, sessionId: session.id };
+    if (!account) throw new Forbidden();
+    return { ...account, sessionId };
   }
 
   return {
@@ -90,7 +96,7 @@ export function createStore({
     },
     async rpc(identity, tab, body) {
       const account = await current(identity, tab);
-      const friends = await db.account.findMany({
+      const friends = identity.friendIds.length === 0 ? [] : await db.account.findMany({
         where: { id: { in: identity.friendIds }, disabled: false }, select: { networkUid: true },
       });
       account.arcade = projection(account.networkUid, friends.map(f => f.networkUid), npcs);

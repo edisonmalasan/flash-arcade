@@ -27,6 +27,13 @@ async function fixture(t) {
     $queryRaw() { if (!state.dbUp) throw Error("offline"); },
     $transaction: run => run(db),
     account: {
+      findUnique({ where }) {
+        const account = accounts.get(where.id);
+        const filter = where.sessions.some;
+        const session = sessions.get(filter.id);
+        return account && account.disabled === where.disabled && session?.accountId === where.id &&
+          session.csrfToken === filter.csrfToken && session.expiresAt > filter.expiresAt.gt ? account : null;
+      },
       upsert({ where, create }) {
         if (!accounts.has(where.id)) accounts.set(where.id, { ...create, disabled: false });
         return accounts.get(where.id);
@@ -89,7 +96,7 @@ async function fixture(t) {
   }
   const rpc = (actor, tab, body, path = "rpc") =>
     request("/g/" + path + "/" + tab + "/cooking", sign(actor), "POST", body);
-  return { state, accounts, saves, request, claim, rpc };
+  return { state, accounts, sessions, saves, request, claim, rpc };
 }
 
 test("all game surfaces reject missing, stale, future, wrong-title and tampered headers", async t => {
@@ -196,6 +203,38 @@ test("internal health reports storage and asset failures independently", async t
     assert.equal(body.status, dbUp && assetsUp ? "ok" : "degraded");
     assert.deepEqual(body.checks, { storage: dbUp ? "ok" : "error", assets: assetsUp ? "ok" : "error" });
   }
+});
+
+test("combined session lookup rejects expired tabs, disabled accounts, and revoked sessions", async t => {
+  const { accounts, sessions, request, claim, rpc } = await fixture(t);
+  const tab = await claim(alice);
+  assert.equal((await request(login, { ...sign(), "X-RC-Tab": tab })).status, 200);
+  assert.equal((await request(login, sign())).status, 403);
+  assert.equal((await request(login, { ...sign(), "X-RC-Tab": "" })).status, 403);
+  const [session] = sessions.values();
+  const originalExpiry = session.expiresAt;
+
+  // Disabled account must fail even with a live, unexpired session tab.
+  accounts.get("a").disabled = true;
+  assert.equal((await request(login, { ...sign(), "X-RC-Tab": tab })).status, 403);
+  assert.equal((await rpc(alice, tab)).status, 403);
+  assert.equal((await request("/__api/game/reset", { ...sign(), "X-RC-Tab": tab, "X-RC-Confirm": "RESET" }, "POST")).status, 403);
+  accounts.get("a").disabled = false;
+  assert.equal((await rpc(alice, tab)).status, 200);
+
+  // Naturally expired tab (past Date.now(), not just epoch 0) must fail.
+  session.expiresAt = new Date(Date.now() - 1000);
+  assert.equal((await request(login, { ...sign(), "X-RC-Tab": tab })).status, 403);
+  assert.equal((await rpc(alice, tab)).status, 403);
+  assert.equal((await request("/__api/game/reset", { ...sign(), "X-RC-Tab": tab, "X-RC-Confirm": "RESET" }, "POST")).status, 403);
+
+  // Revoked session (epoch 0) must fail even if re-checking exact tab.
+  session.expiresAt = originalExpiry;
+  assert.equal((await rpc(alice, tab)).status, 200);
+  session.expiresAt = new Date(0);
+  assert.equal((await request(login, { ...sign(), "X-RC-Tab": tab })).status, 403);
+  assert.equal((await rpc(alice, tab)).status, 403);
+  assert.equal((await request("/__api/game/reset", { ...sign(), "X-RC-Tab": tab, "X-RC-Confirm": "RESET" }, "POST")).status, 403);
 });
 
 test("overlapping restaurant operations wait through failures while unrelated work proceeds", async () => {
