@@ -181,6 +181,9 @@ class Application:
         friends = [{"uid": n["pid"], "pic_square": n["pic"]}
                    for n in self.game.neighbors(identity)]
         source = self.origin + STATIC + LOADER + "?swftoload=" + self.origin + STATIC + BASE
+        if BASE in self.movies:
+            # A client may still have the previous movie cached for 24 hours.
+            source += "?v=" + self.movies[BASE].etag[1:17]
         variables = urlencode({
             "spdebug": "notnull", "staticUrl": self.static_url,
             "dynamicUrl": self.origin + DYNAMIC, "skiphash12341": "notnull",
