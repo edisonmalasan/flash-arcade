@@ -8,6 +8,7 @@ import { AdapterHealthResponseSchema } from "../../../packages/shared/dist/healt
 import { signAdminGrantHeaders, signGatewayHeaders } from "../../../packages/shared/dist/headers-node.js";
 import * as rules from "../adapter/client/rules.mjs";
 import { createAdapter } from "../adapter/server.mjs";
+import manifest from "../title.manifest.json" with { type: "json" };
 
 const secret = "test-secret";
 const [alice, bob, carol, admin] = [1, 2, 3, 9].map((n) => `00000000-0000-4000-8000-00000000000${n}`);
@@ -206,6 +207,28 @@ test("Admin Grants credit once, detect conflicts and survive a restart", async (
   assert.deepEqual([save.coins, save.tokens, save.xp, save.level], [1100, 8, 0, 1]);
 });
 
+test("Garage Level sets the XP floor without awarding Tokens or replaying over later progress", async () => {
+  const level = manifest.adminGrants.resources.find((r) => r.key === "level");
+  assert.deepEqual([level.label, level.kind, level.mode], ["Garage Level", "stat", "set"]);
+  assert.ok(!manifest.adminGrants.excludedFields.includes("level"));
+  const initial = await state(alice);
+  const request = grantRequest(alice, { resourceKey: "level", amount: 99 });
+  const { body } = await grant(request);
+  assert.deepEqual([body.beforeBalance, body.afterBalance, body.amountApplied], [1, 99, 99]);
+  assert.deepEqual(await state(alice), { ...initial, level: 99, xp: rules.levelFloor(99) });
+  const lower = await grant(grantRequest(alice, { resourceKey: "level", amount: 4 }));
+  assert.deepEqual([lower.body.beforeBalance, lower.body.afterBalance], [99, 4]);
+  assert.equal((await call(alice, "/api/job/start", { bay: 3, job: "oil" })).status, 200);
+  clock += 20_000;
+  const { save } = (await call(alice, "/api/job/collect", { bay: 3 })).body;
+  assert.deepEqual([save.level, save.xp, save.tokens], [4, 610, initial.tokens]);
+  await close();
+  await open();
+  assert.deepEqual((await grant(request)).body, { ...body, idempotentReplay: true });
+  assert.equal((await grant({ ...request, amount: 5 })).body.code, "GRANT_ID_CONFLICT");
+  assert.deepEqual(await state(alice), save);
+});
+
 test("Admin Grants reject bad signatures, missing saves, unknown fields and limits", async () => {
   const missing = await grant(grantRequest(carol));
   assert.equal(missing.status, 404);
@@ -217,7 +240,7 @@ test("Admin Grants reject bad signatures, missing saves, unknown fields and limi
   assert.equal((await grant({ ...request, amount: 900 }, { sign: request })).status, 401);
   assert.equal((await grant(request, { sign: { ...request, timestamp: 1000 } })).status, 401);
   assert.equal((await grant(grantRequest(alice, { titleSlug: "farmville" }))).status, 403);
-  for (const over of [{ resourceKey: "xp" }, { resourceKey: "level" }, { amount: 10_000_001 },
+  for (const over of [{ resourceKey: "xp" }, { resourceKey: "level", amount: 100 }, { amount: 10_000_001 },
     { resourceKey: "tokens", amount: 10_000_001 }, { itemId: "apex" }, { characterId: "x" }, { xp: 5 }]) {
     assert.equal((await grant(grantRequest(alice, over))).status, 400, JSON.stringify(over));
   }

@@ -49,6 +49,10 @@ export function freshClub(now) {
   };
 }
 
+const XP_SCALE = 40;
+export const levelFor = (xp) => 1 + Math.floor(Math.sqrt(xp / XP_SCALE));
+export const levelFloor = (level) => XP_SCALE * (level - 1) ** 2;
+
 export function stats(club) {
   const favored = GENRES[club.genre].favors;
   let appeal = 0;
@@ -58,7 +62,7 @@ export function stats(club) {
     if (item.type === "bar" || item.type === "bouncer") service += item.level;
   }
   appeal = Math.round(appeal);
-  const level = 1 + Math.floor(Math.sqrt(club.xp / 40));
+  const level = levelFor(club.xp);
   return {
     appeal,
     level,

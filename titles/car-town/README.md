@@ -36,9 +36,10 @@ The social graph is only the signed `X-FA-Friend-Ids`. Visiting a non-Friend ret
 
 ## Admin Grants
 
-`coins` (1 to 100,000, balance cap 100,000,000) and `tokens` (1 to 1,000, cap 100,000).
+Admins can add `coins` or `tokens`. Setting `level` (Garage Level, 1–99) moves XP to the
+start of that level without awarding Tokens. Existing cars, upgrades and jobs are preserved.
 Receipts are durable, so replaying a `grantId` does not credit twice. A Player without a save gets
-`404 GAME_SAVE_NOT_FOUND`. Excluded: `xp`, `level`, `cars`, `upgrades`, `racesWon`, `jobs`.
+`404 GAME_SAVE_NOT_FOUND`. Direct edits to `xp`, `cars`, `upgrades`, `racesWon` and `jobs` are excluded.
 
 `POST /api/reset` with `{"confirm":"RESET"}` replaces the save with a starter garage. Tips sent and
 grant receipts survive the reset.

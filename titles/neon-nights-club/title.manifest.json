@@ -54,11 +54,20 @@
         "maxAmount": 10000000,
         "maxTotalBalance": 100000000,
         "description": "Add VIP Passes, each of which fills the Player's hype meter once."
+      },
+      {
+        "key": "level",
+        "label": "Club Level",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 99,
+        "maxTotalBalance": 99,
+        "description": "Sets club XP to the start of the selected level without changing the floor layout or item upgrades."
       }
     ],
     "excludedFields": [
       "xp",
-      "level",
       "hype",
       "layout",
       "tracksUnlocked",

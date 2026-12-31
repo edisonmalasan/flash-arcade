@@ -43,8 +43,10 @@ cannot prove them, so records are friendly-competition grade.
 
 ## Admin Grants
 
-`coins`, `energy`, `tickets`. Excluded: `rank`, `stars`, `wins`, `losses`, `kos`,
-`bestSprintMs`, `highScore`. A grant needs an existing save.
+Admins can add `coins`, `energy` or `tickets` to an existing save. Setting `level`
+(Arena Rank, 1–20) resets cumulative stars to three per completed rank. For example,
+rank 4 starts at 9 stars. Direct edits to `rank`, `stars`, `wins`, `losses`, `kos`,
+`bestSprintMs` and `highScore` are excluded.
 
 ## Test
 

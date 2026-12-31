@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 
 export const ENERGY_CAP = 50;
 export const MAX_RANK = 20;
+export const starsForRank = rank => (rank - 1) * 3;
 
 export const SHOP = {
   energy_refill: { cost: 200, currency: "coins", gives: { energy: 10 } },
@@ -120,7 +121,7 @@ export class Store {
         if (charged && reward.won && !match.ghost && match.rival === rank) {
           reward.stars = match.kos - match.kosTaken >= 2 ? 2 : 1;
           stars += reward.stars;
-          while (stars >= rank * 3 && rank < MAX_RANK) rank += 1;
+          while (rank < MAX_RANK && stars >= starsForRank(rank + 1)) rank += 1;
         }
         db.prepare(`UPDATE players SET coins = MIN(100000000, coins + ?), energy = ?, stars = ?, rank = ?,
           wins = wins + ?, losses = losses + ?, kos = kos + ?, high_score = MAX(high_score, ?)
