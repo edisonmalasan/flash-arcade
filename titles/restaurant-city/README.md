@@ -26,15 +26,18 @@ The Core API revokes the Title Session and sends a signed `POST /_fa/internal/ad
 
 | Resource key | One grant | Maximum resulting balance | Native state |
 | --- | ---: | ---: | --- |
-| `coins` | 1–100,000 | 10,000,000 | `UserProfile.credits` after the tutorial |
-| `playfish_cash` | 1–500 | 50,000 | `UserProfile.cashBalance` |
-| `ingredient` | 1–10 | 999 per ingredient | `IngredientInventory.number` with a decimal string `itemId` from the manifest |
+| `coins` | 1–10,000,000 | 100,000,000 | `UserProfile.credits` after the tutorial |
+| `playfish_cash` | 1–10,000,000 | 100,000,000 | `UserProfile.cashBalance` |
+| `level` | Set to 1–65 | 65 | `UserProfile.userLevel` and `UserProfile.gourmetPoint` |
+| `ingredient` | 1–100 | 999 per ingredient | `IngredientInventory.number` with a decimal string `itemId` from the manifest |
 
 These are conservative grant limits below the signed PostgreSQL integer limit and the client's 31-bit ingredient count. They leave room for ordinary gameplay. The pinned server's `src/rpc/responders.ts` sends credits in RPC 3 and cash in RPC 248. The pinned client's `GameWorld.start` clears money when `playCount <= 1` or `userLevel <= 0`. Coin grants return `409 TUTORIAL_ACTIVE` in that state. Complete the tutorial and relaunch first. Playfish Cash and ingredients load separately via `RpcGetCashBalance` and `GameUser.setIngredients`.
 
-The 48 allowed IDs are the intersection of the daily, first-visit and quiz reward pools in `src/db/ingredient-data.ts`. The native test checks the manifest against that table. Both new and existing stacks are locked against trading on receipt, matching `GameUser.addIngredient` and `grantMailItem`. Other ingredients and direct lock edits are excluded. Raw inventory quantities can encode recipe levels or create individual objects. Generic consumables, recipes, dish selection, decorations, floor layouts, staff, garden timers and plots are excluded. Grants never set XP, level, gourmet points, popularity, demand, votes, tutorial or quest state, awards, login streaks, visits, mail, daily rewards, identity, save versions or save clocks.
+Restaurant Level replaces the current level and any progress within it. The pinned server's `src/moderation/rules.ts` indexes `LEVEL_POINTS` by level, including index 0. The adapter stores ten times the displayed threshold, from 500 at level 1 to 36,680,000 at level 65. Fresh level-1 restaurants can start with zero points. The PostgreSQL test checks every target against the upstream table. Before downgrading, check that staff, occupied plots and the active layout fit the lower level's unlocks. The adapter leaves them unchanged.
 
-The grant joins the same per-Player queue as RPCs. A PostgreSQL transaction serializes the grant UUID, locks the Account and canonical restaurant plus any affected ingredient row, checks the balance, expires local claims, clears RPC tokens and writes the credit and `ArcadeGrant` receipt together. Missing restaurants return `404 GAME_SAVE_NOT_FOUND`. A retry returns the original balances with `idempotentReplay: true` without revoking a fresh claim. Reusing an ID for a different operation returns `409 GRANT_ID_CONFLICT`. Retain the receipt table in backups and across resets.
+The 48 allowed IDs are the intersection of the daily, first-visit and quiz reward pools in `src/db/ingredient-data.ts`. The native test checks the manifest against that table. Both new and existing stacks are locked against trading on receipt, matching `GameUser.addIngredient` and `grantMailItem`. Other ingredients and direct lock edits are excluded. Raw inventory quantities can encode recipe levels or create individual objects. Generic consumables, recipes, dish selection, decorations, floor layouts, staff, garden timers and plots are excluded. Grants exclude direct XP and gourmet point edits, popularity, demand, votes, tutorial or quest state, awards, login streaks, visits, mail, daily rewards, identity, save versions and save clocks.
+
+The grant joins the same per-Player queue as RPCs. A PostgreSQL transaction serializes the grant UUID, locks the Account and canonical restaurant plus any affected ingredient row, checks the balance, expires local claims, clears RPC tokens and writes the change and `ArcadeGrant` receipt together. Missing restaurants return `404 GAME_SAVE_NOT_FOUND`. A retry returns the original balances with `idempotentReplay: true` without revoking a fresh claim. Reusing an ID for a different operation returns `409 GRANT_ID_CONFLICT`. Retain the receipt table in backups and across resets.
 
 ## Local Node runner
 

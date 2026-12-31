@@ -62,6 +62,16 @@
         "description": "Adds in-game Playfish Cash to the existing restaurant without a purchase or currency conversion."
       },
       {
+        "key": "level",
+        "label": "Restaurant Level",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 65,
+        "maxTotalBalance": 65,
+        "description": "Sets the restaurant to the chosen level and resets gourmet points to that level's threshold. This replaces progress within the level, even when selecting the current level."
+      },
+      {
         "key": "ingredient",
         "label": "Ingredient",
         "kind": "consumable",
@@ -124,7 +134,6 @@
     ],
     "excludedFields": [
       "xp",
-      "level",
       "userLevel",
       "gourmetPoint",
       "playCount",
@@ -156,7 +165,7 @@
       "networkUid",
       "playfishUid"
     ],
-    "safetyNotes": "Only existing canonical restaurants. Lock the profile and affected stack in PostgreSQL, invalidate active tabs, then commit the addition and unique grant receipt together. Tutorial startup clears coins. Raw inventory quantities can represent recipe levels. Only standard daily, visit and quiz ingredients qualify."
+    "safetyNotes": "Only existing canonical restaurants. Lock the profile and affected stack in PostgreSQL, invalidate active tabs, then commit the change and unique grant receipt together. Level sets userLevel and gourmetPoint together. Downgrades leave staff, plots and layouts unchanged and may exceed lower-level unlocks. Raw XP and popularity are excluded. Tutorial startup clears coins. Raw inventory quantities can represent recipe levels. Only standard daily, visit and quiz ingredients qualify."
   },
   "testing": {
     "command": "node --test titles/restaurant-city/tests/*.test.mjs"

@@ -116,6 +116,7 @@ test("both currencies and every approved ingredient add only to the canonical re
   const expected = structuredClone(state.saves);
   const owner = expected[alice];
   for (const resource of config.resources) {
+    if (resource.mode === "set") continue;
     for (const itemId of resource.allowedItemIds ?? [null]) {
       const body = grant({ resourceKey: resource.key, itemId, amount: resource.maxAmount });
       const result = await send(body);
@@ -137,6 +138,54 @@ test("both currencies and every approved ingredient add only to the canonical re
   assert.equal(more.beforeBalance, ingMax);
   assert.equal(more.afterBalance, ingMax + 1);
   assert.equal(state.saves[alice].stacks[4000001].isLocked, true);
+});
+
+test("Restaurant Level sets the level and gourmet threshold together and replays the original receipt", async t => {
+  const { send, state, rpc } = await fixture(t);
+  const level = config.resources.find(r => r.key === "level");
+  assert.deepEqual([level.kind, level.mode, level.minAmount, level.maxAmount, level.maxTotalBalance],
+    ["stat", "set", 1, 65, 65]);
+  for (const key of ["xp", "userLevel", "gourmetPoint", "popularity"]) assert.ok(config.excludedFields.includes(key));
+  assert.ok(!config.excludedFields.includes("level"));
+  state.saves[alice].gourmetPoint = 0; // Fresh restaurant.
+  const expected = structuredClone(state.saves);
+  const upgrade = grant({ resourceKey: "level", amount: 65 });
+  const receipt = await send(upgrade);
+  assert.deepEqual([receipt.beforeBalance, receipt.afterBalance, receipt.amountApplied], [1, 65, 65]);
+  assert.deepEqual(state.receipts[upgrade.grantId].result, receipt);
+  assert.equal((await rpc()).status, 403);
+  Object.assign(expected[alice], { userLevel: 65, gourmetPoint: 36_680_000 });
+  assert.deepEqual(state.saves, expected);
+
+  for (const [amount, gourmetPoint] of [[10, 80_000], [1, 500]]) {
+    const result = await send(grant({ resourceKey: "level", amount }));
+    assert.equal(result.beforeBalance, expected[alice].userLevel);
+    assert.equal(result.afterBalance, amount);
+    Object.assign(expected[alice], { userLevel: amount, gourmetPoint });
+    assert.deepEqual(state.saves, expected);
+  }
+  const beforeReplay = structuredClone(state);
+  assert.deepEqual(await send(upgrade), { ...receipt, idempotentReplay: true });
+  await send({ ...upgrade, amount: 2 }, undefined, 409, "GRANT_ID_CONFLICT");
+  assert.deepEqual(state, beforeReplay);
+});
+
+test("Restaurant Level rejects corrupt progression and rolls back both fields on receipt failure", async t => {
+  const { send, state } = await fixture(t);
+  const body = grant({ resourceKey: "level", amount: 20 });
+  for (const [userLevel, gourmetPoint] of [[0, 0], [66, 40_000_000], [2.5, 900], [2, 699],
+    [1, -1], [1, null], [1, 0.5], [1, 2147483648]]) {
+    Object.assign(state.saves[alice], { userLevel, gourmetPoint });
+    const before = structuredClone(state);
+    await send(body, undefined, 409, "INVALID_BALANCE");
+    assert.deepEqual(state, before);
+  }
+  Object.assign(state.saves[alice], { userLevel: 2, gourmetPoint: 710 });
+  state.failReceipt = true;
+  const before = structuredClone(state);
+  t.mock.method(console, "error", () => {});
+  await send(body, undefined, 503, "GRANT_UNAVAILABLE");
+  assert.deepEqual(state, before);
 });
 
 test("invalid fields, missing saves, tutorial coins and unsafe totals leave saves and claims unchanged", async t => {
@@ -161,6 +210,7 @@ test("invalid fields, missing saves, tutorial coins and unsafe totals leave save
     for (const amount of [0, -1, 0.5, "1", r.maxAmount + 1, 2147483648]) {
       await reject({ ...fields, amount }, 400, "AMOUNT_OUT_OF_BOUNDS");
     }
+    if (r.mode === "set") continue;
     const owner = state.saves[alice];
     if (fields.itemId) owner.stacks[fields.itemId] = { number: r.maxTotalBalance };
     else owner[r.key === "coins" ? "credits" : "cashBalance"] = r.maxTotalBalance;

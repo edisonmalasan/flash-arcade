@@ -99,6 +99,19 @@ test("pinned Playfish responders isolate saves, hires, street visits, swaps and 
     await assert.rejects(apply({ ...coins, targetPlayerId: b.playerId }), { code: "GRANT_ID_CONFLICT" });
     await apply(grant("playfish_cash"));
     assert.equal((await profile(alice)).cashBalance, before.cashBalance + 3);
+    const { LEVEL_POINTS, levelForGourmet } = require("./dist/moderation/rules.js");
+    const level = resources.find(r => r.key === "level");
+    assert.equal(level.maxAmount, LEVEL_POINTS.length - 1);
+    let previous = before.userLevel;
+    for (let amount = level.maxAmount; amount >= level.minAmount; amount--) {
+      const result = await apply({ ...grant("level"), amount });
+      const { userLevel, gourmetPoint } = await profile(alice);
+      assert.deepEqual([result.beforeBalance, result.afterBalance], [previous, amount]);
+      assert.equal(userLevel, amount);
+      assert.equal(gourmetPoint, LEVEL_POINTS[amount] * 10);
+      assert.equal(levelForGourmet(Math.floor(gourmetPoint / 10)), amount);
+      previous = amount;
+    }
     for (const itemId of ["4000001", "4000013"]) {
       const where = { userProfileId_globalItemId: { userProfileId, globalItemId: Number(itemId) } };
       const stack = () => db.ingredientInventory.findUnique({ where });
