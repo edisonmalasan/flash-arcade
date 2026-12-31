@@ -1,8 +1,10 @@
 """Optional integration check in the built image with provisioned settings."""
 
+import gzip
 import os
 import sqlite3
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from uuid import uuid4
 
 import msgspec
@@ -25,6 +27,69 @@ def rpc(client, actor, method, params, version=AMF0):
     envelope["/1"] = remoting.Request("BaseService.dispatchBatch", [{"uid": 999}, [command]])
     return client.post(FILES + AMF, headers=actor, content_type="application/x-amf",
                        data=remoting.encode(envelope).getvalue())
+
+
+def check_assets(client, actor):
+    headers_gz = actor | {"Accept-Encoding": "gzip"}
+    for path in ("/gameSettings.xml", "/127.0.0.1questSettings.xml", "/127.0.0.1en_US.xml",
+                 "/js/ruffle/ruffle.js", "/js/ruffle/ruffle_web_bg.H3YMITGH.wasm"):
+        with client.get(path, headers=actor) as plain, client.get(path, headers=headers_gz) as encoded:
+            assert plain.status_code == encoded.status_code == 200
+            assert encoded.headers["Content-Encoding"] == "gzip"
+            assert "Accept-Encoding" in encoded.vary and "Accept-Encoding" in plain.vary
+            assert encoded.get_etag() != plain.get_etag()
+            assert gzip.decompress(encoded.data) == plain.data
+            assert len(encoded.data) < len(plain.data)
+            for response, h in [(plain, actor), (encoded, headers_gz)]:
+                assert response.cache_control.private and response.cache_control.max_age > 0
+                tag = response.headers["ETag"]
+                with client.get(path, headers=h | {"If-None-Match": tag}) as hit:
+                    assert hit.status_code == 304 and not hit.data
+                    assert hit.headers["ETag"] == tag
+                with client.head(path, headers=h) as head:
+                    assert not head.data and head.content_length == len(response.data)
+            with client.get(path, headers=headers_gz | {"If-None-Match": plain.headers["ETag"]}) as changed:
+                assert changed.status_code == 200 and changed.data == encoded.data
+            with client.get(path, headers=headers_gz | {"Range": "bytes=0-9"}) as part:
+                assert part.status_code == 206 and part.data == plain.data[:10]
+
+    with client.get(FILES + "ZGame.109338_ruffle.swf", headers=headers_gz) as swf:
+        assert swf.status_code == 200 and swf.cache_control.private
+        assert "Content-Encoding" not in swf.headers
+        with client.get(FILES + "ZGame.109338_ruffle.swf",
+                        headers=headers_gz | {"If-None-Match": swf.headers["ETag"]}) as hit:
+            assert hit.status_code == 304 and not hit.data
+    for path, h, status in [("/assets/missing", actor, 404), ("/gameSettings.xml", {}, 401),
+                            ("/health", {}, 200), ("/_fa/balances", actor, 404),
+                            ("/assets/../RaiseTheEmpires.ini", actor, 404)]:
+        with client.get(path, headers=h) as result:
+            assert result.status_code == status and result.cache_control.no_store
+
+
+def check_dense_session(client):
+    sessions = client.application.session_interface
+    actor = headers("Dense")
+    assert rpc(client, actor, "UserService.initUser", []).status_code == 200
+    with sessions.saves.connection() as db:
+        blob, = db.execute("SELECT data FROM saves WHERE player_id='Dense'").fetchone()
+        save = msgspec.msgpack.decode(blob)
+        objects = save["user_object"]["userInfo"]["world"]["objects"]
+        objects.extend([objects[0]] * 1000)
+        db.execute("UPDATE saves SET data=? WHERE player_id='Dense'", (msgspec.msgpack.encode(save),))
+
+    with patch.object(sessions, "decode_objects", wraps=sessions.decode_objects) as decode:
+        page = client.get("/ruffle.html", headers=actor)
+        assert b'true ? "low"' in page.data
+        decode.assert_not_called()
+        for tag in ("type", "__type__"):
+            sessions.decode(1, msgspec.msgpack.encode({"battle": {tag: "BattleContext"}}))
+        assert decode.call_count == 2
+
+    with patch.object(sessions.saves, "write", wraps=sessions.saves.write) as write:
+        assert rpc(client, actor, "ZlingshotService.presence", []).status_code == 200
+        write.assert_not_called()
+        assert rpc(client, actor, "UserService.setWorldName", ["Changed"]).status_code == 200
+        write.assert_called_once()
 
 
 def check_grant(client):
@@ -92,11 +157,13 @@ def run():
     app.testing = True
     client = app.test_client()
     alice, bob = headers("Alice"), headers("Bob")
+    check_assets(client, alice)
     assert client.get("/health").status_code == 200
     assert client.get("/ruffle.html").status_code == 401
     for path in ("/home.html", "/ruffle.html"):
         page = client.get(path, headers=alice)
         assert page.status_code == 200 and b"Alice" in page.data
+        assert page.cache_control.no_store
         assert b"session.js" not in page.data and b"changeSession" not in page.data
         assert "Set-Cookie" not in page.headers
         if path == "/ruffle.html":
@@ -106,6 +173,7 @@ def run():
     for actor, version in [(alice, AMF0), (bob, AMF3)]:
         result = rpc(client, actor, "UserService.initUser", [], version)
         assert result.status_code == 200
+        assert result.cache_control.no_store
         response = remoting.decode(result.data)["/1"].body["data"][0]
         uid = response["data"]["userInfo"]["player"]["uid"]
         assert uid == response["userId"] and uid != 999
@@ -127,6 +195,7 @@ def run():
     fresh = rpc(client, bob, "UserService.initUser", [])
     assert remoting.decode(fresh.data)["/1"].body["data"][0]["userId"] == ids[1]
     check_grant(client)
+    check_dense_session(client)
     print("Pinned Flask, ExternalInterface, AMF0/3, Friend visit and MessagePack grant checks passed.")
 
 

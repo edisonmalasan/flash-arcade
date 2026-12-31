@@ -7,6 +7,7 @@ from flask import abort, current_app, g, request
 from flask.sessions import SecureCookieSession, SessionInterface
 
 from . import Gateway
+from .assets import AssetResponses, conditional_file
 from .protocol import bind_amf, external_interface
 from .storage import Saves
 
@@ -29,7 +30,11 @@ class GameSessions(SessionInterface):
         self.decode_objects = decode_objects
 
     def decode(self, zid, data):
-        save = self.decode_objects(msgspec.msgpack.decode(data)) if data else {}
+        save = msgspec.msgpack.decode(data) if data else {}
+        # Both legacy and current battle tags contain this literal MessagePack string.
+        # Ordinary islands need no recursive copy of every object and inventory entry.
+        if data and b"BattleContext" in data:
+            save = self.decode_objects(save)
         if "user_object" in save:
             save["user_object"]["userInfo"]["player"]["uid"] = zid
         return save
@@ -42,10 +47,12 @@ class GameSessions(SessionInterface):
 
     def save_session(self, app, session, response):
         if "fa.zid" in request.environ:
-            response.cache_control.no_store = True
             if request.method == "POST" and response.status_code == 200 and "user_object" in session:
                 session["user_object"]["userInfo"]["player"]["uid"] = zid()
-                self.saves.write(identity(), self.encoder.encode(dict(session)))
+                data = self.encoder.encode(dict(session))
+                # Nested mutations don't set session.modified. Compare under the player lock.
+                if data != request.environ["fa.data"]:
+                    self.saves.write(identity(), data)
 
 
 def identity():
@@ -87,10 +94,10 @@ def page_data(picture, friends, app_ids):
     return external_interface(identity(), zid(), picture, friends, app_ids)
 
 
-def install(app, socketio, encode_hook, decode_objects):
+def install(app, encode_hook, decode_objects):
     saves = Saves(os.environ.get("FA_SAVE_DB", "/data/save.db"))
     app.config.update(SESSION_COOKIE_HTTPONLY=True, MAX_CONTENT_LENGTH=8 * 1024 * 1024)
     app.session_interface = GameSessions(saves, encode_hook, decode_objects)
-    socketio.init_app(app, async_mode="threading")
+    app.after_request(AssetResponses())
     app.wsgi_app = Gateway(app.wsgi_app, saves, os.environ["FA_GATEWAY_HMAC_SECRET"],
                            codec=NativeCodec)

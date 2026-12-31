@@ -4,7 +4,11 @@ Tier 1, v0.1. This Game Adapter targets [Raise the Empires](https://github.com/A
 
 ## Request and save lifecycle
 
-Caddy handles Launch Ticket redemption through the API. After forward authentication, it forwards the eight gateway headers and strips `Cookie` and `Authorization` before proxying to the Title. The outer WSGI middleware checks the signature, slug, required headers and timestamp before Flask opens a session. It discards cookies and query parameters. Player routes cover the host pages, assets, AMF, stats acknowledgements, balances and explicit reset. Socket.IO is initialized for Emulator logging, but its debug transport is closed to clients.
+Caddy handles Launch Ticket redemption through the API. After forward authentication, it forwards the eight gateway headers and strips `Cookie` and `Authorization` before proxying to the Title. The outer WSGI middleware checks the signature, slug, required headers and timestamp before Flask opens a session. It discards cookies and query parameters. Player routes cover the host pages, assets, AMF, stats acknowledgements, balances and explicit reset. The overlay disables Socket.IO debug reporting.
+
+Authenticated static files have a one-day private browser cache. The adapter negotiates gzip for text and WASM, validates the selected ETag and retains up to 16 MiB of compressed data per worker. Byte ranges use the original files. Host pages, AMF, health, management endpoints and errors use `no-store`. When swapping assets at the same URLs, allow for that one-day lifetime or clear the browser cache.
+
+Ruffle selects low quality on page load for saves with at least 1,000 world objects. Smaller islands retain the pinned defaults of high on desktop and medium on coarse pointers. Use `/ruffle.html?quality=high` to override the choice for a session.
 
 One threaded Gunicorn worker owns the per-Player reentrant locks. Keep one replica per volume. The lock spans the full Flask load, dispatch and successful AMF save. The adapter stores native MessagePack state with the upstream BattleContext hooks in `/data/save.db` on `fa_empires_and_allies_data`. Its own `saves` table maps each unique Player UUID to a stable numeric client ID above the NPC range. Session renewal preserves that ID. The schema starts empty and does not import local Flask sessions.
 

@@ -55,9 +55,12 @@ class Saves:
 
     def friends(self, identity):
         # Only look up accepted IDs. No unfiltered query, even with zero Friends.
+        friends = set(identity.friend_ids) - {identity.player_id}
+        if not friends:
+            return []
         rows = {}
         with self.connection() as db:
-            for fid in set(identity.friend_ids) - {identity.player_id}:
+            for fid in friends:
                 row = db.execute(
                     "SELECT id + 10000, data FROM saves WHERE player_id=? AND data IS NOT NULL",
                     (fid,),
