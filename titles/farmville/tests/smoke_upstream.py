@@ -14,6 +14,7 @@ from pyamf import remoting
 from adapter.__main__ import Runtime
 from adapter.assets import Assets
 from adapter.farms import Farms
+from adapter.grants import LEVEL_XP, LIMITS
 from adapter.http import Application, GATEWAY
 
 
@@ -31,6 +32,11 @@ def rpc(app, headers, name, params, encoding=pyamf.AMF3, expected=200):
 def main():
     pack = Path(sys.argv[1]).resolve()
     runtime = Runtime(pack, "https://farmville.play.example.org")
+    from game_settings import level_to_xp, xp_to_level
+
+    maximum = LIMITS["level"]["maxAmount"]
+    assert LEVEL_XP == tuple(level_to_xp(level) for level in range(1, maximum + 1))
+    assert level_to_xp(maximum + 1) is None
     assets = Assets(pack, "https://cdn.example.org")
     npc = json.loads(Path("villages/AcidCaos.json").read_bytes())
     with tempfile.TemporaryDirectory() as directory:
@@ -56,6 +62,8 @@ def main():
             body = grant_body(key)
             assert grant(app, body)[0] == 200
             assert grant(app, body)[1]["idempotentReplay"]
+        status, result = grant(app, grant_body("level", maximum))
+        assert status == 200 and (result["beforeBalance"], result["afterBalance"]) == (1, maximum)
         credited = farms.store.load_readonly(ALICE)
         for field in ("questState", "world", "craftingState"):
             assert initial[field] == credited[field]
@@ -64,7 +72,8 @@ def main():
         assert "_fa_grants" not in data
         assert (player["gold"], player["cash"], player["energy"], data["energy"]) == (201, 6, 46, 46)
         assert player["energyManager"]["turboChargers"] == 1
-        assert len(farms.store.load_readonly(ALICE)["_fa_grants"]) == 4
+        assert player["xp"] == level_to_xp(maximum) and xp_to_level(player["xp"]) == maximum
+        assert len(farms.store.load_readonly(ALICE)["_fa_grants"]) == 5
         rpc(app, headers, "UserService.incrementActionCount", ["probe"], pyamf.AMF0)
         assert farms.store.load_readonly(ALICE)["userInfo"]["player"]["actionCounts"]["probe"] == 1
         for uid in ("AcidCaos", BOB):

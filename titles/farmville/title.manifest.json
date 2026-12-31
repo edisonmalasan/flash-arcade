@@ -70,11 +70,22 @@
         "maxAmount": 10000,
         "maxTotalBalance": 100000,
         "description": "Adds only the energyManager.turboChargers counter used by native slot rewards."
+      },
+      {
+        "key": "level",
+        "label": "Farmer Level",
+        "kind": "stat",
+        "mode": "set",
+        "minAmount": 1,
+        "maxAmount": 100,
+        "maxTotalBalance": 100,
+        "requiresItemId": false,
+        "requiresCharacterId": false,
+        "description": "Sets Farmer Level by replacing userInfo.player.xp with the exact starting XP for the selected level. Can lower progress and grants no level-up rewards."
       }
     ],
     "excludedFields": [
       "xp",
-      "level",
       "energyMax",
       "tutorialProgress",
       "actionCounts",
@@ -104,7 +115,7 @@
       "numCashTransactions",
       "purchaseHistory"
     ],
-    "safetyNotes": "The API revokes the Title Session before delivery. Only existing valid farms qualify. Receipts and balances share one atomic write under the gameplay lock. Receipts survive reset and stay out of AMF. Fuel cannot exceed energyMax. Relaunch to see balances."
+    "safetyNotes": "The API revokes the Title Session before delivery. Only existing valid farms qualify. Receipts and balances share one atomic write under the gameplay lock. Receipts survive reset and stay out of AMF. Fuel cannot exceed energyMax. Setting Farmer Level resets progress within the level without changing cash, quests or tutorial state. XP cannot be granted separately. Relaunch to see changes."
   },
   "testing": {
     "command": "python -m unittest discover -s titles/farmville/tests -p \"test_*.py\" -v"

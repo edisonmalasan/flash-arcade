@@ -40,10 +40,11 @@ integer overflow for subsequent gameplay. The native fields are relative to
 
 | Resource key | Native field | Per grant | Maximum balance |
 | --- | --- | --- | --- |
-| `gold` | `gold` | 1–100,000 | 100,000,000 |
-| `cash` | `cash` | 1–100 | 100,000 |
+| `gold` | `gold` | 1–10,000,000 | 100,000,000 |
+| `cash` | `cash` | 1–10,000,000 | 100,000,000 |
 | `fuel` | `energy` | 1–50 | Lesser of 50 and `energyMax` |
-| `turbo_chargers` | `energyManager.turboChargers` | 1–10 | 1,000 |
+| `turbo_chargers` | `energyManager.turboChargers` | 1–10,000 | 100,000 |
+| `level` | `xp` | Set level 1–100 | Level 100 |
 
 Upstream `engine.py` applies coins, cash and Turbo Charger rewards by
 incrementing just these counters. Coin and cash balances can satisfy native
@@ -53,7 +54,12 @@ top-level `energy`. The starter farm holds 45 of 50. The pinned equipment
 handler currently skips fuel consumption. Grants exceeding any cap fail in
 full without changing the save.
 
-Only those four fields are writable. XP and level drive unlocks and rewards.
+FarmVille derives Farmer Level from XP. Setting a level replaces XP with the
+starting threshold from v855098, from 0 XP at level 1 to 1,387,500 XP at
+level 100. This discards progress within the level even when setting the
+current level. It awards no Farm Cash. Invalid XP or a conflicting stored
+level returns `409 INVALID_GAME_SAVE`. Direct XP grants are disabled.
+
 Tutorial flags, first-day state, action counts, quest progress, achievements
 and mastery follow native transitions. Plots, object IDs, world summaries,
 crafting, inventory and gift-box entries carry linked state. Irrigation water
@@ -64,7 +70,8 @@ history stay untouched.
 
 The same per-Player lock protects gameplay, grants and reset. Each successful
 grant stores its original balance and operation under `_fa_grants[grantId]`
-in the same atomic replace as the credit. Reset preserves these private
+in the same atomic replace as the change. Level receipts record both the
+old and new levels. Reset preserves these private
 receipts while replacing gameplay state. A retry for the same Player returns
 the original balances with `idempotentReplay: true` even after restart or
 reset. Changing the actor, amount or resource for that receipt returns 409.

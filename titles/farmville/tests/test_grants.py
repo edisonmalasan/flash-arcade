@@ -60,8 +60,8 @@ class GrantTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertNotIn(RECEIPTS, json.loads(data))
 
-    def test_each_grant_changes_only_its_native_counter_and_private_receipt(self):
-        self.assertEqual(set(LIMITS), {"gold", "cash", "fuel", "turbo_chargers"})
+    def test_additive_grants_change_only_their_native_counter_and_private_receipt(self):
+        self.assertEqual(set(LIMITS), {"gold", "cash", "fuel", "turbo_chargers", "level"})
         neighbor = self.store.load_or_create(BOB)
         for key, field in (("gold", "gold"), ("cash", "cash"), ("fuel", "energy"),
                            ("turbo_chargers", "turboChargers")):
@@ -85,6 +85,63 @@ class GrantTests(unittest.TestCase):
                 expected.setdefault(RECEIPTS, {})
                 self.assertEqual(saved, expected)
         self.assertEqual(self.store.load_readonly(BOB), neighbor)
+
+    def test_level_sets_exact_xp_without_rewards_and_replays_after_downgrade(self):
+        spec = LIMITS["level"]
+        self.assertEqual((spec["mode"], spec["minAmount"], spec["maxAmount"], spec["maxTotalBalance"]),
+                         ("set", 1, 100, 100))
+        self.assertIn("xp", CONFIG["excludedFields"])
+        self.assertNotIn("level", CONFIG["excludedFields"])
+        # The fixture's 17 XP is partway through level 2.
+        upgrade = grant_body("level", 100)
+        for body, old, xp in ((upgrade, 2, 1387500), (grant_body("level", 50), 100, 233000),
+                              (grant_body("level", 1), 50, 0)):
+            expected = self.store.load_readonly(ALICE)
+            expected["userInfo"]["player"]["xp"] = xp
+            status, reply = grant(self.app, body)
+            self.assertEqual(status, 200)
+            self.assertFalse(reply["idempotentReplay"])
+            self.assertEqual((reply["beforeBalance"], reply["afterBalance"]), (old, body["amount"]))
+            saved = self.store.load_readonly(ALICE)
+            receipt = saved[RECEIPTS].pop(body["grantId"])
+            self.assertEqual((receipt["before"], receipt["after"]), (old, body["amount"]))
+            expected.setdefault(RECEIPTS, {})
+            self.assertEqual(saved, expected)
+
+        self.restart()
+        with patch.object(self.store, "_atomic_write", side_effect=AssertionError("Replay wrote save")):
+            status, reply = grant(self.app, upgrade)
+            self.assertEqual(status, 200)
+            self.assertTrue(reply["idempotentReplay"])
+            self.assertEqual((reply["beforeBalance"], reply["afterBalance"]), (2, 100))
+            self.assertEqual(grant(self.app, upgrade | {"amount": 99})[1]["code"], "GRANT_ID_CONFLICT")
+            self.assertEqual(grant(self.app, upgrade | {"resourceKey": "gold"})[1]["code"], "GRANT_ID_CONFLICT")
+
+    def test_level_keeps_an_existing_level_field_in_sync_and_rolls_back_on_failure(self):
+        self.store.mutate(ALICE, lambda save: save["userInfo"]["player"].update(level=2))
+        before = self.path.read_bytes()
+        body = grant_body("level", 3)
+        with patch("flash_arcade_adapter.storage.os.replace", side_effect=OSError):
+            self.assertEqual(grant(self.app, body)[0], 503)
+        self.assertEqual(self.path.read_bytes(), before)
+        status, reply = grant(self.app, body)
+        self.assertEqual(status, 200)
+        self.assertFalse(reply["idempotentReplay"])
+        player = self.store.load_readonly(ALICE)["userInfo"]["player"]
+        self.assertEqual((player["level"], player["xp"]), (3, 30))
+
+    def test_level_rejects_corrupt_progress_without_writing(self):
+        for field, invalid in (("xp", (None, -1, True, "17", 17.5, 2**31)),
+                               ("level", (None, 0, True, "2", 2.5, 3, 101))):
+            for value in invalid:
+                with self.subTest(field=field, value=value):
+                    farm = starter(ALICE)
+                    farm["userInfo"]["player"][field] = value
+                    self.path.write_text(json.dumps(farm))
+                    before = self.path.read_bytes()
+                    status, reply = grant(self.app, grant_body("level", 10))
+                    self.assertEqual((status, reply["code"]), (409, "INVALID_GAME_SAVE"))
+                    self.assertEqual(self.path.read_bytes(), before)
 
     def test_replay_after_gameplay_restart_and_reset(self):
         body = grant_body(amount=25)
@@ -149,6 +206,8 @@ class GrantTests(unittest.TestCase):
                 status, reply = grant(self.app, grant_body(key, amount))
                 self.assertEqual((status, reply["code"]), (400, "AMOUNT_OUT_OF_BOUNDS"))
                 self.assertEqual(self.path.read_bytes(), before)
+            if spec.get("mode") == "set":
+                continue
             farm = starter(ALICE)
             owner = farm["userInfo"]["player"]
             counter = owner["energyManager"] if key == "turbo_chargers" else owner
@@ -211,3 +270,5 @@ class GrantTests(unittest.TestCase):
         self.assertEqual(CONFIG["endpoint"], "/_fa/internal/admin-grant")
         caddy = (TITLE / "Caddyfile.snippet").read_text()
         self.assertRegex(caddy, r'handle /_fa/internal\*\s*\{\s*respond "Not Found" 404')
+        self.assertRegex(caddy, r'handle\s*\{\s*route\s*\{\s*request_header -X-FA-\*\s*'
+                                r'(?:#[^\n]*\s*)?request_header X-FA-Friend-Ids ""\s*forward_auth ')
