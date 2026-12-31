@@ -16,6 +16,24 @@ export function sqliteStore(path, bootstrap = true) {
       tp INTEGER DEFAULT 0, ss INTEGER DEFAULT 0, pvp_trophy INTEGER DEFAULT 0, talent_skills TEXT,
       chunin_exam_progress TEXT DEFAULT '1,0,0,0,0', UNIQUE (user_id, fa_slot)
     );
+    -- Standalone local.mjs only. Laravel seeds these thresholds via XPSeeder at ecf9012.
+    CREATE TABLE IF NOT EXISTS x_p_s (level INTEGER PRIMARY KEY, character_xp INTEGER NOT NULL);
+    INSERT OR IGNORE INTO x_p_s (level, character_xp) VALUES
+      (1, 15), (2, 304), (3, 493), (4, 711), (5, 961), (6, 1247),
+      (7, 1574), (8, 1945), (9, 2366), (10, 2843), (11, 3382), (12, 3989),
+      (13, 4673), (14, 5542), (15, 6306), (16, 7273), (17, 8537), (18, 9569),
+      (19, 10922), (20, 12433), (21, 14117), (22, 15992), (23, 18080), (24, 20401),
+      (25, 22981), (26, 25845), (27, 29024), (28, 32548), (29, 36454), (30, 40780),
+      (31, 45569), (32, 50867), (33, 56725), (34, 63201), (35, 70354), (36, 78254),
+      (37, 86973), (38, 96593), (39, 107202), (40, 118899), (41, 131790), (42, 145991),
+      (43, 161632), (44, 178850), (45, 197801), (46, 218652), (47, 241587), (48, 266806),
+      (49, 294530), (50, 325000), (51, 358478), (52, 395253), (53, 435640), (54, 479982),
+      (55, 528656), (56, 582073), (57, 640648), (58, 704980), (59, 775497), (60, 858822),
+      (61, 973598), (62, 1030523), (63, 1132364), (64, 1243956), (65, 1366211), (66, 1500266),
+      (67, 1646789), (68, 1807388), (69, 1983211), (70, 2175702), (71, 3857490), (72, 5539279),
+      (73, 7221067), (74, 8902856), (75, 10584644), (76, 34958287), (77, 38667739), (78, 42377192),
+      (79, 46086644), (80, 49796096), (81, 69149957), (82, 73172858), (83, 77195758), (84, 81218659),
+      (85, 85241560);
     CREATE TABLE IF NOT EXISTS character_items (id INTEGER PRIMARY KEY,
       character_id INTEGER REFERENCES characters(id) ON DELETE CASCADE, item_id TEXT, category TEXT,
       quantity INTEGER NOT NULL DEFAULT 1, created_at TEXT, updated_at TEXT);
